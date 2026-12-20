@@ -4,10 +4,10 @@
   "private": true,
   "description": "OrnaOS — AI-Powered Jewellery Management Software by Nexovio Digital Solutions",
   "scripts": {
-    "dev": "next dev --turbopack",
+    "dev": "node scripts/ensure-local-postgres.mjs && next dev --turbopack",
     "build": "node -e \"require('fs').rmSync('.next-prod',{recursive:true,force:true})\" && next build --turbopack",
-    "start": "next start",
-    "worker": "tsx src/lib/worker/index.ts",
+    "start": "node scripts/ensure-local-postgres.mjs && next start",
+    "worker": "node scripts/ensure-local-postgres.mjs && tsx src/lib/worker/index.ts",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
