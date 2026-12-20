@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { APPROVED_AI_TOOLS, type AiToolContext } from "@/lib/ai/tools";
 import { ollamaChat } from "@/lib/ai/ollama";
 
@@ -160,8 +160,8 @@ export async function POST(req: Request) {
     companyId: session.user.companyId,
     userId: session.user.id,
     userName: session.user.name || "User",
-    enableShowroom: session.user.enableShowroom,
-    enableManufacturing: session.user.enableManufacturing,
+    enableShowroom: hasModuleAccess(session.user, "SHOWROOM"),
+    enableManufacturing: hasModuleAccess(session.user, "MANUFACTURING"),
   };
 
   let chosen = detectToolDeterministic(query);
@@ -206,6 +206,37 @@ Return JSON ONLY: { "toolName": string, "args": object }`;
     } catch {
       // Keep deterministic choice
     }
+  }
+
+  const manufacturingTools = new Set([
+    "create_karigar",
+    "update_karigar",
+    "delete_karigar",
+    "find_free_karigars_and_assign",
+    "audit_gold_loss_and_alert",
+    "get_pending_production_orders",
+    "get_karigar_gold_balance",
+    "draft_manufacturing_order",
+  ]);
+  const showroomTools = new Set([
+    "smart_price_autofill",
+    "sync_ahmedabad_live_rates",
+    "get_todays_sales",
+    "search_products_under_budget",
+    "get_slow_moving_products",
+  ]);
+  if (manufacturingTools.has(chosen.toolName) && !hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+  }
+  if (showroomTools.has(chosen.toolName) && !hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
+  if (
+    chosen.toolName === "get_daily_business_report" &&
+    !hasModuleAccess(session.user, "SHOWROOM") &&
+    !hasModuleAccess(session.user, "MANUFACTURING")
+  ) {
+    return NextResponse.json({ error: "No business module is enabled for this user" }, { status: 403 });
   }
 
   const toolFn = APPROVED_AI_TOOLS[chosen.toolName] ?? APPROVED_AI_TOOLS.get_daily_business_report;

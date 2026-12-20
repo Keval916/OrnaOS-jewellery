@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D, inferPurityPercent } from "@/lib/decimal";
 import { generateDeterministicCode, generateDocNo } from "@/lib/utils";
@@ -9,6 +9,9 @@ import { appendFinancialLedger, appendMetalLedger, writeAuditLog } from "@/lib/l
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
 
   const [purchases, scannedDocs] = await Promise.all([
     prisma.purchaseEntry.findMany({
@@ -51,12 +54,21 @@ const createPurchaseSchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
 
   const parsed = createPurchaseSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
   const companyId = session.user.companyId;
   const d = parsed.data;
+  const supplier = await prisma.supplier.findFirst({ where: { id: d.supplierId, companyId }, select: { id: true } });
+  if (!supplier) return NextResponse.json({ error: "Supplier not found" }, { status: 404 });
+  if (d.sourceDocId) {
+    const sourceDoc = await prisma.scannedDocument.findFirst({ where: { id: d.sourceDocId, companyId }, select: { id: true } });
+    if (!sourceDoc) return NextResponse.json({ error: "Scanned document not found" }, { status: 404 });
+  }
 
   const purchase = await prisma.$transaction(async (tx) => {
     const count = await tx.purchaseEntry.count({ where: { companyId } });

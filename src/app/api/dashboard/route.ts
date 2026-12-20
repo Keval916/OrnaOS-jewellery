@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 
@@ -8,6 +8,12 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const companyId = session.user.companyId;
+  const canUseShowroom = hasModuleAccess(session.user, "SHOWROOM");
+  const canUseManufacturing = hasModuleAccess(session.user, "MANUFACTURING");
+  const alertEntities = [
+    ...(canUseShowroom ? ["Product", "SaleInvoice", "PurchaseEntry", "Customer", "Supplier"] : []),
+    ...(canUseManufacturing ? ["JobCard", "ProductionOrder", "Karigar", "RawMaterial", "ScrapRecovery"] : []),
+  ];
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
 
@@ -16,28 +22,42 @@ export async function GET() {
   const [company, rates, todaysSales, recentSales, products, activeJobs, karigars, alerts, recs, pendingConfirmations] =
     await Promise.all([
       prisma.company.findUnique({ where: { id: companyId } }),
-      prisma.metalRate.findMany({ where: { companyId }, orderBy: { effectiveAt: "desc" } }),
-      prisma.saleInvoice.findMany({ where: { companyId, soldAt: { gte: startOfDay } } }),
-      prisma.saleInvoice.findMany({ where: { companyId, soldAt: { gte: sevenDaysAgo } } }),
-      prisma.product.findMany({ where: { companyId, status: "IN_STOCK" } }),
-      prisma.jobCard.findMany({
+      canUseShowroom ? prisma.metalRate.findMany({ where: { companyId }, orderBy: { effectiveAt: "desc" } }) : Promise.resolve([]),
+      canUseShowroom ? prisma.saleInvoice.findMany({ where: { companyId, soldAt: { gte: startOfDay } } }) : Promise.resolve([]),
+      canUseShowroom ? prisma.saleInvoice.findMany({ where: { companyId, soldAt: { gte: sevenDaysAgo } } }) : Promise.resolve([]),
+      canUseShowroom ? prisma.product.findMany({ where: { companyId, status: "IN_STOCK" } }) : Promise.resolve([]),
+      canUseManufacturing ? prisma.jobCard.findMany({
         where: { companyId, currentStage: { not: "COMPLETED" } },
         include: { karigar: { select: { name: true } } },
         orderBy: { dueDate: "asc" },
         take: 10,
-      }),
-      prisma.karigar.findMany({ where: { companyId, isActive: true } }),
-      prisma.alertRecord.findMany({
-        where: { companyId, isResolved: false },
+      }) : Promise.resolve([]),
+      canUseManufacturing ? prisma.karigar.findMany({ where: { companyId, isActive: true } }) : Promise.resolve([]),
+      session.user.aiEnabled ? prisma.alertRecord.findMany({
+        where: {
+          companyId,
+          isResolved: false,
+          ...(canUseShowroom && canUseManufacturing
+            ? {}
+            : { OR: [{ entityType: null }, { entityType: { in: alertEntities } }] }),
+        },
         orderBy: { createdAt: "desc" },
         take: 5,
-      }),
-      prisma.aiRecommendation.findMany({
-        where: { companyId, status: "ACTIVE" },
+      }) : Promise.resolve([]),
+      session.user.aiEnabled ? prisma.aiRecommendation.findMany({
+        where: {
+          companyId,
+          status: "ACTIVE",
+          ...(canUseShowroom && canUseManufacturing
+            ? {}
+            : { category: { in: [...(canUseShowroom ? ["INVENTORY", "SALES", "REPLENISHMENT"] : []), ...(canUseManufacturing ? ["PRODUCTION", "VARIANCE"] : [])] } }),
+        },
         orderBy: { createdAt: "desc" },
         take: 5,
-      }),
-      prisma.pendingConfirmation.count({ where: { companyId, status: "PENDING" } }),
+      }) : Promise.resolve([]),
+      session.user.aiEnabled && session.user.canApproveSensitive
+        ? prisma.pendingConfirmation.count({ where: { companyId, status: "PENDING" } })
+        : Promise.resolve(0),
     ]);
 
   // Deduplicate latest rate per purityLabel

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 import { generateDocNo } from "@/lib/utils";
@@ -9,6 +9,9 @@ import { appendFinancialLedger, writeAuditLog } from "@/lib/ledger";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
 
   const companyId = session.user.companyId;
   const [customers, suppliers, payments] = await Promise.all([
@@ -83,6 +86,9 @@ const partyActionSchema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
 
   const parsed = partyActionSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -148,6 +154,13 @@ export async function POST(req: Request) {
     }
     await prisma.supplier.delete({ where: { id: d.id } });
     return NextResponse.json({ ok: true });
+  }
+
+  if (d.customerId && !(await prisma.customer.findFirst({ where: { id: d.customerId, companyId }, select: { id: true } }))) {
+    return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+  }
+  if (d.supplierId && !(await prisma.supplier.findFirst({ where: { id: d.supplierId, companyId }, select: { id: true } }))) {
+    return NextResponse.json({ error: "Supplier not found" }, { status: 404 });
   }
 
   const payment = await prisma.$transaction(async (tx) => {

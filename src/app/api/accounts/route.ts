@@ -5,6 +5,9 @@ import { prisma } from "@/lib/prisma";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+    return NextResponse.json({ error: "Financial and audit records require an authorized role" }, { status: 403 });
+  }
 
   const companyId = session.user.companyId;
   const [metalLedger, financialLedger, auditLogs] = await Promise.all([

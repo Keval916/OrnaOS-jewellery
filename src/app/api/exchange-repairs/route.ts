@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D, toFineWeight } from "@/lib/decimal";
 import { generateDocNo } from "@/lib/utils";
@@ -9,6 +9,9 @@ import { appendFinancialLedger, appendMetalLedger } from "@/lib/ledger";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
 
   const companyId = session.user.companyId;
   const [exchanges, orders, repairs] = await Promise.all([
@@ -102,6 +105,9 @@ const schema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -110,6 +116,9 @@ export async function POST(req: Request) {
   const d = parsed.data;
 
   if (d.action === "CREATE_OLD_GOLD") {
+    if (d.customerId && !(await prisma.customer.findFirst({ where: { id: d.customerId, companyId } }))) {
+      return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+    }
     const effectivePct = Math.max(0, d.meltedPurityPct - d.deductionPct);
     const fineWt = toFineWeight(d.grossWeightG, effectivePct);
     const creditVal = fineWt.mul(D(d.ratePerGram24k)).toDecimalPlaces(2);
@@ -151,6 +160,9 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "CREATE_CUSTOMER_ORDER") {
+    const customer = await prisma.customer.findFirst({ where: { id: d.customerId, companyId }, select: { id: true } });
+    if (!customer) return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+
     const order = await prisma.$transaction(async (tx) => {
       const count = await tx.customerOrder.count({ where: { companyId } });
       const orderNo = generateDocNo("ORD", count + 1);
@@ -192,6 +204,8 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "UPDATE_ORDER_STATUS") {
+    const existing = await prisma.customerOrder.findFirst({ where: { id: d.orderId, companyId }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Order not found" }, { status: 404 });
     const order = await prisma.customerOrder.update({
       where: { id: d.orderId },
       data: { status: d.status },
@@ -200,6 +214,8 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "UPDATE_CUSTOMER_ORDER") {
+    const existing = await prisma.customerOrder.findFirst({ where: { id: d.orderId, companyId }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Order not found" }, { status: 404 });
     const order = await prisma.customerOrder.update({
       where: { id: d.orderId },
       data: {
@@ -214,16 +230,23 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "DELETE_CUSTOMER_ORDER") {
+    const existing = await prisma.customerOrder.findFirst({ where: { id: d.orderId, companyId }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Order not found" }, { status: 404 });
     await prisma.customerOrder.delete({ where: { id: d.orderId } });
     return NextResponse.json({ ok: true });
   }
 
   if (d.action === "DELETE_REPAIR") {
+    const existing = await prisma.repairOrder.findFirst({ where: { id: d.repairId, companyId }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Repair not found" }, { status: 404 });
     await prisma.repairOrder.delete({ where: { id: d.repairId } });
     return NextResponse.json({ ok: true });
   }
 
   if (d.action === "CREATE_REPAIR") {
+    const customer = await prisma.customer.findFirst({ where: { id: d.customerId, companyId }, select: { id: true } });
+    if (!customer) return NextResponse.json({ error: "Customer not found" }, { status: 404 });
+
     const count = await prisma.repairOrder.count({ where: { companyId } });
     const repairNo = generateDocNo("REP", count + 1);
     const repair = await prisma.repairOrder.create({
@@ -243,6 +266,8 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "UPDATE_REPAIR_STATUS") {
+    const existing = await prisma.repairOrder.findFirst({ where: { id: d.repairId, companyId }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Repair not found" }, { status: 404 });
     const repair = await prisma.repairOrder.update({
       where: { id: d.repairId },
       data: {

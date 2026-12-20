@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { buildExcelWorkbook } from "@/lib/excel/generators";
 
@@ -9,6 +9,13 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const type = searchParams.get("type") || "stock";
+  if (!["sales", "karigars", "production", "stock"].includes(type)) {
+    return NextResponse.json({ error: "Unsupported report type" }, { status: 400 });
+  }
+  const requiredModule = type === "karigars" || type === "production" ? "MANUFACTURING" : "SHOWROOM";
+  if (!hasModuleAccess(session.user, requiredModule)) {
+    return NextResponse.json({ error: "This report is not enabled for this user" }, { status: 403 });
+  }
   const companyId = session.user.companyId;
 
   let buffer: Buffer;

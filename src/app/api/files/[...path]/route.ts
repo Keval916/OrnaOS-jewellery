@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { NextResponse } from "next/server";
+import { getActiveSession } from "@/lib/auth";
 import { resolveSafeUploadPath } from "@/lib/storage";
 
 const MIME: Record<string, string> = {
@@ -16,7 +17,20 @@ export async function GET(
   _req: Request,
   context: { params: Promise<{ path: string[] }> }
 ) {
+  const session = await getActiveSession();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const { path: segments } = await context.params;
+  if (
+    segments.length !== 3 ||
+    segments[0] !== session.user.companyId ||
+    !["products", "documents", "designs", "branding"].includes(segments[1])
+  ) {
+    return NextResponse.json({ error: "File not found" }, { status: 404 });
+  }
+
   const fullPath = resolveSafeUploadPath(segments);
   if (!fullPath) {
     return NextResponse.json({ error: "Invalid file path" }, { status: 400 });
@@ -27,7 +41,11 @@ export async function GET(
     return new NextResponse(data, {
       headers: {
         "Content-Type": MIME[ext] ?? "application/octet-stream",
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+        ...(ext === ".svg"
+          ? { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" }
+          : {}),
       },
     });
   } catch {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sha256Buffer } from "@/lib/storage";
 import { ollamaVision } from "@/lib/ai/ollama";
@@ -13,6 +13,12 @@ const schema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
+  if (!session.user.aiEnabled) {
+    return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+  }
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: "Image required" }, { status: 400 });

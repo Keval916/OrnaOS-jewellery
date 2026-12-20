@@ -14,3 +14,15 @@
 - **Manufacturing Core:** `RawMaterial`, `DesignItem`, `Karigar`, `ProductionStageConfig`
 - **Manufacturing Execution:** `ProductionOrder`, `JobCard`, `JobCardStageLog`, `MaterialMovement`, `ScrapRecovery`, `DispatchRecord`
 - **AI & Automation:** `AiRecommendation`, `AlertRecord`, `PendingConfirmation`, `AutomationSetting`, `AutomationLog`, `ScannedDocument`, `BackupRecord`
+
+## Current Schema Audit (2026-12-20)
+
+This document includes design rules, but those rules are not all enforced by the current Prisma schema or every API route.
+
+- `Company` is the current tenant root. `User` belongs to one company and has a role plus `canUseShowroom`, `canUseManufacturing`, and `canApproveSensitive` booleans.
+- No `Branch`, signed `License`, module-entitlement, custom-role, permission-grant, AI-usage, or login-event model was found.
+- Company scoping is implemented in application queries; PostgreSQL row-level security is not configured.
+- The current schema does not make all business foreign keys composite with `companyId`. API-level ownership checks are therefore essential and need automated cross-company tests.
+- Ledger and audit models exist, but append-only behavior is primarily an application convention; database permissions/triggers do not make those tables tamper-proof.
+- `BackupRecord` tracks backup metadata; it does not represent an attachment/configuration archive or verified restore state.
+- The current installed schema should be treated as the source of truth for migrations; this specification is not a substitute for inspecting generated SQL or proving a restore.

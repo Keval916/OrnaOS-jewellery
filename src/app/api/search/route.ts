@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: Request) {
@@ -11,8 +11,10 @@ export async function GET(req: Request) {
   if (q.length < 2) return NextResponse.json({ hits: [] });
 
   const companyId = session.user.companyId;
+  const canUseShowroom = hasModuleAccess(session.user, "SHOWROOM");
+  const canUseManufacturing = hasModuleAccess(session.user, "MANUFACTURING");
   const [products, jobCards, customers, invoices] = await Promise.all([
-    prisma.product.findMany({
+    canUseShowroom ? prisma.product.findMany({
       where: {
         companyId,
         OR: [
@@ -22,22 +24,22 @@ export async function GET(req: Request) {
         ],
       },
       take: 4,
-    }),
-    prisma.jobCard.findMany({
+    }) : Promise.resolve([]),
+    canUseManufacturing ? prisma.jobCard.findMany({
       where: { companyId, jobCardNo: { contains: q, mode: "insensitive" } },
       take: 3,
-    }),
-    prisma.customer.findMany({
+    }) : Promise.resolve([]),
+    canUseShowroom ? prisma.customer.findMany({
       where: {
         companyId,
         OR: [{ name: { contains: q, mode: "insensitive" } }, { phone: { contains: q } }],
       },
       take: 3,
-    }),
-    prisma.saleInvoice.findMany({
+    }) : Promise.resolve([]),
+    canUseShowroom ? prisma.saleInvoice.findMany({
       where: { companyId, invoiceNo: { contains: q, mode: "insensitive" } },
       take: 3,
-    }),
+    }) : Promise.resolve([]),
   ]);
 
   const hits = [

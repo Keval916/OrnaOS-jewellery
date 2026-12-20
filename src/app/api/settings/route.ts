@@ -9,6 +9,9 @@ import bcrypt from "bcryptjs";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session.user.role !== "OWNER") {
+    return NextResponse.json({ error: "Forbidden: Owner access required" }, { status: 403 });
+  }
 
   const companyId = session.user.companyId;
   const [company, users, stages, backups] = await Promise.all([
@@ -84,8 +87,8 @@ const updateCompanySchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER"].includes(session.user.role)) {
-    return NextResponse.json({ error: "Forbidden: Owner/Manager required" }, { status: 403 });
+  if (session.user.role !== "OWNER") {
+    return NextResponse.json({ error: "Forbidden: Owner access required" }, { status: 403 });
   }
 
   const body = await req.json();

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D, inferPurityPercent } from "@/lib/decimal";
 import { appendMetalLedger, writeAuditLog } from "@/lib/ledger";
@@ -8,6 +8,9 @@ import { appendMetalLedger, writeAuditLog } from "@/lib/ledger";
 export async function GET(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+  }
 
   const { searchParams } = new URL(req.url);
   const karigarType = (searchParams.get("type") || "").trim();
@@ -80,6 +83,9 @@ const schema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+  }
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -199,6 +205,9 @@ export async function POST(req: Request) {
     });
     return NextResponse.json({ ok: true });
   }
+
+  const karigar = await prisma.karigar.findFirst({ where: { id: d.karigarId, companyId }, select: { id: true } });
+  if (!karigar) return NextResponse.json({ error: "Karigar not found" }, { status: 404 });
 
   const purityPct = inferPurityPercent(d.purityLabel);
   const entry = await prisma.$transaction(async (tx) => {

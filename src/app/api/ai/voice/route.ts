@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 import { extractStructuredVoiceEntry, transcribeAudioWithWhisper } from "@/lib/ai/whisper";
@@ -204,6 +204,12 @@ export async function POST(req: Request) {
     const session = await getActiveSession();
     if (!session) {
       return NextResponse.json({ error: "Session expired. Please sign in again." }, { status: 401 });
+    }
+    if (!session.user.aiEnabled) {
+      return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+    }
+    if (!hasModuleAccess(session.user, "MANUFACTURING")) {
+      return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
     }
 
     const companyId = session.user.companyId;

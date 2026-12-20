@@ -1,0 +1,52 @@
+# OrnaOS Feature Status
+
+**Updated:** 2026-12-20  
+**Current milestone:** Phase 1 security hardening in progress.
+
+## Completed or Present
+
+- Next.js App Router UI, API route handlers, Prisma/PostgreSQL data layer and local Windows/Linux launch scripts.
+- Credentials login, bcrypt password hashes, JWT sessions, basic roles and user/company module booleans.
+- Showroom catalogue, rates, sales, returns, purchases, parties, customer orders/repairs and exports.
+- Manufacturing raw materials, designs, karigars, production orders, job cards, stage logs, material movements, scrap and dispatch.
+- Decimal.js helpers, PostgreSQL decimal fields, ledger/audit helper functions and transaction use in selected workflows.
+- Local Ollama, Whisper.cpp and Tesseract integrations; approved AI tool registry; optional Gemini-backed voice/TTS code.
+- Worker automation and basic PostgreSQL dump support.
+- Local PostgreSQL startup preflight, detached from app console lifecycle.
+- Phase 1 security changes in this iteration: file access checks; reviewed tenant-scoped IDs; centralized module predicate on reviewed routes; owner-only settings; AI action gates; scoped dashboard/search/export/PDF data.
+
+## Partial or Not Yet Release-Ready
+
+- Company isolation: application filters are common but no RLS, branch model, or comprehensive cross-tenant test suite.
+- RBAC: coarse role enum and two module flags; not custom roles, per-action policies, field-level access or complete role coverage.
+- Gold ledger: ledger tables/helpers exist, but not every custody workflow is represented as a balanced atomic movement with full lineage.
+- Production: orders, split cards and stages exist; routes, merge genealogy, QC/hallmarking, work-job challans and full costing remain incomplete.
+- AI assistant: approved tools and local fallback exist; per-user tool policies, per-feature entitlements, prompt-injection evaluations, usage limits and complete approval workflows remain incomplete.
+- Voice: local Whisper plus optional Gemini calls exist; no tested Gujarati accuracy report or full consent/recording lifecycle.
+- Backup: local dump exists; fallback format is incomplete/mislabeled, attachments are not included, and restore has not been tested.
+- Demo mode: seed data is labelled, but shared credentials are visible in the login UI and isolation from a customer installation is not enforced.
+
+## Not Implemented / Unverified
+
+- Signed offline licenses, edition/add-on entitlements, branches, additional user/branch quotas.
+- Owner onboarding wizard, Argon2id, MFA, login throttling, failed-login event monitoring and reauthentication.
+- PostgreSQL RLS, least-privilege application DB role, encrypted secrets/backups and verified restore.
+- Electron desktop installer, secure IPC/preload, signed updates and first-run activation.
+- Roboflow training/export pipeline, evaluated local inspection models and model rollback.
+- Manufacturing-grade parametric CAD validation, STEP export, dimension/tolerance checks and production approval.
+- Digital scale/device adapters, weighing-scale certification and machine availability.
+- Vitest/Playwright suite, isolated test database, tenant security tests and backup restore tests.
+- Commercial license inventory/approval for application dependencies, pretrained models, PostgreSQL/Ollama/Whisper runtime binaries and datasets.
+
+## Modified Files in Phase 1
+
+See Git diff for this milestone. The pre-change checkpoint is commit `4558c8a`; the PostgreSQL pre-Phase-1 backup is `backups/pre-phase1-20261220-141210.sql`.
+
+## Verification
+
+- Full `npm run typecheck` and `npm run build` passed after Phase 1 route edits.
+- Direct upload authorization checks passed: 401 unauthenticated, 200 same company, 404 different company path.
+- Showroom-only salesperson was denied manufacturing API access (403), retained product access (200), and received no job-card search hits.
+- A Windows Ctrl+C interruption still appeared in the PostgreSQL log during a later tool run; the startup preflight recovered it, but the signal source must be isolated before claiming uninterrupted service lifetime.
+- `npm audit --omit=dev`: 15 advisories at review date.
+- `npm run lint`: not a usable gate; invokes an interactive ESLint configuration wizard.

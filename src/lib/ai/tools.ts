@@ -689,12 +689,32 @@ export const APPROVED_AI_TOOLS: Record<
   async get_daily_business_report(ctx) {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
+    const alertEntities = [
+      ...(ctx.enableShowroom ? ["Product", "SaleInvoice", "PurchaseEntry", "Customer", "Supplier", "CustomerOrder", "RepairOrder", "PaymentRecord", "MetalRate"] : []),
+      ...(ctx.enableManufacturing ? ["JobCard", "ProductionOrder", "Karigar", "RawMaterial", "ScrapRecovery", "DispatchRecord"] : []),
+    ];
     const [sales, purchases, activeJobs, openAlerts, karigars] = await Promise.all([
-      prisma.saleInvoice.findMany({ where: { companyId: ctx.companyId, soldAt: { gte: start } } }),
-      prisma.purchaseEntry.findMany({ where: { companyId: ctx.companyId, billDate: { gte: start } } }),
-      prisma.jobCard.count({ where: { companyId: ctx.companyId, currentStage: { not: "COMPLETED" } } }),
-      prisma.alertRecord.count({ where: { companyId: ctx.companyId, isResolved: false } }),
-      prisma.karigar.findMany({ where: { companyId: ctx.companyId, isActive: true } }),
+      ctx.enableShowroom
+        ? prisma.saleInvoice.findMany({ where: { companyId: ctx.companyId, soldAt: { gte: start } } })
+        : Promise.resolve([]),
+      ctx.enableShowroom
+        ? prisma.purchaseEntry.findMany({ where: { companyId: ctx.companyId, billDate: { gte: start } } })
+        : Promise.resolve([]),
+      ctx.enableManufacturing
+        ? prisma.jobCard.count({ where: { companyId: ctx.companyId, currentStage: { not: "COMPLETED" } } })
+        : Promise.resolve(0),
+      prisma.alertRecord.count({
+        where: {
+          companyId: ctx.companyId,
+          isResolved: false,
+          ...(ctx.enableShowroom && ctx.enableManufacturing
+            ? {}
+            : { entityType: { in: alertEntities } }),
+        },
+      }),
+      ctx.enableManufacturing
+        ? prisma.karigar.findMany({ where: { companyId: ctx.companyId, isActive: true } })
+        : Promise.resolve([]),
     ]);
 
     const salesTotal = sales.reduce((acc, s) => acc.plus(D(s.grandTotal)), D(0));

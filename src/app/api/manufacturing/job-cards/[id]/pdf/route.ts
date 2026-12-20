@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { generateJobCardPdf } from "@/lib/pdf/generators";
 
@@ -9,6 +9,9 @@ export async function GET(
 ) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+  }
 
   const { id } = await context.params;
   const jc = await prisma.jobCard.findFirst({

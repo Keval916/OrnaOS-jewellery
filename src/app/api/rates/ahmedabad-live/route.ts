@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { fetchAhmedabadLiveRates } from "@/lib/rates/ahmedabad";
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/ledger";
@@ -7,6 +7,9 @@ import { writeAuditLog } from "@/lib/ledger";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
 
   const live = await fetchAhmedabadLiveRates();
   return NextResponse.json(live);
@@ -15,6 +18,9 @@ export async function GET() {
 export async function POST() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
 
   const live = await fetchAhmedabadLiveRates();
   if (!live.ok) {

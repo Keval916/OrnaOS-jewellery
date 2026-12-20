@@ -168,3 +168,16 @@ export async function getActiveSession() {
 export function hasRole(role: UserRole, allowed: UserRole[]): boolean {
   return allowed.includes(role);
 }
+
+export type BusinessModule = "SHOWROOM" | "MANUFACTURING";
+
+export function hasModuleAccess(
+  user: Pick<NonNullable<Awaited<ReturnType<typeof getActiveSession>>>["user"],
+    "enableShowroom" | "canUseShowroom" | "enableManufacturing" | "canUseManufacturing"
+  >,
+  module: BusinessModule,
+): boolean {
+  return module === "SHOWROOM"
+    ? user.enableShowroom && user.canUseShowroom
+    : user.enableManufacturing && user.canUseManufacturing;
+}

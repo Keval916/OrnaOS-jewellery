@@ -1,37 +1,73 @@
-# OrnaOS — 7-Phase Implementation Plan
 
-## Phase 1: Application Foundation, Auth, Database & UI Design
-- Setup local PostgreSQL 17, Prisma ORM schema, Decimal.js utilities, Auth.js credentials authentication, RBAC middleware, and company module gating (`enableShowroom`, `enableManufacturing`).
-- Build white/light-grey SaaS shell (`#4F46E5` Indigo primary, `#C9A35C` subtle gold accent), collapsible sidebar, global search, quick-create menu, EN/GU/HI language switcher, and executive dashboard.
+# OrnaOS Implementation Plan
 
-## Phase 2: Product Catalogue, Inventory, Barcode Tagging & Gold Ledger
-- Product catalogue with local multi-image uploads, automatic product code generation (`ORN-CAT-XXXX`), Code128 barcode & QR label generation + PDF print sheets.
-- Live gold/silver rate board with purity pricing calculator.
-- Append-only metal & financial ledger engine with idempotency protection.
+**Status date:** 2026-12-20. Work in small, testable milestones; preserve the current stack and working user flows. The pre-Phase-1 Git checkpoint is `4558c8a`; database dump: `backups/pre-phase1-20261220-141210.sql`.
 
-## Phase 3: Showroom POS, Purchases, Sales & Customers
-- Keyboard-first POS billing (barcode scan auto-add, F-key shortcuts, split payments, old gold exchange deduction, PDF invoice).
-- Purchases, Suppliers, Customers, Sales Returns, Customer Orders, Repair & Alteration tracking, Cash/Payment records, Stock & Sales reports (PDFKit + ExcelJS).
+## Phase 1 - Audit and Security (In Progress)
 
-## Phase 4: Manufacturing Orders, Job Cards, Karigars & Production Tracking
-- Raw material inventory, Design catalogue, Karigar master & append-only Karigar Metal Ledger.
-- Configurable production stages, Production Orders, unique Job Cards (`JC-YYYYMM-XXXX`) with Barcode/QR.
-- Visual Kanban board + scan-to-complete stage tracking (employee, timestamp, incoming/outgoing weights, automatic next stage & finished product transfer).
-- Scrap recovery, fine-metal variance monitoring & tolerance alerts, dispatch records, manufacturing reports.
+- [x] Record repository/security audit, current feature status, architecture and test findings.
+- [x] Add a local PostgreSQL startup preflight to dev/start/worker entrypoints; detach DB process and wait for readiness.
+- [x] Add company-scoped, authenticated upload access and private response headers.
+- [x] Add centralized current module-access predicate and apply it to reviewed showroom/manufacturing APIs, selected AI tools, dashboard/search, PDFs and exports.
+- [x] Scope reviewed record-ID mutations and foreign-key references to the active company.
+- [x] Restrict owner settings, financial ledger access, AI control actions and sensitive voice/AI confirmations by role.
+- [ ] Complete route-by-route tenant/module/role audit and add automated negative authorization tests.
+- [ ] Implement first-run owner creation, stronger password policy, MFA, login throttling and failed-login audit.
+- [ ] Introduce branch and signed license/entitlement models, server-side entitlement enforcement, per-action permission policy and RLS evaluation.
+- [ ] Replace static superuser DB credentials with a per-install least-privilege app account; add CSP/security headers, secret scanning and safe provider consent.
+- [ ] Resolve dependency advisories without forced incompatible upgrades; make lint noninteractive.
 
-## Phase 5: Local AI Assistant, Voice Entry, Image Tagging & Document Scanning
-- Ollama integration (lightweight Qwen text + local vision model) with strict tool-calling (never raw SQL, never invented data) in EN/GU/HI.
-- Local `whisper.cpp` speech-to-structured-form extraction with confirmation modal.
-- AI jewellery image recognition (category, design style, name, description, tags, duplicate hint; no weight/purity/hallmark guessing).
-- Local Tesseract OCR + AI invoice extraction with field confidence scores & SHA-256 duplicate bill checks.
-- Optional ComfyUI local design concept generator (non-CAD disclaimer).
+## Phase 2 - Core Workshop Operations
 
-## Phase 6: Background Automation, Smart Recommendations & Reports
-- Node.js background worker with 11 configurable toggles, idempotent `AutomationLog`, and `pg_dump` local backups.
-- Smart Production Planning engine (deterministic BOM/shortage/karigar load + AI interpretation).
-- AI Inventory & Sales Intelligence (low-stock, slow-moving 90d, best-sellers, replenishment, forecasting with data-sufficiency checks).
-- Centralized AI Control Center page.
+- [ ] Make metal custody a single authoritative, balanced, append-only domain service for vault, karigar, WIP, finished stock, scrap, refining and customer-owned metal.
+- [ ] Validate purity conversions and all stock/ledger posting invariants with unit/property/concurrency tests.
+- [ ] Add material batches, physical locations, customer-owned metal, partial custody transfers, receipt verification, reconciliations and approved reversals.
+- [ ] Complete karigar statements, aging, labour liabilities, rework/QC history, subcontractors and role-scoped worker access.
+- [ ] Add production routes, BOM, reservation, full split/merge genealogy, quality/hallmarking, costing and dispatch traceability.
 
-## Phase 7: Testing, Backup & Local Installation Packaging
-- Type-check, build verification, database seed verification, API & UI Playwright/HTTP end-to-end verification across Showroom, Manufacturing, AI, and Automation flows.
-- Windows `setup-local.ps1`, `start-ornaos.bat`, `stop-ornaos.bat` and Linux `start-ornaos.sh` scripts.
+## Phase 3 - Showroom and Owner Experience
+
+- [ ] Add role-specific dashboards, daily closing, field-level access, archive/restore and complete master-data dependency checks.
+- [ ] Add validated GST/HUID configuration/workflows only after domain/legal review; do not claim regulatory certification.
+- [ ] Add import previews/rollback, customer demand matching and consent-based customer communications.
+- [ ] Complete responsive, accessible, keyboard-first POS workflows and test with showroom staff.
+
+## Phase 4 - Desktop Application
+
+- [ ] Package the existing server-rendered Next.js app with Electron and a controlled local backend lifecycle.
+- [ ] Implement secure preload/IPC, first-run setup, signed offline activation, OS credential storage and least-privilege service accounts.
+- [ ] Build/test signed Windows installer, upgrade/uninstall, offline operation, native printing and backups.
+- [ ] Add opt-in LAN mode with TLS and firewall/user guidance; keep local services loopback-only by default.
+
+## Phase 5 - AI Intelligence
+
+- [ ] Add feature-specific entitlements and employee AI permissions for text, voice, vision, automation, analytics and CAD.
+- [ ] Add typed tool policy, permission validation, evidence links, approval, auditing and prompt-injection evaluations.
+- [ ] Disable cloud processing by default; add explicit consent, encrypted provider settings, usage budgets, alerts and emergency pause.
+- [ ] Evaluate local Gujarati/Hindi/English voice quality and provide manual fallback for all workflows.
+
+## Phase 6 - AI Automation
+
+- [ ] Use a persistent job queue with locks, retries, dedupe, dead-letter recovery and worker health monitoring.
+- [ ] Implement manual/assisted/autopilot policies, global stop and action-specific limits/approvals.
+- [ ] Audit every automated action and test idempotency, retries, failure recovery and scheduled backup results.
+
+## Phase 7 - Computer Vision
+
+- [ ] Create consented data collection, annotation policy, versioned train/validation/test splits and leakage controls.
+- [ ] Train/evaluate commercially licensed models and document class metrics and failure cases.
+- [ ] Deploy optional local inference; do not infer weight, purity, hallmark or gemstone authenticity.
+
+## Phase 8 - Parametric CAD
+
+- [ ] Validate template-based geometry, wall thickness, intersections and export integrity.
+- [ ] Add revisions, dimensions, material density estimates and expert approval before production.
+- [ ] Evaluate STEP export and engineering libraries/licensing before adoption.
+
+## Phase 9 - Commercial Readiness
+
+- [ ] Complete independent security review, test matrix, dependency/model/runtime license review and customer acceptance.
+- [ ] Prove full backup/restore including attachments, migration rollback, offline install and data export.
+- [ ] Publish accurate privacy, retention, support, pricing, license and tax/hallmark limitation documents.
+- [ ] Do not release until all critical/high findings have an owner, evidence and passing verification.
+

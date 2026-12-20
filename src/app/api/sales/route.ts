@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D, calculateJewelleryPrice, toFineWeight } from "@/lib/decimal";
 import { generateDocNo } from "@/lib/utils";
@@ -9,6 +9,9 @@ import { appendFinancialLedger, appendMetalLedger, writeAuditLog } from "@/lib/l
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
 
   const companyId = session.user.companyId;
   const [invoices, returns] = await Promise.all([
@@ -70,8 +73,8 @@ const createSaleSchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!session.user.enableShowroom) {
-    return NextResponse.json({ error: "Showroom module is disabled" }, { status: 403 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
 
   const parsed = createSaleSchema.safeParse(await req.json());
@@ -82,6 +85,15 @@ export async function POST(req: Request) {
 
   if (d.action === "CREATE_RETURN" && d.returnData) {
     const rData = d.returnData;
+    const invoice = await prisma.saleInvoice.findFirst({
+      where: { id: rData.saleInvoiceId, companyId },
+      select: { id: true, items: { select: { productId: true } } },
+    });
+    if (!invoice) return NextResponse.json({ error: "Sale invoice not found" }, { status: 404 });
+    if (rData.productId && !invoice.items.some((item) => item.productId === rData.productId)) {
+      return NextResponse.json({ error: "Product was not included in this sale" }, { status: 400 });
+    }
+
     const result = await prisma.$transaction(async (tx) => {
       const count = await tx.salesReturn.count({ where: { companyId } });
       const returnNo = generateDocNo("RET", count + 1);
@@ -100,8 +112,10 @@ export async function POST(req: Request) {
       });
 
       if (rData.restock && rData.productId) {
+        const product = await tx.product.findFirst({ where: { id: rData.productId, companyId }, select: { id: true } });
+        if (!product) throw new Error("Product not found");
         await tx.product.update({
-          where: { id: rData.productId },
+          where: { id: product.id },
           data: { stockQty: { increment: 1 }, status: "IN_STOCK" },
         });
         await tx.inventoryMovement.create({
@@ -149,6 +163,10 @@ export async function POST(req: Request) {
 
       let subtotal = D(0);
       let totalGst = D(0);
+      if (d.customerId) {
+        const customer = await tx.customer.findFirst({ where: { id: d.customerId, companyId }, select: { id: true } });
+        if (!customer) throw new Error("Customer not found");
+      }
       const preparedItems: Array<{
         productId: string;
         productCode: string;

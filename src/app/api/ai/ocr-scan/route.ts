@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { saveUploadedFile } from "@/lib/storage";
 import { extractPurchaseDocument, runLocalOcr } from "@/lib/ai/ocr";
@@ -7,6 +7,12 @@ import { extractPurchaseDocument, runLocalOcr } from "@/lib/ai/ocr";
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) {
+    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  }
+  if (!session.user.aiEnabled) {
+    return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+  }
 
   const form = await req.formData();
   const file = form.get("file");

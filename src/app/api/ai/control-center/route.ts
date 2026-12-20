@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkOllamaHealth } from "@/lib/ai/ollama";
 import { checkWhisperAvailable } from "@/lib/ai/whisper";
@@ -10,6 +10,12 @@ import { runCompanyAutomations } from "@/lib/worker/engine";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!["OWNER", "MANAGER"].includes(session.user.role)) {
+    return NextResponse.json({ error: "AI control center access requires an authorized role" }, { status: 403 });
+  }
+  if (!session.user.aiEnabled && session.user.role !== "OWNER") {
+    return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+  }
 
   const companyId = session.user.companyId;
   const [company, recommendations, alerts, pendingConfirmations, automationSettings, automationLogs, ollama, whisper, intelligence] =
@@ -49,12 +55,28 @@ const actionSchema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!["OWNER", "MANAGER"].includes(session.user.role)) {
+    return NextResponse.json({ error: "AI control center access requires an authorized role" }, { status: 403 });
+  }
 
   const parsed = actionSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
   const companyId = session.user.companyId;
   const d = parsed.data;
+
+  if (d.action === "TOGGLE_AI" && session.user.role !== "OWNER") {
+    return NextResponse.json({ error: "Only the owner can change company AI settings" }, { status: 403 });
+  }
+  if (d.action !== "TOGGLE_AI" && !session.user.aiEnabled) {
+    return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+  }
+  if (["TOGGLE_RULE", "RUN_AUTOMATIONS"].includes(d.action) && session.user.role !== "OWNER") {
+    return NextResponse.json({ error: "Only the owner can manage automations" }, { status: 403 });
+  }
+  if (d.action === "HANDLE_CONFIRMATION" && !session.user.canApproveSensitive) {
+    return NextResponse.json({ error: "Sensitive transaction approval is required" }, { status: 403 });
+  }
 
   if (d.action === "TOGGLE_AI") {
     await prisma.company.update({ where: { id: companyId }, data: { aiEnabled: d.aiEnabled } });
@@ -75,29 +97,46 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "RESOLVE_ALERT") {
-    await prisma.alertRecord.update({
-      where: { id: d.alertId },
+    const updated = await prisma.alertRecord.updateMany({
+      where: { id: d.alertId, companyId },
       data: { isResolved: true, resolvedAt: new Date() },
     });
+    if (!updated.count) return NextResponse.json({ error: "Alert not found" }, { status: 404 });
     return NextResponse.json({ ok: true });
   }
 
   if (d.action === "DISMISS_REC") {
-    await prisma.aiRecommendation.update({
-      where: { id: d.recId },
+    const updated = await prisma.aiRecommendation.updateMany({
+      where: { id: d.recId, companyId },
       data: { status: "DISMISSED" },
     });
+    if (!updated.count) return NextResponse.json({ error: "Recommendation not found" }, { status: 404 });
     return NextResponse.json({ ok: true });
   }
 
   if (d.action === "HANDLE_CONFIRMATION") {
     const conf = await prisma.pendingConfirmation.findFirst({
-      where: { id: d.confirmationId, companyId },
+      where: { id: d.confirmationId, companyId, status: "PENDING" },
     });
     if (!conf) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+    const pendingPayload = conf.payloadJson as Record<string, unknown>;
+    if (
+      (["CREATE_PRODUCTION_ORDER", "ASSIGN_WORK_TO_KARIGAR", "AI_DELETE_KARIGAR"].includes(String(pendingPayload.action))) &&
+      !hasModuleAccess(session.user, "MANUFACTURING")
+    ) {
+      return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+    }
+    if (pendingPayload.action === "ASSIGN_WORK_TO_KARIGAR" && pendingPayload.karigarId) {
+      const karigar = await prisma.karigar.findFirst({
+        where: { id: String(pendingPayload.karigarId), companyId },
+        select: { id: true },
+      });
+      if (!karigar) return NextResponse.json({ error: "Karigar not found" }, { status: 404 });
+    }
+
     if (d.decision === "CONFIRMED") {
-      const payload = conf.payloadJson as Record<string, unknown>;
+      const payload = pendingPayload;
       if (payload.action === "CREATE_PRODUCTION_ORDER" || payload.action === "ASSIGN_WORK_TO_KARIGAR") {
         const count = await prisma.productionOrder.count({ where: { companyId } });
         const orderNo = `PO-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(count + 1).padStart(4, "0")}`;
@@ -168,7 +207,7 @@ export async function POST(req: Request) {
             },
           });
 
-          const karigar = await prisma.karigar.findUnique({ where: { id: karigarId } });
+          const karigar = await prisma.karigar.findFirst({ where: { id: karigarId, companyId } });
           if (karigar) {
             await prisma.metalLedgerEntry.create({
               data: {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D, inferPurityPercent } from "@/lib/decimal";
 import { generateDocNo, generateJobCardNo } from "@/lib/utils";
@@ -11,6 +11,9 @@ import { ollamaChat } from "@/lib/ai/ollama";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+  }
 
   const companyId = session.user.companyId;
   const [orders, designs, karigars] = await Promise.all([
@@ -70,8 +73,8 @@ const schema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!session.user.enableManufacturing) {
-    return NextResponse.json({ error: "Manufacturing module is disabled" }, { status: 403 });
+  if (!hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
   }
 
   const parsed = schema.safeParse(await req.json());
@@ -113,6 +116,8 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "UPDATE_ORDER") {
+    const existing = await prisma.productionOrder.findFirst({ where: { id: d.orderId, companyId }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Production order not found" }, { status: 404 });
     const order = await prisma.productionOrder.update({
       where: { id: d.orderId },
       data: {
@@ -139,6 +144,16 @@ export async function POST(req: Request) {
     }
     await prisma.productionOrder.delete({ where: { id: d.orderId } });
     return NextResponse.json({ ok: true });
+  }
+
+  if (d.customerOrderId && !(await prisma.customerOrder.findFirst({ where: { id: d.customerOrderId, companyId }, select: { id: true } }))) {
+    return NextResponse.json({ error: "Customer order not found" }, { status: 404 });
+  }
+  if (d.designId && !(await prisma.designItem.findFirst({ where: { id: d.designId, companyId }, select: { id: true } }))) {
+    return NextResponse.json({ error: "Design not found" }, { status: 404 });
+  }
+  if (d.karigarId && !(await prisma.karigar.findFirst({ where: { id: d.karigarId, companyId }, select: { id: true } }))) {
+    return NextResponse.json({ error: "Karigar not found" }, { status: 404 });
   }
 
   const purityPct = inferPurityPercent(d.purityLabel);

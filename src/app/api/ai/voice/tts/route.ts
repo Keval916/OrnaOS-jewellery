@@ -11,6 +11,9 @@ const schema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!session.user.aiEnabled) {
+    return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+  }
 
   let body: unknown;
   try {

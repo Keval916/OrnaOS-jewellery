@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D, inferPurityPercent, toFineWeight } from "@/lib/decimal";
 import { generateDocNo } from "@/lib/utils";
@@ -16,6 +16,9 @@ import {
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+  }
 
   const companyId = session.user.companyId;
   const [rawMaterials, scrapRecoveries, designs, dispatches] = await Promise.all([
@@ -126,6 +129,9 @@ const schema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+  }
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -136,6 +142,8 @@ export async function POST(req: Request) {
   if (d.action === "UPSERT_RAW_MATERIAL") {
     const purityPct = d.purityLabel ? inferPurityPercent(d.purityLabel) : null;
     if (d.id) {
+      const existing = await prisma.rawMaterial.findFirst({ where: { id: d.id, companyId }, select: { id: true } });
+      if (!existing) return NextResponse.json({ error: "Raw material not found" }, { status: 404 });
       const mat = await prisma.rawMaterial.update({
         where: { id: d.id },
         data: {
@@ -172,11 +180,15 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "DELETE_RAW_MATERIAL") {
+    const existing = await prisma.rawMaterial.findFirst({ where: { id: d.id, companyId }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Raw material not found" }, { status: 404 });
     await prisma.rawMaterial.delete({ where: { id: d.id } });
     return NextResponse.json({ ok: true });
   }
 
   if (d.action === "UPDATE_DESIGN") {
+    const existing = await prisma.designItem.findFirst({ where: { id: d.id, companyId }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Design not found" }, { status: 404 });
     const design = await prisma.designItem.update({
       where: { id: d.id },
       data: {
@@ -191,6 +203,8 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "DELETE_DESIGN") {
+    const existing = await prisma.designItem.findFirst({ where: { id: d.id, companyId }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Design not found" }, { status: 404 });
     await prisma.designItem.delete({ where: { id: d.id } });
     return NextResponse.json({ ok: true });
   }
