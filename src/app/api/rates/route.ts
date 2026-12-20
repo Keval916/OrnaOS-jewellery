@@ -1,0 +1,66 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getActiveSession } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { inferPurityPercent } from "@/lib/decimal";
+import { writeAuditLog } from "@/lib/ledger";
+
+export async function GET() {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const rates = await prisma.metalRate.findMany({
+    where: { companyId: session.user.companyId },
+    orderBy: { effectiveAt: "desc" },
+    take: 50,
+  });
+
+  const latestMap = new Map<string, typeof rates[number]>();
+  for (const r of rates) {
+    if (!latestMap.has(r.purityLabel)) latestMap.set(r.purityLabel, r);
+  }
+
+  return NextResponse.json({
+    latest: Array.from(latestMap.values()),
+    history: rates,
+  });
+}
+
+const createRateSchema = z.object({
+  metalType: z.enum(["GOLD", "SILVER", "PLATINUM"]),
+  purityLabel: z.string().min(2),
+  ratePerGram: z.number().positive(),
+  notes: z.string().optional(),
+});
+
+export async function POST(req: Request) {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const parsed = createRateSchema.safeParse(await req.json());
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+
+  const purityPct = inferPurityPercent(parsed.data.purityLabel);
+  const created = await prisma.metalRate.create({
+    data: {
+      companyId: session.user.companyId,
+      metalType: parsed.data.metalType,
+      purityLabel: parsed.data.purityLabel,
+      purityPct: purityPct.toFixed(4),
+      ratePerGram: parsed.data.ratePerGram.toFixed(2),
+      recordedBy: session.user.name || "Staff",
+      notes: parsed.data.notes,
+    },
+  });
+
+  await writeAuditLog(prisma, {
+    companyId: session.user.companyId,
+    userId: session.user.id,
+    action: "UPDATE_METAL_RATE",
+    entityType: "MetalRate",
+    entityId: created.id,
+    summary: `Set ${created.purityLabel} rate to INR ${created.ratePerGram}/g`,
+  });
+
+  return NextResponse.json({ rate: created });
+}

@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { getActiveSession } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+
+export async function GET() {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const companyId = session.user.companyId;
+  const [metalLedger, financialLedger, auditLogs] = await Promise.all([
+    prisma.metalLedgerEntry.findMany({
+      where: { companyId },
+      include: { karigar: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+    prisma.financialLedgerEntry.findMany({
+      where: { companyId },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+    prisma.auditLog.findMany({
+      where: { companyId },
+      include: { user: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+  ]);
+
+  return NextResponse.json({ metalLedger, financialLedger, auditLogs });
+}

@@ -1,0 +1,892 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. TENANCY, BRANDING, USERS & AUDIT
+// ==========================================
+
+enum UserRole {
+  OWNER
+  MANAGER
+  SALESPERSON
+  KARIGAR
+  ACCOUNTANT
+}
+
+enum LanguageCode {
+  en
+  gu
+  hi
+}
+
+model Company {
+  id                  String   @id @default(cuid())
+  name                String
+  tagline             String?  @default("Fine Jewellery & Craftsmanship")
+  gstNumber           String?
+  phone               String?
+  email               String?
+  address             String?
+  city                String?
+  state               String?
+  logoPath            String?
+  primaryColor        String   @default("#4F46E5")
+  accentColor         String   @default("#C9A35C")
+  enableShowroom      Boolean  @default(true)
+  enableManufacturing Boolean  @default(true)
+  aiEnabled           Boolean  @default(true)
+  varianceTolerancePct Decimal @default(1.5000) @db.Decimal(8, 4)
+  defaultGstPct       Decimal  @default(3.0000) @db.Decimal(8, 4)
+  isDemo              Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  users               User[]
+  metalRates          MetalRate[]
+  products            Product[]
+  customers           Customer[]
+  suppliers           Supplier[]
+  saleInvoices        SaleInvoice[]
+  salesReturns        SalesReturn[]
+  oldGoldExchanges    OldGoldExchange[]
+  purchaseEntries     PurchaseEntry[]
+  customerOrders      CustomerOrder[]
+  repairOrders        RepairOrder[]
+  paymentRecords      PaymentRecord[]
+  metalLedgerEntries  MetalLedgerEntry[]
+  financialLedgers    FinancialLedgerEntry[]
+  rawMaterials        RawMaterial[]
+  designs             DesignItem[]
+  karigars            Karigar[]
+  stageConfigs        ProductionStageConfig[]
+  productionOrders    ProductionOrder[]
+  jobCards            JobCard[]
+  materialMovements   MaterialMovement[]
+  scrapRecoveries     ScrapRecovery[]
+  dispatchRecords     DispatchRecord[]
+  aiRecommendations   AiRecommendation[]
+  alerts              AlertRecord[]
+  pendingConfirmations PendingConfirmation[]
+  automationSettings  AutomationSetting[]
+  automationLogs      AutomationLog[]
+  scannedDocuments    ScannedDocument[]
+  backupRecords       BackupRecord[]
+  auditLogs           AuditLog[]
+}
+
+model User {
+  id                  String       @id @default(cuid())
+  companyId           String
+  company             Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name                String
+  email               String       @unique
+  passwordHash        String
+  role                UserRole     @default(SALESPERSON)
+  preferredLanguage   LanguageCode @default(en)
+  canUseShowroom      Boolean      @default(true)
+  canUseManufacturing Boolean      @default(true)
+  canApproveSensitive Boolean      @default(false)
+  isActive            Boolean      @default(true)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  auditLogs           AuditLog[]
+  stageLogs           JobCardStageLog[]
+  createdSales        SaleInvoice[]
+  createdJobCards     JobCard[]
+
+  @@index([companyId])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id])
+  action      String
+  entityType  String
+  entityId    String
+  summary     String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([entityType, entityId])
+}
+
+// ==========================================
+// 2. METAL RATES & APPEND-ONLY LEDGERS
+// ==========================================
+
+enum MetalType {
+  GOLD
+  SILVER
+  PLATINUM
+}
+
+model MetalRate {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  metalType   MetalType
+  purityLabel String    // e.g. "24K (999)", "22K (916)", "18K (750)", "14K (585)", "Silver 999"
+  purityPct   Decimal   @db.Decimal(7, 4) // e.g. 99.9000, 91.6000, 75.0000
+  ratePerGram Decimal   @db.Decimal(14, 2)
+  recordedBy  String
+  notes       String?
+  effectiveAt DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+
+  @@index([companyId, metalType, purityLabel, effectiveAt])
+}
+
+enum LedgerDirection {
+  IN
+  OUT
+}
+
+model MetalLedgerEntry {
+  id             String          @id @default(cuid())
+  companyId      String
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  accountScope   String          // SHOWROOM_STOCK, RAW_VAULT, KARIGAR, OLD_GOLD, SCRAP
+  karigarId      String?
+  karigar        Karigar?        @relation(fields: [karigarId], references: [id])
+  metalType      MetalType       @default(GOLD)
+  direction      LedgerDirection
+  purityLabel    String
+  purityPct      Decimal         @db.Decimal(7, 4)
+  grossWeightG   Decimal         @db.Decimal(14, 4)
+  fineWeightG    Decimal         @db.Decimal(14, 4) // deterministic: grossWeightG * purityPct / 100
+  referenceType  String          // PURCHASE, SALE, OLD_GOLD, JOB_ISSUE, JOB_RETURN, SCRAP, ADJUSTMENT
+  referenceId    String
+  description    String
+  reversalOfId   String?
+  idempotencyKey String?         @unique
+  createdBy      String
+  createdAt      DateTime        @default(now())
+
+  @@index([companyId, accountScope, createdAt])
+  @@index([karigarId, createdAt])
+}
+
+model FinancialLedgerEntry {
+  id             String          @id @default(cuid())
+  companyId      String
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  accountName    String          // CASH, BANK, UPI, SALES, PURCHASES, MAKING_REVENUE, RECEIVABLE, PAYABLE
+  direction      LedgerDirection
+  amount         Decimal         @db.Decimal(14, 2)
+  paymentMode    String?         // CASH, UPI, CARD, BANK_TRANSFER, ADJUSTMENT
+  referenceType  String          // SALE, PURCHASE, PAYMENT, RETURN, REPAIR, EXPENSE, ADJUSTMENT
+  referenceId    String
+  description    String
+  reversalOfId   String?
+  idempotencyKey String?         @unique
+  createdBy      String
+  createdAt      DateTime        @default(now())
+
+  @@index([companyId, accountName, createdAt])
+}
+
+// ==========================================
+// 3. SHOWROOM MODULE
+// ==========================================
+
+enum ProductStatus {
+  IN_STOCK
+  RESERVED
+  SOLD
+  IN_REPAIR
+  DISPATCHED
+}
+
+enum MakingChargeType {
+  PER_GRAM
+  FIXED
+  PERCENTAGE
+}
+
+model Product {
+  id               String           @id @default(cuid())
+  companyId        String
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code             String           // Deterministic e.g. ORN-RNG-0001
+  barcodeValue     String
+  name             String
+  category         String           // Ring, Necklace, Bangle, Earring, Chain, Bracelet, Pendant, Coin
+  metalType        MetalType        @default(GOLD)
+  purityLabel      String           // e.g. 22K (916)
+  purityPct        Decimal          @db.Decimal(7, 4)
+  grossWeightG     Decimal          @db.Decimal(14, 4)
+  stoneWeightG     Decimal          @default(0) @db.Decimal(14, 4)
+  netWeightG       Decimal          @db.Decimal(14, 4)
+  makingChargeType MakingChargeType @default(PER_GRAM)
+  makingChargeVal  Decimal          @default(0) @db.Decimal(14, 2)
+  stoneCharges     Decimal          @default(0) @db.Decimal(14, 2)
+  wastagePct       Decimal          @default(0) @db.Decimal(7, 4)
+  huidCode         String?
+  locationTray     String?
+  stockQty         Int              @default(1)
+  reorderLevel     Int              @default(1)
+  status           ProductStatus    @default(IN_STOCK)
+  description      String?
+  aiTags           String[]         @default([])
+  aiDesignStyle    String?
+  sourceJobCardId  String?
+  lastSoldAt       DateTime?
+  isDemo           Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  images           ProductImage[]
+  movements        InventoryMovement[]
+  saleItems        SaleItem[]
+  purchaseItems    PurchaseItem[]
+
+  @@unique([companyId, code])
+  @@unique([companyId, barcodeValue])
+  @@index([companyId, category, status])
+}
+
+model ProductImage {
+  id           String   @id @default(cuid())
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  filePath     String
+  fileHash     String
+  isPrimary    Boolean  @default(false)
+  aiCaption    String?
+  createdAt    DateTime @default(now())
+
+  @@index([productId])
+  @@index([fileHash])
+}
+
+model InventoryMovement {
+  id             String   @id @default(cuid())
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  movementType   String   // OPENING, PURCHASE, MANUFACTURING_IN, SALE, RETURN_IN, REPAIR_OUT, REPAIR_IN, ADJUSTMENT
+  qtyDelta       Int
+  referenceType  String
+  referenceId    String
+  notes          String?
+  idempotencyKey String?  @unique
+  createdBy      String
+  createdAt      DateTime @default(now())
+
+  @@index([productId, createdAt])
+}
+
+model Customer {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name         String
+  phone        String
+  email        String?
+  address      String?
+  city         String?
+  gstNumber    String?
+  panNumber    String?
+  notes        String?
+  balanceDue   Decimal  @default(0) @db.Decimal(14, 2)
+  isDemo       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sales        SaleInvoice[]
+  orders       CustomerOrder[]
+  repairs      RepairOrder[]
+  exchanges    OldGoldExchange[]
+  payments     PaymentRecord[]
+
+  @@index([companyId, phone])
+}
+
+model Supplier {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name         String
+  phone        String
+  gstNumber    String?
+  address      String?
+  city         String?
+  balancePayable Decimal @default(0) @db.Decimal(14, 2)
+  metalPayableG  Decimal @default(0) @db.Decimal(14, 4)
+  notes        String?
+  isDemo       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  purchases    PurchaseEntry[]
+  payments     PaymentRecord[]
+
+  @@index([companyId, name])
+}
+
+model SaleInvoice {
+  id             String   @id @default(cuid())
+  companyId      String
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoiceNo      String
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  createdById    String
+  createdBy      User     @relation(fields: [createdById], references: [id])
+  subtotal       Decimal  @db.Decimal(14, 2)
+  discountAmount Decimal  @default(0) @db.Decimal(14, 2)
+  gstAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  oldGoldCredit  Decimal  @default(0) @db.Decimal(14, 2)
+  grandTotal     Decimal  @db.Decimal(14, 2)
+  paidAmount     Decimal  @db.Decimal(14, 2)
+  balanceDue     Decimal  @default(0) @db.Decimal(14, 2)
+  paymentMode    String   // CASH, UPI, CARD, BANK_TRANSFER, SPLIT
+  paymentSplit   Json?
+  notes          String?
+  isDemo         Boolean  @default(false)
+  soldAt         DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  items          SaleItem[]
+  returns        SalesReturn[]
+  oldGold        OldGoldExchange[]
+
+  @@unique([companyId, invoiceNo])
+  @@index([companyId, soldAt])
+}
+
+model SaleItem {
+  id            String      @id @default(cuid())
+  saleInvoiceId String
+  saleInvoice   SaleInvoice @relation(fields: [saleInvoiceId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product     @relation(fields: [productId], references: [id])
+  productCode   String
+  productName   String
+  qty           Int         @default(1)
+  netWeightG    Decimal     @db.Decimal(14, 4)
+  purityLabel   String
+  ratePerGram   Decimal     @db.Decimal(14, 2)
+  metalValue    Decimal     @db.Decimal(14, 2)
+  makingCharge  Decimal     @db.Decimal(14, 2)
+  stoneCharge   Decimal     @db.Decimal(14, 2)
+  lineTotal     Decimal     @db.Decimal(14, 2)
+}
+
+model SalesReturn {
+  id            String      @id @default(cuid())
+  companyId     String
+  company       Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  returnNo      String
+  saleInvoiceId String
+  saleInvoice   SaleInvoice @relation(fields: [saleInvoiceId], references: [id])
+  productId     String?
+  reason        String
+  refundAmount  Decimal     @db.Decimal(14, 2)
+  refundMode    String      // CASH, BANK_TRANSFER, CREDIT_NOTE
+  restocked     Boolean     @default(true)
+  createdBy     String
+  returnedAt    DateTime    @default(now())
+
+  @@unique([companyId, returnNo])
+}
+
+model OldGoldExchange {
+  id             String       @id @default(cuid())
+  companyId      String
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  exchangeNo     String
+  customerId     String?
+  customer       Customer?    @relation(fields: [customerId], references: [id])
+  saleInvoiceId  String?
+  saleInvoice    SaleInvoice? @relation(fields: [saleInvoiceId], references: [id])
+  itemDescription String
+  grossWeightG   Decimal      @db.Decimal(14, 4)
+  meltedPurityPct Decimal     @db.Decimal(7, 4)
+  deductionPct   Decimal      @default(0) @db.Decimal(7, 4)
+  fineWeightG    Decimal      @db.Decimal(14, 4)
+  ratePerGram24k Decimal      @db.Decimal(14, 2)
+  creditValue    Decimal      @db.Decimal(14, 2)
+  receivedBy     String
+  createdAt      DateTime     @default(now())
+
+  @@unique([companyId, exchangeNo])
+}
+
+model PurchaseEntry {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  purchaseNo      String
+  supplierId      String
+  supplier        Supplier @relation(fields: [supplierId], references: [id])
+  supplierBillNo  String?
+  billDate        DateTime @default(now())
+  subtotal        Decimal  @db.Decimal(14, 2)
+  gstAmount       Decimal  @default(0) @db.Decimal(14, 2)
+  totalAmount     Decimal  @db.Decimal(14, 2)
+  paidAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  sourceDocId     String?
+  notes           String?
+  createdBy       String
+  createdAt       DateTime @default(now())
+
+  items           PurchaseItem[]
+
+  @@unique([companyId, purchaseNo])
+  @@index([companyId, billDate])
+}
+
+model PurchaseItem {
+  id              String        @id @default(cuid())
+  purchaseEntryId String
+  purchaseEntry   PurchaseEntry @relation(fields: [purchaseEntryId], references: [id], onDelete: Cascade)
+  productId       String?
+  product         Product?      @relation(fields: [productId], references: [id])
+  itemName        String
+  category        String
+  purityLabel     String
+  purityPct       Decimal       @db.Decimal(7, 4)
+  netWeightG      Decimal       @db.Decimal(14, 4)
+  qty             Int           @default(1)
+  ratePerGram     Decimal       @db.Decimal(14, 2)
+  makingCharge    Decimal       @default(0) @db.Decimal(14, 2)
+  lineTotal       Decimal       @db.Decimal(14, 2)
+}
+
+model CustomerOrder {
+  id               String   @id @default(cuid())
+  companyId        String
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  orderNo          String
+  orderType        String   @default("RETAIL") // RETAIL, WHOLESALE
+  customerId       String
+  customer         Customer @relation(fields: [customerId], references: [id])
+  title            String
+  category         String
+  purityLabel      String
+  targetWeightG    Decimal  @db.Decimal(14, 4)
+  quantity         Int      @default(1)
+  estimatedPrice   Decimal  @db.Decimal(14, 2)
+  advancePaid      Decimal  @default(0) @db.Decimal(14, 2)
+  dueDate          DateTime
+  status           String   @default("CONFIRMED") // CONFIRMED, IN_PRODUCTION, READY, DELIVERED, CANCELLED
+  notes            String?
+  linkedProdOrderId String?
+  createdBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([companyId, orderNo])
+  @@index([companyId, status, dueDate])
+}
+
+model RepairOrder {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  repairNo        String
+  customerId      String
+  customer        Customer @relation(fields: [customerId], references: [id])
+  itemDescription String
+  issueNotes      String
+  receivedWeightG Decimal  @db.Decimal(14, 4)
+  returnedWeightG Decimal? @db.Decimal(14, 4)
+  estimatedCharge Decimal  @default(0) @db.Decimal(14, 2)
+  finalCharge     Decimal? @db.Decimal(14, 2)
+  dueDate         DateTime
+  status          String   @default("RECEIVED") // RECEIVED, IN_WORKSHOP, READY, DELIVERED
+  createdBy       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([companyId, repairNo])
+}
+
+model PaymentRecord {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  receiptNo     String
+  direction     LedgerDirection // IN = receipt from customer, OUT = payout to supplier/karigar
+  partyType     String    // CUSTOMER, SUPPLIER, KARIGAR, EXPENSE
+  customerId    String?
+  customer      Customer? @relation(fields: [customerId], references: [id])
+  supplierId    String?
+  supplier      Supplier? @relation(fields: [supplierId], references: [id])
+  amount        Decimal   @db.Decimal(14, 2)
+  paymentMode   String    // CASH, UPI, CARD, BANK_TRANSFER
+  referenceNote String?
+  paidAt        DateTime  @default(now())
+  createdBy     String
+
+  @@unique([companyId, receiptNo])
+  @@index([companyId, paidAt])
+}
+
+// ==========================================
+// 4. MANUFACTURING MODULE
+// ==========================================
+
+model RawMaterial {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code          String
+  name          String
+  materialType  String    // GOLD_BAR, ALLOY, SILVER_GRAIN, DIAMOND, STONE, FINDING, SCRAP
+  metalType     MetalType?
+  purityLabel   String?
+  purityPct     Decimal?  @db.Decimal(7, 4)
+  unit          String    @default("GRAM") // GRAM, CARAT, PIECE
+  stockQty      Decimal   @db.Decimal(14, 4)
+  reorderLevel  Decimal   @default(10) @db.Decimal(14, 4)
+  avgCostPerUnit Decimal  @default(0) @db.Decimal(14, 2)
+  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime  @default(now())
+
+  @@unique([companyId, code])
+  @@index([companyId, materialType])
+}
+
+model DesignItem {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  designCode      String
+  name            String
+  category        String
+  style           String?
+  targetWeightG   Decimal  @db.Decimal(14, 4)
+  purityLabel     String   @default("22K (916)")
+  estimatedHours  Decimal  @default(8) @db.Decimal(8, 2)
+  imagePath       String?
+  isAiConcept     Boolean  @default(false)
+  notes           String?
+  createdAt       DateTime @default(now())
+
+  productionOrders ProductionOrder[]
+
+  @@unique([companyId, designCode])
+}
+
+model Karigar {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code            String
+  name            String
+  phone           String
+  karigarType     String   @default("Making") // Making, Setting, Casting, Filing, Polishing, Meenakari, Kundan, QC
+  specialty       String   // Detailed craft note
+  aadhaarNumber   String?
+  panNumber       String?
+  address         String?
+  city            String?
+  state           String?
+  pincode         String?
+  emergencyContact String?
+  bankAccount     String?
+  notes           String?
+  wastageAllowancePct Decimal @default(1.5000) @db.Decimal(7, 4)
+  maxConcurrentJobs Int    @default(5)
+  goldBalanceFineG Decimal @default(0) @db.Decimal(14, 4) // Cached balance synced from append-only MetalLedgerEntry
+  isActive        Boolean  @default(true)
+  isDemo          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  metalLedger     MetalLedgerEntry[]
+  jobCards        JobCard[]
+  movements       MaterialMovement[]
+  scrapRecoveries ScrapRecovery[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+}
+
+model ProductionStageConfig {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stageKey    String   // CASTING, FILING, STONE_SETTING, POLISHING, QUALITY_CHECK, COMPLETED
+  stageName   String
+  sortOrder   Int
+  isActive    Boolean  @default(true)
+
+  @@unique([companyId, stageKey])
+  @@index([companyId, sortOrder])
+}
+
+model ProductionOrder {
+  id               String   @id @default(cuid())
+  companyId        String
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  orderNo          String
+  title            String
+  orderSource      String   @default("STOCK") // STOCK, CUSTOMER_ORDER, WHOLESALE
+  customerOrderId  String?
+  designId         String?
+  design           DesignItem? @relation(fields: [designId], references: [id])
+  category         String
+  purityLabel      String
+  purityPct        Decimal  @db.Decimal(7, 4)
+  quantity         Int
+  targetPieceWtG   Decimal  @db.Decimal(14, 4)
+  totalGoldReqG    Decimal  @db.Decimal(14, 4)
+  dueDate          DateTime
+  priority         String   @default("NORMAL") // LOW, NORMAL, HIGH, URGENT
+  status           String   @default("PLANNED") // PLANNED, IN_PROGRESS, COMPLETED, DISPATCHED
+  planningNotes    String?
+  createdBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  jobCards         JobCard[]
+
+  @@unique([companyId, orderNo])
+  @@index([companyId, status, dueDate])
+}
+
+model JobCard {
+  id                String          @id @default(cuid())
+  companyId         String
+  company           Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobCardNo         String          // Unique JC-YYYYMM-XXXX
+  barcodeValue      String
+  productionOrderId String
+  productionOrder   ProductionOrder @relation(fields: [productionOrderId], references: [id], onDelete: Cascade)
+  karigarId         String?
+  karigar           Karigar?        @relation(fields: [karigarId], references: [id])
+  assignedById      String
+  assignedBy        User            @relation(fields: [assignedById], references: [id])
+  batchQty          Int
+  purityLabel       String
+  purityPct         Decimal         @db.Decimal(7, 4)
+  currentStage      String          @default("CASTING")
+  issuedGoldG       Decimal         @default(0) @db.Decimal(14, 4)
+  issuedFineGoldG   Decimal         @default(0) @db.Decimal(14, 4)
+  returnedProductG  Decimal         @default(0) @db.Decimal(14, 4)
+  recoveredScrapG   Decimal         @default(0) @db.Decimal(14, 4)
+  remainingGoldG    Decimal         @default(0) @db.Decimal(14, 4)
+  varianceFineG     Decimal         @default(0) @db.Decimal(14, 4)
+  makingCost        Decimal         @default(0) @db.Decimal(14, 2)
+  stoneCost         Decimal         @default(0) @db.Decimal(14, 2)
+  dueDate           DateTime
+  completedAt       DateTime?
+  finishedProductId String?
+  notes             String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  stageLogs         JobCardStageLog[]
+  movements         MaterialMovement[]
+  scrapRecoveries   ScrapRecovery[]
+
+  @@unique([companyId, jobCardNo])
+  @@unique([companyId, barcodeValue])
+  @@index([companyId, currentStage, dueDate])
+}
+
+model JobCardStageLog {
+  id             String   @id @default(cuid())
+  jobCardId      String
+  jobCard        JobCard  @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  fromStage      String?
+  toStage        String
+  workerId       String
+  worker         User     @relation(fields: [workerId], references: [id])
+  incomingWtG    Decimal  @db.Decimal(14, 4)
+  outgoingWtG    Decimal  @db.Decimal(14, 4)
+  scrapWtG       Decimal  @default(0) @db.Decimal(14, 4)
+  notes          String?
+  completedAt    DateTime @default(now())
+
+  @@index([jobCardId, completedAt])
+}
+
+model MaterialMovement {
+  id             String   @id @default(cuid())
+  companyId      String
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobCardId      String
+  jobCard        JobCard  @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  karigarId      String?
+  karigar        Karigar? @relation(fields: [karigarId], references: [id])
+  movementType   String   // ISSUE_GOLD, RETURN_FINISHED, RETURN_UNUSED, SCRAP_RECOVERY, STONE_ISSUE
+  materialName   String
+  purityLabel    String
+  purityPct      Decimal  @db.Decimal(7, 4)
+  grossWeightG   Decimal  @db.Decimal(14, 4)
+  fineWeightG    Decimal  @db.Decimal(14, 4)
+  idempotencyKey String?  @unique
+  recordedBy     String
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  @@index([companyId, jobCardId, createdAt])
+}
+
+model ScrapRecovery {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobCardId    String
+  jobCard      JobCard  @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  karigarId    String?
+  karigar      Karigar? @relation(fields: [karigarId], references: [id])
+  scrapType    String   // FILING_DUST, SPRUE, CHHILAN, BENCH_SWEEP
+  grossWeightG Decimal  @db.Decimal(14, 4)
+  purityPct    Decimal  @db.Decimal(7, 4)
+  fineWeightG  Decimal  @db.Decimal(14, 4)
+  recordedBy   String
+  recoveredAt  DateTime @default(now())
+}
+
+model DispatchRecord {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  dispatchNo      String
+  recipientName   String
+  dispatchType    String   // SHOWROOM_TRANSFER, WHOLESALE_CLIENT, CUSTOMER_DELIVERY
+  referenceOrderNo String?
+  totalPieces     Int
+  totalNetWeightG Decimal  @db.Decimal(14, 4)
+  courierOrHandover String
+  status          String   @default("DISPATCHED") // PREPARED, DISPATCHED, RECEIVED
+  dispatchedBy    String
+  dispatchedAt    DateTime @default(now())
+  notes           String?
+
+  @@unique([companyId, dispatchNo])
+}
+
+// ==========================================
+// 5. AI CONTROL CENTER & AUTOMATIONS
+// ==========================================
+
+model AiRecommendation {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  category     String   // INVENTORY, PRODUCTION, VARIANCE, SALES, REPLENISHMENT
+  title        String
+  reason       String
+  entityType   String?
+  entityId     String?
+  actionUrl    String?
+  severity     String   @default("INFO") // INFO, MEDIUM, HIGH
+  status       String   @default("ACTIVE") // ACTIVE, APPLIED, DISMISSED
+  createdAt    DateTime @default(now())
+
+  @@index([companyId, status, createdAt])
+}
+
+model AlertRecord {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  alertType    String   // LOW_STOCK, SLOW_MOVING, DELAYED_ORDER, METAL_VARIANCE, OVERDUE_PAYMENT, KARIGAR_DEADLINE
+  severity     String   @default("WARNING") // INFO, WARNING, CRITICAL
+  title        String
+  message      String
+  entityType   String?
+  entityId     String?
+  actionUrl    String?
+  dedupeKey    String?
+  isResolved   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  resolvedAt   DateTime?
+
+  @@index([companyId, isResolved, createdAt])
+  @@index([dedupeKey])
+}
+
+model PendingConfirmation {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sourceType   String   // VOICE_ENTRY, OCR_INVOICE, AI_DRAFT, VARIANCE_EXPLANATION
+  title        String
+  summary      String
+  payloadJson  Json
+  confidence   Decimal? @db.Decimal(5, 2)
+  status       String   @default("PENDING") // PENDING, CONFIRMED, REJECTED
+  requestedBy  String
+  reviewedBy   String?
+  createdAt    DateTime @default(now())
+  reviewedAt   DateTime?
+
+  @@index([companyId, status, createdAt])
+}
+
+model AutomationSetting {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  ruleKey     String    // 11 keys defined in PRD
+  label       String
+  description String
+  isEnabled   Boolean   @default(true)
+  cronHint    String    @default("Every 15 min")
+  lastRunAt   DateTime?
+
+  @@unique([companyId, ruleKey])
+}
+
+model AutomationLog {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  ruleKey     String
+  status      String   // SUCCESS, SKIPPED, FAILED
+  summary     String
+  itemsCount  Int      @default(0)
+  dedupeKey   String?  @unique
+  executedAt  DateTime @default(now())
+
+  @@index([companyId, executedAt])
+}
+
+model ScannedDocument {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fileName     String
+  filePath     String
+  fileHash     String
+  docType      String   // SUPPLIER_INVOICE, PURCHASE_BILL, JOB_CARD
+  ocrText      String?
+  extractedJson Json?
+  confidence   Decimal? @db.Decimal(5, 2)
+  status       String   @default("EXTRACTED") // EXTRACTED, POSTED, DUPLICATE
+  uploadedBy   String
+  createdAt    DateTime @default(now())
+
+  @@index([companyId, fileHash])
+}
+
+model BackupRecord {
+  id         String   @id @default(cuid())
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  fileName   String
+  filePath   String
+  sizeBytes  BigInt
+  status     String   @default("COMPLETED")
+  createdBy  String
+  createdAt  DateTime @default(now())
+
+  @@index([companyId, createdAt])
+}

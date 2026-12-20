@@ -1,0 +1,396 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { signOut } from "next-auth/react";
+import {
+  LayoutDashboard,
+  Sparkles,
+  ShoppingBag,
+  Gem,
+  TrendingUp,
+  Receipt,
+  FileScan,
+  RefreshCw,
+  Users,
+  BarChart3,
+  Factory,
+  ClipboardList,
+  QrCode,
+  Kanban,
+  Scale,
+  Package,
+  Palette,
+  BookOpen,
+  Settings,
+  Search,
+  Plus,
+  Mic,
+  PanelLeftClose,
+  PanelLeftOpen,
+  LogOut,
+  Menu,
+  X,
+} from "lucide-react";
+import { t, type Lang } from "@/lib/i18n/dictionaries";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { AiAssistantDrawer } from "@/components/ai/AiAssistantDrawer";
+import { VoiceEntryModal } from "@/components/ai/VoiceEntryModal";
+
+export interface ShellUser {
+  id: string;
+  name?: string | null;
+  email?: string | null;
+  companyName: string;
+  role: string;
+  preferredLanguage: Lang;
+  enableShowroom: boolean;
+  enableManufacturing: boolean;
+  canUseShowroom: boolean;
+  canUseManufacturing: boolean;
+  aiEnabled: boolean;
+}
+
+interface SearchHit {
+  type: string;
+  label: string;
+  sublabel: string;
+  href: string;
+}
+
+export function AppShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [lang, setLang] = useState<Lang>(user.preferredLanguage || "en");
+  const [aiOpen, setAiOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchHits([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+        if (res.ok) {
+          const data = await res.json();
+          setSearchHits(data.hits || []);
+        }
+      } catch {
+        // Ignore transient
+      }
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  async function changeLanguage(nextLang: Lang) {
+    setLang(nextLang);
+    await fetch("/api/settings/language", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ language: nextLang }),
+    }).catch(() => undefined);
+    router.refresh();
+  }
+
+  const showShowroom = user.enableShowroom && user.canUseShowroom;
+  const showManufacturing = user.enableManufacturing && user.canUseManufacturing;
+
+  const navSections = [
+    {
+      title: "Core",
+      items: [
+        { href: "/", label: t(lang, "dashboard"), icon: LayoutDashboard },
+        { href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles },
+      ],
+    },
+    ...(showShowroom
+      ? [
+        {
+          title: t(lang, "showroom"),
+          items: [
+            { href: "/showroom/pos", label: t(lang, "posBilling"), icon: ShoppingBag },
+            { href: "/showroom/catalogue", label: t(lang, "catalogue"), icon: Gem },
+            { href: "/showroom/rates", label: t(lang, "rates"), icon: TrendingUp },
+            { href: "/showroom/sales", label: t(lang, "sales"), icon: Receipt },
+            { href: "/showroom/purchases", label: t(lang, "purchases"), icon: FileScan },
+            { href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw },
+            { href: "/showroom/parties", label: t(lang, "parties"), icon: Users },
+            { href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 },
+          ],
+        },
+      ]
+      : []),
+    ...(showManufacturing
+      ? [
+        {
+          title: t(lang, "manufacturing"),
+          items: [
+            { href: "/manufacturing", label: t(lang, "mfgDashboard"), icon: Factory },
+            { href: "/manufacturing/orders", label: t(lang, "productionOrders"), icon: ClipboardList },
+            { href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: QrCode },
+            { href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban },
+            { href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale },
+            { href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package },
+            { href: "/manufacturing/designs", label: t(lang, "designs"), icon: Palette },
+            { href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 },
+          ],
+        },
+      ]
+      : []),
+    {
+      title: "Administration",
+      items: [
+        { href: "/accounts", label: t(lang, "accounts"), icon: BookOpen },
+        { href: "/settings", label: t(lang, "settings"), icon: Settings },
+      ],
+    },
+  ];
+
+  const SidebarContent = (
+    <div className="flex h-full flex-col bg-white border-r border-slate-200">
+      <div className="flex items-center justify-between px-3.5 py-3 border-b border-slate-200">
+        <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
+          <div className="h-8 w-8 shrink-0 rounded-lg bg-[#4F46E5] text-white flex items-center justify-center">
+            <Gem className="h-4 w-4 text-[#F5E1B8]" />
+          </div>
+          {!collapsed && (
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900 truncate">{t(lang, "appName")}</p>
+              <p className="text-[10px] text-[#967332] truncate">{user.companyName}</p>
+            </div>
+          )}
+        </Link>
+        <button
+          type="button"
+          onClick={() => setCollapsed((c) => !c)}
+          className="hidden lg:inline-flex rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+          title="Toggle sidebar"
+        >
+          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+        </button>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+        {navSections.map((sec) => (
+          <div key={sec.title} className="space-y-1">
+            {!collapsed && (
+              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                {sec.title}
+              </p>
+            )}
+            {sec.items.map((item) => {
+              const Icon = item.icon;
+              const active =
+                item.href === "/"
+                  ? pathname === "/"
+                  : pathname === item.href || pathname.startsWith(item.href + "/");
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  title={collapsed ? item.label : undefined}
+                  className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${active
+                    ? "bg-indigo-50 text-[#4F46E5]"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                >
+                  <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#4F46E5]" : "text-slate-400"}`} />
+                  {!collapsed && <span className="truncate">{item.label}</span>}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+
+      <div className="border-t border-slate-200 p-3 pb-6 space-y-2">
+        {!collapsed && (
+          <div className="rounded-lg bg-slate-50 px-2.5 py-2 text-[11px]">
+            <p className="font-semibold text-slate-800 truncate">{user.name}</p>
+            <p className="text-slate-500 flex items-center justify-between">
+              <span>{user.role}</span>
+              <span className="text-[#967332]">By Nexovio</span>
+            </p>
+          </div>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => signOut({ callbackUrl: "/login" })}
+          className="w-full justify-start text-xs text-slate-600"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          {!collapsed && <span>{t(lang, "signOut")}</span>}
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-[#F8FAFC]">
+      {/* Desktop Sidebar */}
+      <aside className={`hidden lg:block shrink-0 transition-all duration-150 ${collapsed ? "w-16" : "w-60"}`}>
+        <div className="sticky top-0 h-screen">{SidebarContent}</div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="w-64 h-full">{SidebarContent}</div>
+          <div className="flex-1 bg-slate-900/40" onClick={() => setMobileOpen(false)}>
+            <button
+              type="button"
+              className="m-3 rounded-full bg-white p-2 text-slate-700"
+              onClick={() => setMobileOpen(false)}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur px-4 py-2.5 flex items-center justify-between gap-3 no-print">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="lg:hidden"
+              onClick={() => setMobileOpen(true)}
+            >
+              <Menu className="h-4 w-4" />
+            </Button>
+
+            {/* Global Search */}
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t(lang, "searchPlaceholder")}
+                className="pl-8 h-9 text-xs bg-slate-50 border-slate-200"
+              />
+              {searchHits.length > 0 && (
+                <div className="absolute left-0 right-0 top-10 z-40 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5">
+                  {searchHits.map((hit, idx) => (
+                    <Link
+                      key={idx}
+                      href={hit.href}
+                      onClick={() => {
+                        setSearchQuery("");
+                        setSearchHits([]);
+                      }}
+                      className="flex items-center justify-between px-3 py-2 text-xs hover:bg-slate-50"
+                    >
+                      <div>
+                        <p className="font-medium text-slate-900">{hit.label}</p>
+                        <p className="text-[11px] text-slate-500">{hit.sublabel}</p>
+                      </div>
+                      <Badge variant="secondary">{hit.type}</Badge>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Language Switcher */}
+            <div className="hidden sm:flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+              {(["en", "gu", "hi"] as Lang[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => changeLanguage(code)}
+                  className={`rounded-md px-2 py-1 font-medium cursor-pointer ${lang === code ? "bg-white text-[#4F46E5] shadow-2xs" : "text-slate-500 hover:text-slate-800"
+                    }`}
+                >
+                  {code === "en" ? "EN" : code === "gu" ? "ગુજ" : "हिं"}
+                </button>
+              ))}
+            </div>
+
+            {/* Quick Create */}
+            <div className="relative">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setQuickOpen((o) => !o)}
+                className="text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">{t(lang, "quickCreate")}</span>
+              </Button>
+              {quickOpen && (
+                <div
+                  className="absolute right-0 top-10 z-40 w-52 rounded-xl border border-slate-200 bg-white shadow-lg p-1.5 text-xs space-y-0.5"
+                  onMouseLeave={() => setQuickOpen(false)}
+                >
+                  {showShowroom && (
+                    <>
+                      <Link href="/showroom/pos" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                        New POS Bill
+                      </Link>
+                      <Link href="/showroom/catalogue" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                        Add Jewellery Product
+                      </Link>
+                      <Link href="/showroom/purchases" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                        Scan Supplier Bill (OCR)
+                      </Link>
+                    </>
+                  )}
+                  {showManufacturing && (
+                    <>
+                      <Link href="/manufacturing/orders" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                        New Production Order
+                      </Link>
+                      <Link href="/manufacturing/karigars" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                        Issue Gold to Karigar
+                      </Link>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Voice Entry */}
+            {user.aiEnabled && (
+              <Button variant="outline" size="sm" onClick={() => setVoiceOpen(true)} className="text-xs">
+                <Mic className="h-3.5 w-3.5 text-[#4F46E5]" />
+                <span className="hidden md:inline">{t(lang, "voiceEntry")}</span>
+              </Button>
+            )}
+
+            {/* Global AI Assistant */}
+            <Button size="sm" onClick={() => setAiOpen(true)} className="text-xs">
+              <Sparkles className="h-3.5 w-3.5 text-[#F5E1B8]" />
+              <span className="hidden sm:inline">{t(lang, "askAi")}</span>
+            </Button>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 md:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
+      </div>
+
+      <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} aiEnabled={user.aiEnabled} />
+      <VoiceEntryModal
+        open={voiceOpen}
+        onOpenChange={setVoiceOpen}
+        onConfirmed={() => router.refresh()}
+      />
+    </div>
+  );
+}

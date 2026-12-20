@@ -1,0 +1,262 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getActiveSession } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { D, inferPurityPercent } from "@/lib/decimal";
+import { generateDeterministicCode } from "@/lib/utils";
+import { saveUploadedFile } from "@/lib/storage";
+import { writeAuditLog } from "@/lib/ledger";
+
+export async function GET(req: Request) {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { searchParams } = new URL(req.url);
+  const q = (searchParams.get("q") || "").trim();
+  const category = (searchParams.get("category") || "").trim();
+
+  const products = await prisma.product.findMany({
+    where: {
+      companyId: session.user.companyId,
+      ...(category ? { category } : {}),
+      ...(q
+        ? {
+            OR: [
+              { code: { contains: q, mode: "insensitive" } },
+              { barcodeValue: { contains: q, mode: "insensitive" } },
+              { name: { contains: q, mode: "insensitive" } },
+              { aiTags: { has: q.toLowerCase() } },
+            ],
+          }
+        : {}),
+    },
+    include: { images: true },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return NextResponse.json({ products });
+}
+
+const createProductSchema = z.object({
+  name: z.string().min(2),
+  category: z.string().min(2),
+  metalType: z.enum(["GOLD", "SILVER", "PLATINUM"]).default("GOLD"),
+  purityLabel: z.string().min(2),
+  grossWeightG: z.number().positive(),
+  stoneWeightG: z.number().min(0).default(0),
+  makingChargeType: z.enum(["PER_GRAM", "FIXED", "PERCENTAGE"]).default("PER_GRAM"),
+  makingChargeVal: z.number().min(0).default(550),
+  stoneCharges: z.number().min(0).default(0),
+  wastagePct: z.number().min(0).default(0),
+  huidCode: z.string().optional(),
+  locationTray: z.string().optional(),
+  stockQty: z.number().int().min(1).default(1),
+  reorderLevel: z.number().int().min(0).default(1),
+  description: z.string().optional(),
+  aiTags: z.array(z.string()).default([]),
+  aiDesignStyle: z.string().optional(),
+  imageBase64: z.string().optional(),
+  imageName: z.string().optional(),
+});
+
+export async function POST(req: Request) {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const parsed = createProductSchema.safeParse(await req.json());
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+
+  const companyId = session.user.companyId;
+  const d = parsed.data;
+  const netWeight = D(d.grossWeightG).minus(D(d.stoneWeightG));
+  if (netWeight.lte(0)) {
+    return NextResponse.json({ error: "Net weight must be positive (gross > stone weight)" }, { status: 400 });
+  }
+
+  const count = await prisma.product.count({ where: { companyId } });
+  const code = generateDeterministicCode("ORN", d.category, count + 1);
+  const purityPct = inferPurityPercent(d.purityLabel);
+
+  let imageCreate:
+    | { create: { filePath: string; fileHash: string; isPrimary: boolean; aiCaption?: string } }
+    | undefined;
+  let duplicateImageWarning: string | null = null;
+
+  if (d.imageBase64) {
+    const raw = d.imageBase64.includes(",") ? d.imageBase64.split(",")[1] : d.imageBase64;
+    const buf = Buffer.from(raw, "base64");
+    const saved = await saveUploadedFile(companyId, "products", d.imageName || `${code}.png`, buf);
+    const existingDup = await prisma.productImage.findFirst({
+      where: { fileHash: saved.fileHash, product: { companyId } },
+      include: { product: { select: { code: true, name: true } } },
+    });
+    if (existingDup) {
+      duplicateImageWarning = `Possible duplicate catalogue image matches ${existingDup.product.code} (${existingDup.product.name})`;
+    }
+    imageCreate = {
+      create: {
+        filePath: saved.relativePath,
+        fileHash: saved.fileHash,
+        isPrimary: true,
+        aiCaption: d.aiDesignStyle,
+      },
+    };
+  }
+
+  const product = await prisma.product.create({
+    data: {
+      companyId,
+      code,
+      barcodeValue: code,
+      name: d.name,
+      category: d.category,
+      metalType: d.metalType,
+      purityLabel: d.purityLabel,
+      purityPct: purityPct.toFixed(4),
+      grossWeightG: D(d.grossWeightG).toFixed(4),
+      stoneWeightG: D(d.stoneWeightG).toFixed(4),
+      netWeightG: netWeight.toFixed(4),
+      makingChargeType: d.makingChargeType,
+      makingChargeVal: D(d.makingChargeVal).toFixed(2),
+      stoneCharges: D(d.stoneCharges).toFixed(2),
+      wastagePct: D(d.wastagePct).toFixed(4),
+      huidCode: d.huidCode,
+      locationTray: d.locationTray,
+      stockQty: d.stockQty,
+      reorderLevel: d.reorderLevel,
+      description: d.description,
+      aiTags: d.aiTags,
+      aiDesignStyle: d.aiDesignStyle,
+      images: imageCreate,
+      movements: {
+        create: {
+          movementType: "OPENING",
+          qtyDelta: d.stockQty,
+          referenceType: "PRODUCT_CREATE",
+          referenceId: code,
+          notes: "Added to showroom catalogue",
+          createdBy: session.user.name || "Staff",
+        },
+      },
+    },
+    include: { images: true },
+  });
+
+  await writeAuditLog(prisma, {
+    companyId,
+    userId: session.user.id,
+    action: "CREATE_PRODUCT",
+    entityType: "Product",
+    entityId: product.id,
+    summary: `Added product ${product.code} (${product.name})`,
+  });
+
+  return NextResponse.json({ product, duplicateImageWarning });
+}
+
+const updateProductSchema = z.object({
+  id: z.string(),
+  name: z.string().min(2),
+  category: z.string().min(2),
+  purityLabel: z.string().min(2),
+  grossWeightG: z.number().positive(),
+  stoneWeightG: z.number().min(0).default(0),
+  makingChargeType: z.enum(["PER_GRAM", "FIXED", "PERCENTAGE"]),
+  makingChargeVal: z.number().min(0),
+  stoneCharges: z.number().min(0).default(0),
+  wastagePct: z.number().min(0).default(0),
+  huidCode: z.string().optional().nullable(),
+  locationTray: z.string().optional().nullable(),
+  stockQty: z.number().int().min(0),
+  reorderLevel: z.number().int().min(0),
+  description: z.string().optional().nullable(),
+});
+
+export async function PATCH(req: Request) {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const parsed = updateProductSchema.safeParse(await req.json());
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+
+  const companyId = session.user.companyId;
+  const d = parsed.data;
+  const existing = await prisma.product.findFirst({ where: { id: d.id, companyId } });
+  if (!existing) return NextResponse.json({ error: "Product not found" }, { status: 404 });
+
+  const netWeight = D(d.grossWeightG).minus(D(d.stoneWeightG));
+  if (netWeight.lte(0)) {
+    return NextResponse.json({ error: "Net weight must be positive" }, { status: 400 });
+  }
+
+  const purityPct = inferPurityPercent(d.purityLabel);
+  const product = await prisma.product.update({
+    where: { id: d.id },
+    data: {
+      name: d.name,
+      category: d.category,
+      purityLabel: d.purityLabel,
+      purityPct: purityPct.toFixed(4),
+      grossWeightG: D(d.grossWeightG).toFixed(4),
+      stoneWeightG: D(d.stoneWeightG).toFixed(4),
+      netWeightG: netWeight.toFixed(4),
+      makingChargeType: d.makingChargeType,
+      makingChargeVal: D(d.makingChargeVal).toFixed(2),
+      stoneCharges: D(d.stoneCharges).toFixed(2),
+      wastagePct: D(d.wastagePct).toFixed(4),
+      huidCode: d.huidCode ?? null,
+      locationTray: d.locationTray ?? null,
+      stockQty: d.stockQty,
+      reorderLevel: d.reorderLevel,
+      status: d.stockQty <= 0 ? "SOLD" : "IN_STOCK",
+      description: d.description ?? null,
+    },
+    include: { images: true },
+  });
+
+  await writeAuditLog(prisma, {
+    companyId,
+    userId: session.user.id,
+    action: "UPDATE_PRODUCT",
+    entityType: "Product",
+    entityId: product.id,
+    summary: `Updated product ${product.code} (${product.name})`,
+  });
+
+  return NextResponse.json({ product });
+}
+
+export async function DELETE(req: Request) {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { searchParams } = new URL(req.url);
+  const id = searchParams.get("id");
+  if (!id) return NextResponse.json({ error: "Product id required" }, { status: 400 });
+
+  const companyId = session.user.companyId;
+  const existing = await prisma.product.findFirst({
+    where: { id, companyId },
+    include: { saleItems: { take: 1 }, purchaseItems: { take: 1 } },
+  });
+  if (!existing) return NextResponse.json({ error: "Product not found" }, { status: 404 });
+
+  if (existing.saleItems.length > 0 || existing.purchaseItems.length > 0) {
+    return NextResponse.json(
+      { error: `Cannot delete ${existing.code}: linked to existing sales/purchase invoices.` },
+      { status: 400 }
+    );
+  }
+
+  await prisma.product.delete({ where: { id: existing.id } });
+  await writeAuditLog(prisma, {
+    companyId,
+    userId: session.user.id,
+    action: "DELETE_PRODUCT",
+    entityType: "Product",
+    entityId: existing.id,
+    summary: `Deleted product ${existing.code} (${existing.name})`,
+  });
+
+  return NextResponse.json({ ok: true });
+}

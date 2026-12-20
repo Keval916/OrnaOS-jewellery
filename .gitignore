@@ -1,0 +1,27 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+
+# Next.js
+/.next/
+/.next-prod/
+/out/
+
+# Local runtime binaries & data (PostgreSQL, Whisper, local uploads, backups)
+/runtime/
+/data/
+/uploads/
+/backups/
+
+# Environment
+.env
+.env*.local
+
+# Logs & misc
+npm-debug.log*
+yarn-debug.log*
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store

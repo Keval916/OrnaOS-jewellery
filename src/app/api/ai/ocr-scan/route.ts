@@ -1,0 +1,54 @@
+import { NextResponse } from "next/server";
+import { getActiveSession } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { saveUploadedFile } from "@/lib/storage";
+import { extractPurchaseDocument, runLocalOcr } from "@/lib/ai/ocr";
+
+export async function POST(req: Request) {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const form = await req.formData();
+  const file = form.get("file");
+  const docType = String(form.get("docType") || "SUPPLIER_INVOICE");
+
+  if (!(file instanceof File)) {
+    return NextResponse.json({ error: "Document image is required" }, { status: 400 });
+  }
+
+  const companyId = session.user.companyId;
+  const buf = Buffer.from(await file.arrayBuffer());
+  const saved = await saveUploadedFile(companyId, "documents", file.name, buf);
+
+  const duplicateDoc = await prisma.scannedDocument.findFirst({
+    where: { companyId, fileHash: saved.fileHash },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const ocr = await runLocalOcr(buf);
+  const extracted = await extractPurchaseDocument(ocr.text, ocr.confidence);
+
+  const doc = await prisma.scannedDocument.create({
+    data: {
+      companyId,
+      fileName: file.name,
+      filePath: saved.relativePath,
+      fileHash: saved.fileHash,
+      docType,
+      ocrText: ocr.text,
+      extractedJson: extracted as never,
+      confidence: extracted.overallConfidence,
+      status: duplicateDoc ? "DUPLICATE" : "EXTRACTED",
+      uploadedBy: session.user.name || "Staff",
+    },
+  });
+
+  return NextResponse.json({
+    document: doc,
+    isDuplicate: Boolean(duplicateDoc),
+    duplicateInfo: duplicateDoc
+      ? `Matches previously uploaded document "${duplicateDoc.fileName}" (${duplicateDoc.createdAt.toISOString().slice(0, 10)})`
+      : null,
+    extracted,
+  });
+}
