@@ -16,6 +16,7 @@
 | AI daily-report module isolation | Passed | Direct tool check with showroom-only context returned zero job-card and karigar-balance metrics. |
 | First-run setup guard | Passed on populated DB | `/api/setup` returned `needsSetup: false`; POST returned 409 and did not create an account. Empty-database owner creation still needs an isolated integration test. |
 | Default demo seed behavior | Passed | `npx tsx prisma/seed.ts` reported a safe skip when explicit demo mode/password were absent. |
+| Persistent login throttling | Passed | Five invalid attempts for a disposable nonexistent email created an HMAC-keyed 15-minute lock; a sixth request did not increment the count. The test row was deleted afterward. |
 | Dependency audit | Failed release gate | `npm audit --omit=dev` reported 15 advisories (8 high, 7 moderate); no forced changes applied. |
 | Lint | Not completed | `npm run lint` invokes Next's interactive ESLint setup prompt; interrupted without choosing or creating config. |
 

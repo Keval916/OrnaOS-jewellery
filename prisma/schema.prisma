@@ -890,3 +890,14 @@ model BackupRecord {
 
   @@index([companyId, createdAt])
 }
+
+model LoginThrottle {
+  emailKey       String   @id
+  windowStartedAt DateTime @default(now())
+  attemptCount   Int      @default(0)
+  lockedUntil    DateTime?
+  lastAttemptAt  DateTime @default(now())
+
+  @@index([lockedUntil])
+  @@index([lastAttemptAt])
+}

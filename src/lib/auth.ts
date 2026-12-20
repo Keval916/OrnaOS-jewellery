@@ -1,5 +1,6 @@
 import NextAuth, { type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import { createHmac } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -28,6 +29,68 @@ const loginSchema = z.object({
   password: z.string().min(4),
 });
 
+const LOGIN_ATTEMPT_LIMIT = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_LOCK_MS = 15 * 60 * 1000;
+
+function getLoginThrottleKey(email: string): string {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) throw new Error("AUTH_SECRET is required for login throttling");
+  return createHmac("sha256", secret).update(email).digest("hex");
+}
+
+async function isLoginLocked(emailKey: string, now: Date): Promise<boolean> {
+  const state = await prisma.loginThrottle.findUnique({ where: { emailKey } });
+  if (!state) return false;
+  if (state.lockedUntil && state.lockedUntil > now) return true;
+
+  const windowExpired = now.getTime() - state.windowStartedAt.getTime() >= LOGIN_WINDOW_MS;
+  const lockExpired = Boolean(state.lockedUntil && state.lockedUntil <= now);
+  if (windowExpired || lockExpired) {
+    await prisma.loginThrottle.update({
+      where: { emailKey },
+      data: { attemptCount: 0, windowStartedAt: now, lockedUntil: null, lastAttemptAt: now },
+    });
+    return false;
+  }
+  return state.attemptCount >= LOGIN_ATTEMPT_LIMIT;
+}
+
+async function recordFailedLogin(emailKey: string, now: Date) {
+  await prisma.$transaction(
+    async (tx) => {
+      const state = await tx.loginThrottle.findUnique({ where: { emailKey } });
+      if (!state) {
+        await tx.loginThrottle.create({
+          data: { emailKey, windowStartedAt: now, attemptCount: 1, lastAttemptAt: now },
+        });
+        return;
+      }
+
+      const windowExpired = now.getTime() - state.windowStartedAt.getTime() >= LOGIN_WINDOW_MS;
+      const lockExpired = Boolean(state.lockedUntil && state.lockedUntil <= now);
+      if (windowExpired || lockExpired) {
+        await tx.loginThrottle.update({
+          where: { emailKey },
+          data: { windowStartedAt: now, attemptCount: 1, lockedUntil: null, lastAttemptAt: now },
+        });
+        return;
+      }
+
+      const attemptCount = state.attemptCount + 1;
+      await tx.loginThrottle.update({
+        where: { emailKey },
+        data: {
+          attemptCount,
+          lastAttemptAt: now,
+          lockedUntil: attemptCount >= LOGIN_ATTEMPT_LIMIT ? new Date(now.getTime() + LOGIN_LOCK_MS) : null,
+        },
+      });
+    },
+    { isolationLevel: "Serializable" },
+  );
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   session: { strategy: "jwt" },
   pages: {
@@ -44,14 +107,22 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
+        const email = parsed.data.email.toLowerCase().trim();
+        const now = new Date();
+        const emailKey = getLoginThrottleKey(email);
+        if (await isLoginLocked(emailKey, now)) return null;
+
         const user = await prisma.user.findUnique({
-          where: { email: parsed.data.email.toLowerCase().trim() },
+          where: { email },
           include: { company: true },
         });
 
-        if (!user || !user.isActive) return null;
-        const ok = await bcrypt.compare(parsed.data.password, user.passwordHash);
-        if (!ok) return null;
+        const ok = user && user.isActive && (await bcrypt.compare(parsed.data.password, user.passwordHash));
+        if (!ok) {
+          await recordFailedLogin(emailKey, now);
+          return null;
+        }
+        await prisma.loginThrottle.deleteMany({ where: { emailKey } });
 
         return {
           id: user.id,

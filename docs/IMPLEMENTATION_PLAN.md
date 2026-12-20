@@ -12,8 +12,9 @@
 - [x] Scope reviewed record-ID mutations and foreign-key references to the active company.
 - [x] Restrict owner settings, financial ledger access, AI control actions and sensitive voice/AI confirmations by role.
 - [x] Add one-time owner setup for an empty database; use a 12-character minimum password and make demo seeding explicit with a supplied password.
+- [x] Add persistent HMAC-keyed per-account login throttling with timed lockout.
 - [ ] Complete route-by-route tenant/module/role audit and add automated negative authorization tests.
-- [ ] Implement MFA, login throttling, failed-login audit and reauthentication for sensitive operations.
+- [ ] Implement TOTP MFA, IP/global throttling, detailed failed-login audit and reauthentication for sensitive operations.
 - [ ] Introduce branch and signed license/entitlement models, server-side entitlement enforcement, per-action permission policy and RLS evaluation.
 - [ ] Replace static superuser DB credentials with a per-install least-privilege app account; add CSP/security headers, secret scanning and safe provider consent.
 - [ ] Resolve dependency advisories without forced incompatible upgrades; make lint noninteractive.
