@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { APPROVED_AI_TOOLS, type AiToolContext } from "@/lib/ai/tools";
 import { ollamaChat } from "@/lib/ai/ollama";
 
@@ -150,6 +150,9 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!session.user.aiEnabled) {
     return NextResponse.json({ error: "AI is disabled by the company owner." }, { status: 403 });
+  }
+  if (!hasModuleAccess(session.user, "AI_ASSISTANT") || !hasAiFeatureAccess(session.user, "AI_TEXT")) {
+    return NextResponse.json({ error: "AI assistant is not included in this license" }, { status: 403 });
   }
 
   const parsed = schema.safeParse(await req.json());

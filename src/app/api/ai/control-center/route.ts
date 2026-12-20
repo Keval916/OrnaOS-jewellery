@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkOllamaHealth } from "@/lib/ai/ollama";
 import { checkWhisperAvailable } from "@/lib/ai/whisper";
@@ -15,6 +15,9 @@ export async function GET() {
   }
   if (!session.user.aiEnabled && session.user.role !== "OWNER") {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+  }
+  if (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION")) {
+    return NextResponse.json({ error: "AI automation is not included in this license" }, { status: 403 });
   }
 
   const companyId = session.user.companyId;
@@ -67,6 +70,9 @@ export async function POST(req: Request) {
 
   if (d.action === "TOGGLE_AI" && session.user.role !== "OWNER") {
     return NextResponse.json({ error: "Only the owner can change company AI settings" }, { status: 403 });
+  }
+  if (d.action !== "TOGGLE_AI" && (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION"))) {
+    return NextResponse.json({ error: "AI automation is not included in this license" }, { status: 403 });
   }
   if (d.action !== "TOGGLE_AI" && !session.user.aiEnabled) {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });

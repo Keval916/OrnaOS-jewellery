@@ -52,6 +52,9 @@ export interface ShellUser {
   canUseShowroom: boolean;
   canUseManufacturing: boolean;
   aiEnabled: boolean;
+  licenseStatus: string;
+  licensedModules: string[];
+  licensedAiFeatures: string[];
 }
 
 interface SearchHit {
@@ -103,15 +106,21 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     router.refresh();
   }
 
-  const showShowroom = user.enableShowroom && user.canUseShowroom;
-  const showManufacturing = user.enableManufacturing && user.canUseManufacturing;
+  const hasModuleLicense = (module: string) => user.licenseStatus === "DEV_BYPASS" || user.licensedModules.includes(module);
+  const hasAiFeature = (feature: string) => user.licenseStatus === "DEV_BYPASS" || user.licensedAiFeatures.includes(feature);
+  const showShowroom = user.enableShowroom && user.canUseShowroom && hasModuleLicense("SHOWROOM");
+  const showManufacturing = user.enableManufacturing && user.canUseManufacturing && hasModuleLicense("MANUFACTURING");
+  const showReports = hasModuleLicense("REPORTS");
+  const showAiAssistant = user.aiEnabled && hasModuleLicense("AI_ASSISTANT") && hasAiFeature("AI_TEXT");
+  const showAiAutomation = user.aiEnabled && hasModuleLicense("AI_AUTOMATION") && hasAiFeature("AI_AUTOMATION");
+  const showVoice = user.aiEnabled && hasModuleLicense("AI_VOICE") && hasAiFeature("AI_VOICE_INPUT");
 
   const navSections = [
     {
       title: "Core",
       items: [
         { href: "/", label: t(lang, "dashboard"), icon: LayoutDashboard },
-        { href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles },
+        ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
       ],
     },
     ...(showShowroom
@@ -126,7 +135,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             { href: "/showroom/purchases", label: t(lang, "purchases"), icon: FileScan },
             { href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw },
             { href: "/showroom/parties", label: t(lang, "parties"), icon: Users },
-            { href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 },
+            ...(showReports ? [{ href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 }] : []),
           ],
         },
       ]
@@ -143,7 +152,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             { href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale },
             { href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package },
             { href: "/manufacturing/designs", label: t(lang, "designs"), icon: Palette },
-            { href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 },
+            ...(showReports ? [{ href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 }] : []),
           ],
         },
       ]
@@ -151,8 +160,10 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     {
       title: "Administration",
       items: [
-        { href: "/accounts", label: t(lang, "accounts"), icon: BookOpen },
-        { href: "/settings", label: t(lang, "settings"), icon: Settings },
+        ...(["OWNER", "MANAGER", "ACCOUNTANT"].includes(user.role) && hasModuleLicense("ACCOUNTS")
+          ? [{ href: "/accounts", label: t(lang, "accounts"), icon: BookOpen }]
+          : []),
+        ...(user.role === "OWNER" ? [{ href: "/settings", label: t(lang, "settings"), icon: Settings }] : []),
       ],
     },
   ];
@@ -347,9 +358,11 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                       <Link href="/showroom/catalogue" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                         Add Jewellery Product
                       </Link>
-                      <Link href="/showroom/purchases" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
-                        Scan Supplier Bill (OCR)
-                      </Link>
+                      {hasModuleLicense("AI_VISION") && hasAiFeature("AI_VISION") && (
+                        <Link href="/showroom/purchases" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                          Scan Supplier Bill (OCR)
+                        </Link>
+                      )}
                     </>
                   )}
                   {showManufacturing && (
@@ -367,7 +380,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             </div>
 
             {/* Voice Entry */}
-            {user.aiEnabled && (
+            {showVoice && (
               <Button variant="outline" size="sm" onClick={() => setVoiceOpen(true)} className="text-xs">
                 <Mic className="h-3.5 w-3.5 text-[#4F46E5]" />
                 <span className="hidden md:inline">{t(lang, "voiceEntry")}</span>
@@ -375,22 +388,26 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             )}
 
             {/* Global AI Assistant */}
-            <Button size="sm" onClick={() => setAiOpen(true)} className="text-xs">
-              <Sparkles className="h-3.5 w-3.5 text-[#F5E1B8]" />
-              <span className="hidden sm:inline">{t(lang, "askAi")}</span>
-            </Button>
+            {showAiAssistant && (
+              <Button size="sm" onClick={() => setAiOpen(true)} className="text-xs">
+                <Sparkles className="h-3.5 w-3.5 text-[#F5E1B8]" />
+                <span className="hidden sm:inline">{t(lang, "askAi")}</span>
+              </Button>
+            )}
           </div>
         </header>
 
         <main className="flex-1 p-4 md:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>
 
-      <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} aiEnabled={user.aiEnabled} />
-      <VoiceEntryModal
-        open={voiceOpen}
-        onOpenChange={setVoiceOpen}
-        onConfirmed={() => router.refresh()}
-      />
+      {showAiAssistant && <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} aiEnabled={user.aiEnabled} />}
+      {showVoice && (
+        <VoiceEntryModal
+          open={voiceOpen}
+          onOpenChange={setVoiceOpen}
+          onConfirmed={() => router.refresh()}
+        />
+      )}
     </div>
   );
 }

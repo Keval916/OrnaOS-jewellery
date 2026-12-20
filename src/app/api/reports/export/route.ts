@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unsupported report type" }, { status: 400 });
   }
   const requiredModule = type === "karigars" || type === "production" ? "MANUFACTURING" : "SHOWROOM";
-  if (!hasModuleAccess(session.user, requiredModule)) {
+  if (!hasModuleAccess(session.user, "REPORTS") || !hasModuleAccess(session.user, requiredModule)) {
     return NextResponse.json({ error: "This report is not enabled for this user" }, { status: 403 });
   }
   const companyId = session.user.companyId;

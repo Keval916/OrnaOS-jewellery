@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { saveUploadedFile } from "@/lib/storage";
 import { extractPurchaseDocument, runLocalOcr } from "@/lib/ai/ocr";
@@ -12,6 +12,9 @@ export async function POST(req: Request) {
   }
   if (!session.user.aiEnabled) {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+  }
+  if (!hasModuleAccess(session.user, "AI_VISION") || !hasAiFeatureAccess(session.user, "AI_VISION")) {
+    return NextResponse.json({ error: "AI document vision is not included in this license" }, { status: 403 });
   }
 
   const form = await req.formData();

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "licenseId": "replace-with-unique-license-id",
+  "customerId": "replace-with-customer-id",
+  "companyId": "copy-from-owner-license-page",
+  "companyName": "Replace with exact registered company name",
+  "edition": "COMPLETE",
+  "modules": [
+    "CORE",
+    "SHOWROOM",
+    "MANUFACTURING",
+    "KARIGAR",
+    "INVENTORY",
+    "ACCOUNTS",
+    "REPORTS",
+    "CAD_DESIGN",
+    "AI_ASSISTANT",
+    "AI_VOICE",
+    "AI_AUTOMATION",
+    "AI_VISION"
+  ],
+  "aiFeatures": [
+    "AI_TEXT",
+    "AI_VOICE_INPUT",
+    "AI_VOICE_OUTPUT",
+    "AI_AUTOMATION",
+    "AI_VISION",
+    "AI_CAD_GENERATION",
+    "AI_ADVANCED_ANALYTICS"
+  ],
+  "maxUsers": 25,
+  "maxBranches": 1,
+  "installationId": "copy-from-owner-license-page",
+  "issuedAt": "2026-12-20T00:00:00.000Z",
+  "expiresAt": null,
+  "maintenanceExpiresAt": null
+}

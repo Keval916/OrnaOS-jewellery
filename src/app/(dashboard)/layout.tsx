@@ -23,6 +23,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
         canUseShowroom: session.user.canUseShowroom,
         canUseManufacturing: session.user.canUseManufacturing,
         aiEnabled: session.user.aiEnabled,
+        licenseStatus: session.user.licenseStatus || "MISSING",
+        licensedModules: session.user.licensedModules || [],
+        licensedAiFeatures: session.user.licensedAiFeatures || [],
       }}
     >
       {children}

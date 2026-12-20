@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D, inferPurityPercent } from "@/lib/decimal";
 import { generateDocNo, generateJobCardNo } from "@/lib/utils";
@@ -25,6 +25,9 @@ export async function POST(req: Request) {
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     if (!session.user.aiEnabled || !hasModuleAccess(session.user, "MANUFACTURING")) {
       return NextResponse.json({ error: "Voice confirmation is not enabled for this user" }, { status: 403 });
+    }
+    if (!hasModuleAccess(session.user, "AI_VOICE") || !hasAiFeatureAccess(session.user, "AI_VOICE_INPUT")) {
+      return NextResponse.json({ error: "AI voice input is not included in this license" }, { status: 403 });
     }
     if (!session.user.canApproveSensitive) {
       return NextResponse.json({ error: "Sensitive transaction approval is required" }, { status: 403 });

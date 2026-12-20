@@ -27,6 +27,7 @@ enum LanguageCode {
 
 model Company {
   id                  String   @id @default(cuid())
+  installationId      String   @unique @default(cuid())
   name                String
   tagline             String?  @default("Fine Jewellery & Craftsmanship")
   gstNumber           String?
@@ -77,6 +78,7 @@ model Company {
   automationLogs      AutomationLog[]
   scannedDocuments    ScannedDocument[]
   backupRecords       BackupRecord[]
+  licenseRecord       LicenseRecord?
   auditLogs           AuditLog[]
 }
 
@@ -900,4 +902,16 @@ model LoginThrottle {
 
   @@index([lockedUntil])
   @@index([lastAttemptAt])
+}
+
+model LicenseRecord {
+  id         String   @id @default(cuid())
+  companyId  String   @unique
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  keyId      String
+  payload    Json
+  signature  String
+  importedAt DateTime @default(now())
+
+  @@index([keyId, importedAt])
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 
@@ -10,6 +10,8 @@ export async function GET() {
   const companyId = session.user.companyId;
   const canUseShowroom = hasModuleAccess(session.user, "SHOWROOM");
   const canUseManufacturing = hasModuleAccess(session.user, "MANUFACTURING");
+  const canUseAutomation = hasModuleAccess(session.user, "AI_AUTOMATION") && hasAiFeatureAccess(session.user, "AI_AUTOMATION");
+  const canUseAnalytics = hasAiFeatureAccess(session.user, "AI_ADVANCED_ANALYTICS");
   const alertEntities = [
     ...(canUseShowroom ? ["Product", "SaleInvoice", "PurchaseEntry", "Customer", "Supplier"] : []),
     ...(canUseManufacturing ? ["JobCard", "ProductionOrder", "Karigar", "RawMaterial", "ScrapRecovery"] : []),
@@ -33,7 +35,7 @@ export async function GET() {
         take: 10,
       }) : Promise.resolve([]),
       canUseManufacturing ? prisma.karigar.findMany({ where: { companyId, isActive: true } }) : Promise.resolve([]),
-      session.user.aiEnabled ? prisma.alertRecord.findMany({
+      canUseAutomation ? prisma.alertRecord.findMany({
         where: {
           companyId,
           isResolved: false,
@@ -44,7 +46,7 @@ export async function GET() {
         orderBy: { createdAt: "desc" },
         take: 5,
       }) : Promise.resolve([]),
-      session.user.aiEnabled ? prisma.aiRecommendation.findMany({
+      canUseAnalytics ? prisma.aiRecommendation.findMany({
         where: {
           companyId,
           status: "ACTIVE",
@@ -55,7 +57,7 @@ export async function GET() {
         orderBy: { createdAt: "desc" },
         take: 5,
       }) : Promise.resolve([]),
-      session.user.aiEnabled && session.user.canApproveSensitive
+      canUseAutomation && session.user.canApproveSensitive
         ? prisma.pendingConfirmation.count({ where: { companyId, status: "PENDING" } })
         : Promise.resolve(0),
     ]);

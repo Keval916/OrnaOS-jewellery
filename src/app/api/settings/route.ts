@@ -128,6 +128,12 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "CREATE_USER" && d.user) {
+    if (session.user.licenseMaxUsers !== null && session.user.licenseMaxUsers !== undefined) {
+      const currentUsers = await prisma.user.count({ where: { companyId } });
+      if (currentUsers >= session.user.licenseMaxUsers) {
+        return NextResponse.json({ error: "The installed license user limit has been reached" }, { status: 403 });
+      }
+    }
     const passwordHash = await bcrypt.hash(d.user.password, 10);
     const created = await prisma.user.create({
       data: {

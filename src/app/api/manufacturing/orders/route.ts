@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D, inferPurityPercent } from "@/lib/decimal";
 import { generateDocNo, generateJobCardNo } from "@/lib/utils";
@@ -99,7 +99,7 @@ export async function POST(req: Request) {
         ? `Shortage alert: Need ${plan.shortageFineGoldG}g extra fine gold. Suggested ${plan.suggestedBatches} batch(es).`
         : `Material stock sufficient. Recommended Karigar: ${plan.rankedKarigars[0]?.name ?? "Assign in workshop"}.`;
 
-    if (session.user.aiEnabled) {
+    if (hasAiFeatureAccess(session.user, "AI_TEXT")) {
       const ai = await ollamaChat(
         [
           {

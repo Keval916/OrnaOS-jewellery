@@ -5,6 +5,12 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { UserRole, LanguageCode } from "@prisma/client";
+import {
+  resolveCompanyLicense,
+  type LicenseAiFeature,
+  type LicenseModule,
+  type LicenseStatus,
+} from "@/lib/license";
 
 declare module "next-auth" {
   interface Session {
@@ -20,6 +26,11 @@ declare module "next-auth" {
       enableShowroom: boolean;
       enableManufacturing: boolean;
       aiEnabled: boolean;
+      licensedModules?: LicenseModule[];
+      licensedAiFeatures?: LicenseAiFeature[];
+      licenseStatus?: LicenseStatus;
+      licenseMaxUsers?: number | null;
+      licenseMaxBranches?: number | null;
     } & DefaultSession["user"];
   }
 }
@@ -200,11 +211,13 @@ export async function getActiveSession() {
   const session = await auth();
   if (!session?.user?.companyId) return null;
   // Refresh company flags live from DB so module toggles apply immediately
-  const [company, dbUser] = await Promise.all([
+  const [company, dbUser, licenseRecord] = await Promise.all([
     prisma.company.findUnique({
       where: { id: session.user.companyId },
       select: {
+        id: true,
         name: true,
+        installationId: true,
         enableShowroom: true,
         enableManufacturing: true,
         aiEnabled: true,
@@ -220,8 +233,17 @@ export async function getActiveSession() {
       where: { id: session.user.id },
       select: { preferredLanguage: true },
     }),
+    prisma.licenseRecord.findUnique({ where: { companyId: session.user.companyId } }),
   ]);
   if (!company) return null;
+  const licenseEnvelope = licenseRecord
+    ? { keyId: licenseRecord.keyId, payload: licenseRecord.payload, signature: licenseRecord.signature }
+    : null;
+  const license = resolveCompanyLicense(licenseEnvelope, {
+    id: company.id,
+    name: company.name,
+    installationId: company.installationId,
+  });
   return {
     ...session,
     user: {
@@ -231,6 +253,11 @@ export async function getActiveSession() {
       enableShowroom: company.enableShowroom,
       enableManufacturing: company.enableManufacturing,
       aiEnabled: company.aiEnabled,
+      licensedModules: license.modules,
+      licensedAiFeatures: license.aiFeatures,
+      licenseStatus: license.status,
+      licenseMaxUsers: license.maxUsers,
+      licenseMaxBranches: license.maxBranches,
     },
     company,
   };
@@ -240,15 +267,25 @@ export function hasRole(role: UserRole, allowed: UserRole[]): boolean {
   return allowed.includes(role);
 }
 
-export type BusinessModule = "SHOWROOM" | "MANUFACTURING";
+type ModuleAccessUser = {
+  enableShowroom: boolean;
+  canUseShowroom: boolean;
+  enableManufacturing: boolean;
+  canUseManufacturing: boolean;
+  licensedModules?: readonly LicenseModule[];
+  licenseStatus?: LicenseStatus;
+};
 
-export function hasModuleAccess(
-  user: Pick<NonNullable<Awaited<ReturnType<typeof getActiveSession>>>["user"],
-    "enableShowroom" | "canUseShowroom" | "enableManufacturing" | "canUseManufacturing"
-  >,
-  module: BusinessModule,
-): boolean {
-  return module === "SHOWROOM"
-    ? user.enableShowroom && user.canUseShowroom
-    : user.enableManufacturing && user.canUseManufacturing;
+export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): boolean {
+  const licenseAllows = user.licenseStatus === "DEV_BYPASS" || user.licensedModules?.includes(module) === true;
+  if (!licenseAllows) return false;
+  if (module === "SHOWROOM") return user.enableShowroom && user.canUseShowroom;
+  if (module === "MANUFACTURING" || module === "KARIGAR") {
+    return user.enableManufacturing && user.canUseManufacturing;
+  }
+  return true;
+}
+
+export function hasAiFeatureAccess(user: ModuleAccessUser & { aiEnabled: boolean; licensedAiFeatures?: readonly LicenseAiFeature[] }, feature: LicenseAiFeature) {
+  return user.aiEnabled && (user.licenseStatus === "DEV_BYPASS" || user.licensedAiFeatures?.includes(feature) === true);
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Settings, Database, Users, ShieldCheck } from "lucide-react";
+import { Settings, Database, Users, ShieldCheck, KeyRound } from "lucide-react";
+import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,6 +104,9 @@ export default function SettingsPage() {
         <p className="text-xs text-slate-500">
           Enable Showroom and Manufacturing modules independently or together. Configure users and local backups.
         </p>
+        <Link href="/settings/license" className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-[#4F46E5] hover:underline">
+          <KeyRound className="h-4 w-4" /> Manage license
+        </Link>
       </div>
 
       {msg && (

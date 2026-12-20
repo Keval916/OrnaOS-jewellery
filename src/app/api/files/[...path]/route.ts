@@ -1,7 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { NextResponse } from "next/server";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { resolveSafeUploadPath } from "@/lib/storage";
 
 const MIME: Record<string, string> = {
@@ -28,6 +28,14 @@ export async function GET(
     segments[0] !== session.user.companyId ||
     !["products", "documents", "designs", "branding"].includes(segments[1])
   ) {
+    return NextResponse.json({ error: "File not found" }, { status: 404 });
+  }
+  const requiredModule = segments[1] === "designs"
+    ? "MANUFACTURING"
+    : segments[1] === "branding"
+      ? "CORE"
+      : "SHOWROOM";
+  if (!hasModuleAccess(session.user, requiredModule)) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 

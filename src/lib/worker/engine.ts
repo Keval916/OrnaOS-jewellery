@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { computeInventoryAndSalesIntelligence } from "@/lib/ai/intelligence";
 import { getBackupRoot } from "@/lib/storage";
 import { D } from "@/lib/decimal";
+import { resolveCompanyLicense } from "@/lib/license";
 
 const execFileAsync = promisify(execFile);
 
@@ -68,9 +69,16 @@ async function runDatabaseBackup(companyId: string, createdBy: string) {
 export async function runCompanyAutomations(companyId: string, options?: { force?: boolean; onlyRuleKey?: string }) {
   const company = await prisma.company.findUnique({
     where: { id: companyId },
-    include: { automationSettings: true },
+    include: { automationSettings: true, licenseRecord: true },
   });
   if (!company) return [];
+
+  const license = resolveCompanyLicense(company.licenseRecord, {
+    id: company.id,
+    name: company.name,
+    installationId: company.installationId,
+  });
+  if (!license.modules.includes("CORE")) return [];
 
   const results: Array<{ ruleKey: string; status: string; summary: string; itemsCount: number }> = [];
   const qBucket = options?.force ? `manual-${Date.now()}` : quarterHourBucket();
@@ -78,6 +86,13 @@ export async function runCompanyAutomations(companyId: string, options?: { force
 
   for (const setting of company.automationSettings) {
     if (options?.onlyRuleKey && setting.ruleKey !== options.onlyRuleKey) continue;
+    if (
+      ["automatic_product_tagging", "customer_followup_drafts"].includes(setting.ruleKey) &&
+      (!license.modules.includes("AI_AUTOMATION") || !license.aiFeatures.includes("AI_AUTOMATION"))
+    ) {
+      results.push({ ruleKey: setting.ruleKey, status: "SKIPPED", summary: "AI automation is not licensed", itemsCount: 0 });
+      continue;
+    }
     if (!setting.isEnabled && !options?.force) {
       results.push({ ruleKey: setting.ruleKey, status: "SKIPPED", summary: "Disabled by owner", itemsCount: 0 });
       continue;

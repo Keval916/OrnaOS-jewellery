@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { geminiSynthesizeSpeech, isGeminiConfigured } from "@/lib/ai/gemini";
 
 const schema = z.object({
@@ -13,6 +13,9 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!session.user.aiEnabled) {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+  }
+  if (!hasModuleAccess(session.user, "AI_VOICE") || !hasAiFeatureAccess(session.user, "AI_VOICE_OUTPUT")) {
+    return NextResponse.json({ error: "AI voice output is not included in this license" }, { status: 403 });
   }
 
   let body: unknown;

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { CATEGORY_MAKING_DEFAULTS } from "@/lib/ai/tools";
 import { calculateJewelleryPrice } from "@/lib/decimal";
@@ -19,6 +19,9 @@ export async function POST(req: Request) {
   }
   if (!session.user.aiEnabled) {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+  }
+  if (!hasModuleAccess(session.user, "AI_ASSISTANT") || !hasAiFeatureAccess(session.user, "AI_TEXT")) {
+    return NextResponse.json({ error: "AI price assistance is not included in this license" }, { status: 403 });
   }
 
   const parsed = schema.safeParse(await req.json());

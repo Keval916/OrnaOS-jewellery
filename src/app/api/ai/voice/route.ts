@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 import { extractStructuredVoiceEntry, transcribeAudioWithWhisper } from "@/lib/ai/whisper";
@@ -207,6 +207,9 @@ export async function POST(req: Request) {
     }
     if (!session.user.aiEnabled) {
       return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
+    }
+    if (!hasModuleAccess(session.user, "AI_VOICE") || !hasAiFeatureAccess(session.user, "AI_VOICE_INPUT")) {
+      return NextResponse.json({ error: "AI voice input is not included in this license" }, { status: 403 });
     }
     if (!hasModuleAccess(session.user, "MANUFACTURING")) {
       return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });

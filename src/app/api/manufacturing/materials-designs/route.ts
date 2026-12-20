@@ -139,6 +139,13 @@ export async function POST(req: Request) {
   const companyId = session.user.companyId;
   const d = parsed.data;
 
+  if (
+    (d.action === "GENERATE_CONCEPT" || d.action === "GENERATE_MULTI_CONCEPTS" || (d.action === "CREATE_DESIGN" && d.isAiConcept)) &&
+    !hasModuleAccess(session.user, "CAD_DESIGN")
+  ) {
+    return NextResponse.json({ error: "CAD Design is not included in this license" }, { status: 403 });
+  }
+
   if (d.action === "UPSERT_RAW_MATERIAL") {
     const purityPct = d.purityLabel ? inferPurityPercent(d.purityLabel) : null;
     if (d.id) {

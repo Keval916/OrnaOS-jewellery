@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
@@ -7,6 +7,9 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
     return NextResponse.json({ error: "Financial and audit records require an authorized role" }, { status: 403 });
+  }
+  if (!hasModuleAccess(session.user, "ACCOUNTS")) {
+    return NextResponse.json({ error: "Accounts module is not licensed for this installation" }, { status: 403 });
   }
 
   const companyId = session.user.companyId;
