@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Gem, ShieldCheck, ArrowRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,10 +11,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("owner@ornaos.local");
-  const [password, setPassword] = useState("OrnaOS@2026");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const demoPassword = process.env.NEXT_PUBLIC_DEMO_PASSWORD || "";
+  const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true" && demoPassword.length >= 12;
+
+  useEffect(() => {
+    fetch("/api/setup")
+      .then((response) => response.json())
+      .then((status: { needsSetup?: boolean }) => setNeedsSetup(Boolean(status.needsSetup)))
+      .catch(() => setNeedsSetup(false));
+  }, []);
 
   async function checkDb() {
     try {
@@ -76,6 +87,11 @@ export default function LoginPage() {
                   {error}
                 </div>
               )}
+              {needsSetup && (
+                <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
+                  This installation has no owner yet. <Link href="/setup" className="font-semibold underline">Create the owner account</Link>.
+                </div>
+              )}
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-slate-700">Email</label>
                 <Input
@@ -100,44 +116,25 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
-              <div className="flex items-center gap-1.5 font-semibold text-slate-700">
-                <Sparkles className="h-3.5 w-3.5 text-[#C9A35C]" />
-                Demo Accounts (Password: <code className="font-mono">OrnaOS@2026</code>)
+            {demoMode && (
+              <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
+                <div className="flex items-center gap-1.5 font-semibold text-slate-700">
+                  <Sparkles className="h-3.5 w-3.5 text-[#C9A35C]" />
+                  Isolated demo accounts (demo mode enabled)
+                </div>
+                <div className="grid grid-cols-1 gap-1 text-slate-600">
+                  <button type="button" onClick={() => { setEmail("owner@ornaos.local"); setPassword(demoPassword); }} className="text-left hover:text-[#4F46E5] cursor-pointer">
+                    <strong>Owner:</strong> owner@ornaos.local
+                  </button>
+                  <button type="button" onClick={() => { setEmail("sales@ornaos.local"); setPassword(demoPassword); }} className="text-left hover:text-[#4F46E5] cursor-pointer">
+                    <strong>Salesperson:</strong> sales@ornaos.local
+                  </button>
+                  <button type="button" onClick={() => { setEmail("workshop@ornaos.local"); setPassword(demoPassword); }} className="text-left hover:text-[#4F46E5] cursor-pointer">
+                    <strong>Workshop:</strong> workshop@ornaos.local
+                  </button>
+                </div>
               </div>
-              <div className="grid grid-cols-1 gap-1 text-slate-600">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail("owner@ornaos.local");
-                    setPassword("OrnaOS@2026");
-                  }}
-                  className="text-left hover:text-[#4F46E5] cursor-pointer"
-                >
-                  • <strong>Owner:</strong> owner@ornaos.local (Full Showroom + Manufacturing)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail("sales@ornaos.local");
-                    setPassword("OrnaOS@2026");
-                  }}
-                  className="text-left hover:text-[#4F46E5] cursor-pointer"
-                >
-                  • <strong>Salesperson:</strong> sales@ornaos.local (Showroom POS &amp; Customers)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail("workshop@ornaos.local");
-                    setPassword("OrnaOS@2026");
-                  }}
-                  className="text-left hover:text-[#4F46E5] cursor-pointer"
-                >
-                  • <strong>Workshop:</strong> workshop@ornaos.local (Manufacturing &amp; Job Cards)
-                </button>
-              </div>
-            </div>
+            )}
           </CardContent>
         </Card>
 

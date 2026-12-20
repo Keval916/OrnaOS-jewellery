@@ -12,15 +12,16 @@ OrnaOS is a local-first, zero-cloud-cost jewellery showroom and manufacturing ma
    ```
 2. **Start OrnaOS** (starts local PostgreSQL, Ollama, Background Automation Worker, and Web UI):
    Double-click `start-ornaos.bat`
-3. **Open in Browser**:
+3. **First launch:**
+   Open [http://localhost:3000/setup](http://localhost:3000/setup) and create the business owner account. Setup is available only while the database has no company or user records. Configure a unique `AUTH_SECRET` in `.env` first; the setup script generates one for new installs.
+4. **Open in Browser**:
    [http://localhost:3000](http://localhost:3000)
-4. **Clean Shutdown**:
+5. **Clean Shutdown**:
    Double-click `stop-ornaos.bat`
 
-## Demo Credentials (Clearly Labelled Demo Data)
-- **Owner (Full Access):** `owner@ornaos.local` / `OrnaOS@2026`
-- **Salesperson (Showroom):** `sales@ornaos.local` / `OrnaOS@2026`
-- **Workshop Supervisor (Manufacturing):** `workshop@ornaos.local` / `OrnaOS@2026`
+## Demo Mode
+
+Demo data is not seeded during normal setup. For an isolated demo installation only, set a unique `DEMO_PASSWORD` of at least 12 characters and run `scripts\setup-local.ps1 -Demo`. Demo quick-login is shown only in that explicit demo build. Never enable demo mode on a customer database.
 
 ## Modules & Features
 - **Showroom Module:** Fast keyboard/barcode POS billing, Jewellery Catalogue with AI image tagging, Code128/QR label PDFs, Gold & Silver Rate Board, Purchases + Local Tesseract OCR bill scanning, Sales & Returns, Old Gold Exchange, Customer Orders, Repairs, Customers & Suppliers, Excel & PDF reports.

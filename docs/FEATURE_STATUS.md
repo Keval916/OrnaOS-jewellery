@@ -13,6 +13,8 @@
 - Local Ollama, Whisper.cpp and Tesseract integrations; approved AI tool registry; optional Gemini-backed voice/TTS code.
 - Worker automation and basic PostgreSQL dump support.
 - Local PostgreSQL startup preflight, detached from app console lifecycle.
+- One-time first-owner setup for empty databases; setup requires a non-placeholder Auth.js secret, creates the company/owner atomically, enforces a 12-character password minimum and records an initial audit event.
+- Demo login and data seeding are opt-in; regular login no longer pre-fills shared demo credentials.
 - Phase 1 security changes in this iteration: file access checks; reviewed tenant-scoped IDs; centralized module predicate on reviewed routes; owner-only settings; AI action gates; scoped dashboard/search/export/PDF data.
 
 ## Partial or Not Yet Release-Ready
@@ -29,7 +31,7 @@
 ## Not Implemented / Unverified
 
 - Signed offline licenses, edition/add-on entitlements, branches, additional user/branch quotas.
-- Owner onboarding wizard, Argon2id, MFA, login throttling, failed-login event monitoring and reauthentication.
+- MFA, login throttling, failed-login event monitoring and reauthentication. The initial owner setup currently uses bcrypt cost 12; Argon2id evaluation remains open.
 - PostgreSQL RLS, least-privilege application DB role, encrypted secrets/backups and verified restore.
 - Electron desktop installer, secure IPC/preload, signed updates and first-run activation.
 - Roboflow training/export pipeline, evaluated local inspection models and model rollback.

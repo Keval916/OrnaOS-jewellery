@@ -23,7 +23,7 @@
 | High | Local PostgreSQL was not automatically started by `npm run dev`, and a console interrupt could stop it. | Fixed: shared startup preflight launches the bundled server detached and waits for readiness. |
 | High | Production-grade signed licensing, branch isolation, MFA, login rate limiting and per-action permissions are absent. | Open; these require schema, policy, workflow and tests. |
 | High | Production dependencies reported 15 advisories (8 high, 7 moderate) in `npm audit --omit=dev` on review date. | Open; do not apply forced major-version changes without compatibility work. |
-| Medium | Demo credentials are prefilled and shown in the login UI; seed uses a shared demo password. | Open; remove from customer builds and require first-run owner setup. |
+| Medium | Demo login was prefilled and demo seeding used a shared password. | Fixed for new installs: login starts blank, demo UI is opt-in, seed requires an explicit 12+ character password, and first-run owner setup is available. Existing demo records remain in this local database and must not be shipped as customer data. |
 | Medium | Backup fallback exports only selected data as JSON but uses a `.sql` filename; attachment/config backup and restore verification are absent. | Open. |
 | Medium | External Gemini integration is configured in local environment; explicit per-company consent, budget, usage controls and privacy notices are not implemented. | Open. |
 | Medium | Automated unit/integration/browser tests are not configured. The E2E script mutates the database. | Open; add isolated test database and non-destructive test setup. |

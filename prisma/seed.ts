@@ -3,6 +3,9 @@ import bcrypt from "bcryptjs";
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import * as nextEnv from "@next/env";
+
+nextEnv.loadEnvConfig(process.cwd());
 
 const prisma = new PrismaClient();
 
@@ -41,6 +44,12 @@ const DEFAULT_STAGES = [
 ];
 
 async function main() {
+  const demoPassword = process.env.DEMO_PASSWORD;
+  if (process.env.DEMO_MODE !== "true" || !demoPassword || demoPassword.length < 12) {
+    console.log("Demo seed skipped. Set DEMO_MODE=true and a unique DEMO_PASSWORD (12+ characters) to enable it.");
+    return;
+  }
+
   console.log("Seeding OrnaOS demonstration database...");
 
   const existing = await prisma.company.findFirst({ where: { name: "Shree Ambika Jewellers (Demo)" } });
@@ -70,7 +79,7 @@ async function main() {
     },
   });
 
-  const passwordHash = await bcrypt.hash("OrnaOS@2026", 10);
+  const passwordHash = await bcrypt.hash(demoPassword, 12);
 
   const owner = await prisma.user.create({
     data: {

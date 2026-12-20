@@ -1,3 +1,5 @@
+param([switch]$Demo)
+
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $Root
@@ -32,6 +34,36 @@ $env:PGPASSWORD = "ornaos_local"
 $dbExists = & "$PgBin\psql.exe" -h 127.0.0.1 -p 5432 -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='ornaos'"
 if ($dbExists -ne "1") {
   & "$PgBin\createdb.exe" -h 127.0.0.1 -p 5432 -U postgres ornaos
+}
+
+$EnvFile = "$Root\.env"
+if (!(Test-Path $EnvFile)) {
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $secretBytes = New-Object byte[] 48
+  $rng.GetBytes($secretBytes)
+  $rng.Dispose()
+  $authSecret = [Convert]::ToBase64String($secretBytes)
+  @(
+    'DATABASE_URL="postgresql://postgres:ornaos_local@localhost:5432/ornaos?schema=public"'
+    "AUTH_SECRET=`"$authSecret`""
+    'AUTH_TRUST_HOST=true'
+    'NEXTAUTH_URL="http://localhost:3000"'
+    'PG_BIN_DIR="./runtime/pgsql/bin"'
+  ) | Set-Content -Path $EnvFile -Encoding ASCII
+  Write-Host "Generated a unique AUTH_SECRET in .env. Keep this file private." -ForegroundColor Green
+} else {
+  $envText = Get-Content $EnvFile -Raw
+  if ($envText -notmatch '(?m)^AUTH_SECRET=') {
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $secretBytes = New-Object byte[] 48
+    $rng.GetBytes($secretBytes)
+    $rng.Dispose()
+    $authSecret = [Convert]::ToBase64String($secretBytes)
+    Add-Content -Path $EnvFile -Value "`nAUTH_SECRET=`"$authSecret`"" -Encoding ASCII
+    Write-Host "Generated an AUTH_SECRET in the existing .env. Keep this file private." -ForegroundColor Green
+  } elseif ($envText -match '(?i)change[-_]in[-_]production|replace[-_]me|development[-_]only') {
+    Write-Warning "AUTH_SECRET is a placeholder. Replace it with a unique random value before using owner setup."
+  }
 }
 
 # 2. Whisper.cpp binary + multilingual tiny model
@@ -81,7 +113,17 @@ if (!(Test-Path "$Root\node_modules")) {
 }
 npx prisma generate
 npx prisma db push
-npx tsx prisma/seed.ts
+if ($Demo) {
+  if (!$env:DEMO_PASSWORD -or $env:DEMO_PASSWORD.Length -lt 12) {
+    throw "Set DEMO_PASSWORD to a unique 12+ character value before using -Demo."
+  }
+  $env:DEMO_MODE = "true"
+  $env:NEXT_PUBLIC_DEMO_MODE = "true"
+  $env:NEXT_PUBLIC_DEMO_PASSWORD = $env:DEMO_PASSWORD
+  npx tsx prisma/seed.ts
+} else {
+  Write-Host "Skipping demo seed. The first launch will create an owner at http://localhost:3000/setup."
+}
 npm run build
 
 Write-Host "Setup complete! Double-click start-ornaos.bat to launch OrnaOS." -ForegroundColor Green

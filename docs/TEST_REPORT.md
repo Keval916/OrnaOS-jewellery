@@ -14,6 +14,8 @@
 | File endpoint authorization | Passed | Unauthenticated request 401; own company file 200/private; altered company path 404. |
 | Showroom-only authorization | Passed | Seeded salesperson got 403 from `/api/manufacturing/orders`, 200 from `/api/products`, and no job-card search hits. |
 | AI daily-report module isolation | Passed | Direct tool check with showroom-only context returned zero job-card and karigar-balance metrics. |
+| First-run setup guard | Passed on populated DB | `/api/setup` returned `needsSetup: false`; POST returned 409 and did not create an account. Empty-database owner creation still needs an isolated integration test. |
+| Default demo seed behavior | Passed | `npx tsx prisma/seed.ts` reported a safe skip when explicit demo mode/password were absent. |
 | Dependency audit | Failed release gate | `npm audit --omit=dev` reported 15 advisories (8 high, 7 moderate); no forced changes applied. |
 | Lint | Not completed | `npm run lint` invokes Next's interactive ESLint setup prompt; interrupted without choosing or creating config. |
 
