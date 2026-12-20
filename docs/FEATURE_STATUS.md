@@ -18,6 +18,7 @@
 - Persistent HMAC-keyed per-account login throttling: five failed attempts in a 15-minute window trigger a 15-minute lock; successful login clears the counter.
 - Ed25519 license payload verifier, per-installation Company ID, LicenseRecord persistence, owner license import/status page, internal issuer tools, module and AI-feature gates on reviewed routes, and user-count limit enforcement.
 - Server-side direct-URL guards for showroom, manufacturing, accounts, AI Center and owner settings sections.
+- Gold/silver rates and Ahmedabad live-rate preview/sync are accessible to either entitled Showroom or Manufacturing users; the shared rate page is linked from both workspaces.
 - Phase 1 security changes in this iteration: file access checks; reviewed tenant-scoped IDs; centralized module predicate on reviewed routes; owner-only settings; AI action gates; scoped dashboard/search/export/PDF data.
 
 ## Partial or Not Yet Release-Ready

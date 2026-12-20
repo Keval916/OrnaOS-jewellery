@@ -19,6 +19,7 @@
 | Persistent login throttling | Passed | Five invalid attempts for a disposable nonexistent email created an HMAC-keyed 15-minute lock; a sixth request did not increment the count. The test row was deleted afterward. |
 | License signing/verifier | Passed | Temporary Ed25519 keys outside the repo signed the sample payload; matching company/install verified as `VALID`, a modified payload returned `INVALID`; temporary private keys were deleted. |
 | License import and entitlement enforcement | Passed | Owner imported a valid SHOWROOM-only test license; showroom products returned 200, manufacturing and AI returned 403; the temporary LicenseRecord and test signing keys were removed. |
+| Manufacturing rate access | Passed | Manufacturing-only user loaded `/manufacturing/rates` and `/api/rates` (200) while showroom product API returned 403 and showroom POS direct URL returned 404. |
 | Production entitlement decisions | Passed | Pure policy check denied missing license modules, allowed signed module/features, and retained only CORE/REPORTS on an expired signed license. |
 | Dependency audit | Failed release gate | `npm audit --omit=dev` reported 15 advisories (8 high, 7 moderate); no forced changes applied. |
 | Lint | Not completed | `npm run lint` invokes Next's interactive ESLint setup prompt; interrupted without choosing or creating config. |

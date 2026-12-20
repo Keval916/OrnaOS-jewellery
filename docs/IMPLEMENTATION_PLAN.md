@@ -15,6 +15,7 @@
 - [x] Add persistent HMAC-keyed per-account login throttling with timed lockout.
 - [x] Add Ed25519 license payload verification/import, per-installation binding, internal key-generation/signing tools and module/AI feature checks on reviewed routes.
 - [x] Add server-side route layouts that reject direct URLs for showroom, manufacturing, accounts, AI Center and owner settings without role/module entitlements.
+- [x] Allow signed Manufacturing-only users to access shared gold/silver rates and Ahmedabad live sync without opening Showroom routes.
 - [ ] Complete route-by-route tenant/module/role audit and add automated negative authorization tests.
 - [ ] Implement TOTP MFA, IP/global throttling, detailed failed-login audit and reauthentication for sensitive operations.
 - [ ] Add branches, custom roles/per-action permissions, per-user AI grants, public-key deployment/rotation, license renewal/device migration and PostgreSQL RLS evaluation.

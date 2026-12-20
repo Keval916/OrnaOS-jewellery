@@ -145,6 +145,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           title: t(lang, "manufacturing"),
           items: [
             { href: "/manufacturing", label: t(lang, "mfgDashboard"), icon: Factory },
+            { href: "/manufacturing/rates", label: "Gold & Silver Rates", icon: TrendingUp },
             { href: "/manufacturing/orders", label: t(lang, "productionOrders"), icon: ClipboardList },
             { href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: QrCode },
             { href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban },

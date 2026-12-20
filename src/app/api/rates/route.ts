@@ -8,8 +8,8 @@ import { writeAuditLog } from "@/lib/ledger";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!hasModuleAccess(session.user, "SHOWROOM")) {
-    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  if (!hasModuleAccess(session.user, "SHOWROOM") && !hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Gold and silver rate access is not enabled for this user" }, { status: 403 });
   }
 
   const rates = await prisma.metalRate.findMany({
@@ -39,8 +39,8 @@ const createRateSchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!hasModuleAccess(session.user, "SHOWROOM")) {
-    return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
+  if (!hasModuleAccess(session.user, "SHOWROOM") && !hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Gold and silver rate access is not enabled for this user" }, { status: 403 });
   }
 
   const parsed = createRateSchema.safeParse(await req.json());
