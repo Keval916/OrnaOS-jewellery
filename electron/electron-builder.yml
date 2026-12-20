@@ -1,0 +1,25 @@
+appId: com.nexovio.ornaos
+productName: OrnaOS
+copyright: Copyright © 2026 Nexovio Digital Solutions
+directories:
+  output: release
+files:
+  - electron/**/*
+  - .next-prod/**/*
+  - prisma/**/*
+  - scripts/**/*
+  - package.json
+  - next.config.ts
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: OrnaOS-Setup-${version}.exe
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: OrnaOS
+  deleteAppDataOnUninstall: false

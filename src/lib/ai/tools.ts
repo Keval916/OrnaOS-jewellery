@@ -457,7 +457,7 @@ export const APPROVED_AI_TOOLS: Record<
         toolName: "sync_ahmedabad_live_rates",
         summary: `Could not reach live Ahmedabad gold feed (${live.error}). Store continues using configured rates.`,
         data: live,
-        links: [{ label: "Manage Rates", href: "/showroom/rates" }],
+        links: [{ label: "Manage Rates", href: "/rates" }],
       };
     }
 
@@ -477,7 +477,7 @@ export const APPROVED_AI_TOOLS: Record<
       toolName: "sync_ahmedabad_live_rates",
       summary: `Live Ahmedabad Bullion Rates: 24K ₹${live.gold24kPerGram}/g • 22K ₹${live.gold22kPerGram}/g • 18K ₹${live.gold18kPerGram}/g${live.silverPerGram ? ` • Silver ₹${live.silverPerGram}/g` : ""}. Confirm below to apply to store.`,
       data: live,
-      links: [{ label: "Gold & Silver Rates", href: "/showroom/rates" }],
+      links: [{ label: "Gold & Silver Rates", href: "/rates" }],
       pendingConfirmation: { id: draft.id, title: draft.title, summary: draft.summary },
     };
   },

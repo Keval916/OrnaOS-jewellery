@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { APPROVED_AI_TOOLS, type AiToolContext } from "@/lib/ai/tools";
 import { ollamaChat } from "@/lib/ai/ollama";
+import { inspectPromptSafety } from "@/lib/security";
 
 const schema = z.object({
   message: z.string().min(1),
@@ -158,7 +159,11 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: "Message required" }, { status: 400 });
 
-  const query = parsed.data.message;
+  const safety = inspectPromptSafety(parsed.data.message);
+  if (!safety.safe) {
+    return NextResponse.json({ error: safety.reason }, { status: 400 });
+  }
+  const query = safety.sanitized;
   const ctx: AiToolContext = {
     companyId: session.user.companyId,
     userId: session.user.id,
@@ -223,7 +228,6 @@ Return JSON ONLY: { "toolName": string, "args": object }`;
   ]);
   const showroomTools = new Set([
     "smart_price_autofill",
-    "sync_ahmedabad_live_rates",
     "get_todays_sales",
     "search_products_under_budget",
     "get_slow_moving_products",

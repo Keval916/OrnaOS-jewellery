@@ -14,7 +14,7 @@ export async function GET() {
   }
 
   const companyId = session.user.companyId;
-  const [company, users, stages, backups] = await Promise.all([
+  const [company, users, stages, backups, auditLogs] = await Promise.all([
     prisma.company.findUnique({ where: { id: companyId } }),
     prisma.user.findMany({
       where: { companyId },
@@ -28,6 +28,7 @@ export async function GET() {
         canUseManufacturing: true,
         canApproveSensitive: true,
         isActive: true,
+        createdAt: true,
       },
       orderBy: { createdAt: "asc" },
     }),
@@ -40,6 +41,12 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
       take: 10,
     }),
+    prisma.auditLog.findMany({
+      where: { companyId },
+      include: { user: { select: { name: true, email: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    }),
   ]);
 
   return NextResponse.json({
@@ -47,11 +54,19 @@ export async function GET() {
     users,
     stages,
     backups: backups.map((b) => ({ ...b, sizeBytes: b.sizeBytes.toString() })),
+    auditLogs,
   });
 }
 
 const updateCompanySchema = z.object({
-  action: z.enum(["UPDATE_COMPANY", "CREATE_USER", "RUN_BACKUP", "UPDATE_STAGES"]),
+  action: z.enum([
+    "UPDATE_COMPANY",
+    "CREATE_USER",
+    "UPDATE_USER",
+    "RESET_PASSWORD",
+    "RUN_BACKUP",
+    "UPDATE_STAGES",
+  ]),
   name: z.string().optional(),
   tagline: z.string().optional(),
   gstNumber: z.string().optional(),
@@ -62,14 +77,27 @@ const updateCompanySchema = z.object({
   aiEnabled: z.boolean().optional(),
   varianceTolerancePct: z.number().optional(),
   defaultGstPct: z.number().optional(),
+  userId: z.string().optional(),
+  newPassword: z.string().min(8).max(128).optional(),
   user: z
     .object({
       name: z.string().min(2),
       email: z.string().email(),
-      password: z.string().min(6),
+      password: z.string().min(8).max(128),
       role: z.enum(["OWNER", "MANAGER", "SALESPERSON", "KARIGAR", "ACCOUNTANT"]),
       canUseShowroom: z.boolean(),
       canUseManufacturing: z.boolean(),
+      canApproveSensitive: z.boolean().optional(),
+    })
+    .optional(),
+  userPatch: z
+    .object({
+      name: z.string().min(2).optional(),
+      role: z.enum(["OWNER", "MANAGER", "SALESPERSON", "KARIGAR", "ACCOUNTANT"]).optional(),
+      canUseShowroom: z.boolean().optional(),
+      canUseManufacturing: z.boolean().optional(),
+      canApproveSensitive: z.boolean().optional(),
+      isActive: z.boolean().optional(),
     })
     .optional(),
   stages: z
@@ -122,7 +150,7 @@ export async function POST(req: Request) {
       action: "UPDATE_COMPANY_SETTINGS",
       entityType: "Company",
       entityId: companyId,
-      summary: `Updated company branding/module settings`,
+      summary: "Updated company branding/module settings",
     });
     return NextResponse.json({ company: updated });
   }
@@ -134,7 +162,11 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "The installed license user limit has been reached" }, { status: 403 });
       }
     }
-    const passwordHash = await bcrypt.hash(d.user.password, 10);
+    const existingEmail = await prisma.user.findUnique({ where: { email: d.user.email.toLowerCase() } });
+    if (existingEmail) {
+      return NextResponse.json({ error: "A user with this email already exists." }, { status: 409 });
+    }
+    const passwordHash = await bcrypt.hash(d.user.password, 12);
     const created = await prisma.user.create({
       data: {
         companyId,
@@ -144,11 +176,67 @@ export async function POST(req: Request) {
         role: d.user.role,
         canUseShowroom: d.user.canUseShowroom,
         canUseManufacturing: d.user.canUseManufacturing,
-        canApproveSensitive: d.user.role === "OWNER" || d.user.role === "MANAGER",
+        canApproveSensitive: d.user.canApproveSensitive ?? (d.user.role === "OWNER" || d.user.role === "MANAGER"),
       },
       select: { id: true, name: true, email: true, role: true },
     });
+    await writeAuditLog(prisma, {
+      companyId,
+      userId: session.user.id,
+      action: "CREATE_USER",
+      entityType: "User",
+      entityId: created.id,
+      summary: `Created user ${created.email} (${created.role})`,
+    });
     return NextResponse.json({ user: created });
+  }
+
+  if (d.action === "UPDATE_USER" && d.userId && d.userPatch) {
+    const target = await prisma.user.findFirst({ where: { id: d.userId, companyId } });
+    if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (target.id === session.user.id && d.userPatch.isActive === false) {
+      return NextResponse.json({ error: "Owner cannot deactivate their own active account." }, { status: 400 });
+    }
+    const updated = await prisma.user.update({
+      where: { id: target.id },
+      data: {
+        ...(d.userPatch.name !== undefined ? { name: d.userPatch.name } : {}),
+        ...(d.userPatch.role !== undefined ? { role: d.userPatch.role } : {}),
+        ...(d.userPatch.canUseShowroom !== undefined ? { canUseShowroom: d.userPatch.canUseShowroom } : {}),
+        ...(d.userPatch.canUseManufacturing !== undefined ? { canUseManufacturing: d.userPatch.canUseManufacturing } : {}),
+        ...(d.userPatch.canApproveSensitive !== undefined ? { canApproveSensitive: d.userPatch.canApproveSensitive } : {}),
+        ...(d.userPatch.isActive !== undefined ? { isActive: d.userPatch.isActive } : {}),
+      },
+      select: { id: true, name: true, email: true, role: true, isActive: true },
+    });
+    await writeAuditLog(prisma, {
+      companyId,
+      userId: session.user.id,
+      action: "UPDATE_USER_PERMISSIONS",
+      entityType: "User",
+      entityId: updated.id,
+      summary: `Updated permissions/status for ${updated.email} (${updated.role}, active=${updated.isActive})`,
+    });
+    return NextResponse.json({ user: updated });
+  }
+
+  if (d.action === "RESET_PASSWORD" && d.userId && d.newPassword) {
+    const target = await prisma.user.findFirst({ where: { id: d.userId, companyId } });
+    if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    const passwordHash = await bcrypt.hash(d.newPassword, 12);
+    await prisma.user.update({
+      where: { id: target.id },
+      data: { passwordHash },
+    });
+    await writeAuditLog(prisma, {
+      companyId,
+      userId: session.user.id,
+      action: "RESET_USER_PASSWORD",
+      entityType: "User",
+      entityId: target.id,
+      summary: `Owner reset password for ${target.email}`,
+    });
+    return NextResponse.json({ ok: true });
   }
 
   if (d.action === "UPDATE_STAGES" && d.stages) {
@@ -164,6 +252,14 @@ export async function POST(req: Request) {
 
   if (d.action === "RUN_BACKUP") {
     const record = await runDatabaseBackup(companyId, session.user.name || "Owner");
+    await writeAuditLog(prisma, {
+      companyId,
+      userId: session.user.id,
+      action: "MANUAL_BACKUP",
+      entityType: "BackupRecord",
+      entityId: record.id,
+      summary: `Created database backup ${record.fileName}`,
+    });
     return NextResponse.json({ backup: { ...record, sizeBytes: record.sizeBytes.toString() } });
   }
 

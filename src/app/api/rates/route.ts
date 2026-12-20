@@ -8,8 +8,9 @@ import { writeAuditLog } from "@/lib/ledger";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!hasModuleAccess(session.user, "SHOWROOM") && !hasModuleAccess(session.user, "MANUFACTURING")) {
-    return NextResponse.json({ error: "Gold and silver rate access is not enabled for this user" }, { status: 403 });
+  // Live gold & silver rates are shared across ALL licensed modules (CORE access).
+  if (!hasModuleAccess(session.user, "CORE") && !hasModuleAccess(session.user, "SHOWROOM") && !hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Unauthorized module access" }, { status: 403 });
   }
 
   const rates = await prisma.metalRate.findMany({
@@ -39,8 +40,14 @@ const createRateSchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!hasModuleAccess(session.user, "SHOWROOM") && !hasModuleAccess(session.user, "MANUFACTURING")) {
-    return NextResponse.json({ error: "Gold and silver rate access is not enabled for this user" }, { status: 403 });
+  const canUpdateRates =
+    session.user.role === "OWNER" ||
+    session.user.role === "MANAGER" ||
+    hasModuleAccess(session.user, "SHOWROOM") ||
+    hasModuleAccess(session.user, "MANUFACTURING") ||
+    hasModuleAccess(session.user, "ACCOUNTS");
+  if (!canUpdateRates) {
+    return NextResponse.json({ error: "You do not have permission to update metal rates" }, { status: 403 });
   }
 
   const parsed = createRateSchema.safeParse(await req.json());

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Palette, Sparkles, Plus, Trash2, Download, Box, Shuffle, ChevronLeft, ChevronRight, ImageDown, Eye } from "lucide-react";
+import { Palette, Sparkles, Plus, Trash2, Download, Box, Shuffle, ChevronLeft, ChevronRight, ImageDown, Eye, ShieldCheck, AlertTriangle, Mic, ClipboardList } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -16,6 +16,9 @@ import {
   type JewelleryCadParams,
   type Triangle3D,
 } from "@/lib/cad/mesh";
+import { validateCadDesign, type CadValidationReport } from "@/lib/cad/validation";
+import { VoiceEntryModal } from "@/components/ai/VoiceEntryModal";
+import Link from "next/link";
 
 interface CadConceptMeta {
   id: string;
@@ -28,6 +31,7 @@ interface CadConceptResult extends CadConceptMeta {
   triangles: Triangle3D[];
   stlContent: string;
   previewDataUrl: string;
+  validation?: CadValidationReport;
 }
 
 interface DesignRow {
@@ -125,6 +129,7 @@ export default function DesignsAndConceptStudioPage() {
   const [filterCut, setFilterCut] = useState<string>("ALL");
   const [filterWeight, setFilterWeight] = useState<string>("ALL");
   const [cadResult, setCadResult] = useState<CadConceptResult | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);
 
   async function load() {
     const res = await fetch("/api/manufacturing/materials-designs");
@@ -140,10 +145,11 @@ export default function DesignsAndConceptStudioPage() {
 
   function buildFullConcept(meta: CadConceptMeta): CadConceptResult {
     const triangles = generateJewelleryMesh(meta.cadParams);
+    const validation = validateCadDesign(meta.cadParams, triangles);
     const stlContent = trianglesToAsciiStl(triangles, `OrnaOS_${meta.cadParams.category}`);
     const svg = generateBlueprintSvg(meta.cadParams);
     const previewDataUrl = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
-    return { ...meta, triangles, stlContent, previewDataUrl };
+    return { ...meta, triangles, stlContent, previewDataUrl, validation };
   }
 
   async function generateMultiDesigns(customSeed?: number) {
@@ -313,6 +319,14 @@ export default function DesignsAndConceptStudioPage() {
             >
               <Shuffle className="h-3.5 w-3.5" />
               Generate New Variations
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setVoiceOpen(true)}
+              title="Dictate design idea by voice in Gujarati, Hindi or English"
+            >
+              <Mic className="h-3.5 w-3.5 text-[#4F46E5]" />
+              Voice Design Prompt
             </Button>
             <select
               value={requestedCount}
@@ -556,14 +570,47 @@ export default function DesignsAndConceptStudioPage() {
                   <p className="text-[11px] text-amber-800">{cadResult.disclaimer}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={downloadStl}>
+                  <Button size="sm" variant="outline" onClick={downloadStl} disabled={cadResult.validation && !cadResult.validation.isValidForDraft}>
                     <Download className="h-3.5 w-3.5" /> Download .STL (3D Mesh)
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/manufacturing/orders">
+                      <ClipboardList className="h-3.5 w-3.5" /> Send to Order
+                    </Link>
                   </Button>
                   <Button size="sm" onClick={saveConceptToCatalogue}>
                     <Plus className="h-3.5 w-3.5" /> Save to Catalogue
                   </Button>
                 </div>
               </div>
+
+              {cadResult.validation && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs space-y-1 ${
+                    cadResult.validation.isValidForDraft
+                      ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+                      : "border-red-200 bg-red-50 text-red-900"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-semibold">
+                    {cadResult.validation.isValidForDraft ? (
+                      <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                    ) : (
+                      <AlertTriangle className="h-4 w-4 text-red-600" />
+                    )}
+                    <span>{cadResult.validation.summary}</span>
+                  </div>
+                  {cadResult.validation.issues.length > 0 && (
+                    <ul className="list-disc pl-5 text-[11px] space-y-0.5">
+                      {cadResult.validation.issues.map((issue, idx) => (
+                        <li key={idx}>
+                          <b>{issue.severity}:</b> {issue.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
 
               {/* Exact Parametric Controls (Editable mm + Metal Tone + Halo/Pave) */}
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 rounded-lg border border-slate-200 bg-white p-3">
@@ -773,6 +820,16 @@ export default function DesignsAndConceptStudioPage() {
           </Card>
         ))}
       </div>
+
+      <VoiceEntryModal
+        open={voiceOpen}
+        onOpenChange={setVoiceOpen}
+        title="Voice-to-3D CAD Prompt (EN / GU / HI)"
+        onApplyToForm={(entry) => {
+          const text = entry.transcript?.trim();
+          if (text) setPrompt(text);
+        }}
+      />
     </div>
   );
 }

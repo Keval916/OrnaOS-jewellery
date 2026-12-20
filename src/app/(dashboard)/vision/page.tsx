@@ -1,0 +1,448 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  Camera,
+  Upload,
+  Sparkles,
+  Download,
+  ShieldAlert,
+  CheckCircle2,
+  ScanLine,
+  Layers,
+  AlertTriangle,
+  VideoOff,
+} from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+type VisionTask = "classification" | "component_detection" | "quality_inspection" | "tray_counting";
+
+interface VisionStatus {
+  cloudEnabled: boolean;
+  localModelConfigured: boolean;
+  disclaimer: string;
+  projects: Record<VisionTask, string | null>;
+}
+
+interface VisionPrediction {
+  label: string;
+  confidence: number;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+}
+
+const ROBOFLOW_PROJECTS = [
+  {
+    task: "classification" as VisionTask,
+    title: "Jewellery Classification",
+    purpose: "Auto-suggest product category from photo uploads",
+    classes: ["Ladies Ring", "Gents Ring", "Pendant", "Earring", "Bracelet", "Bangle", "Necklace", "Chain", "Other Jewellery"],
+  },
+  {
+    task: "component_detection" as VisionTask,
+    title: "Component Detection",
+    purpose: "Locate stones, prongs, settings & clasps",
+    classes: ["Stone", "Prong", "Setting", "Clasp", "Ring Band", "Pendant Loop", "Visible Component"],
+  },
+  {
+    task: "quality_inspection" as VisionTask,
+    title: "Quality Inspection (QC)",
+    purpose: "Flag visible defects before hallmarking & dispatch",
+    classes: ["Visible Scratch", "Surface Defect", "Missing Visible Stone", "Damaged Prong", "Finishing Defect", "Possible Design Mismatch"],
+  },
+  {
+    task: "tray_counting" as VisionTask,
+    title: "Production Tray Counting",
+    purpose: "Count visible jewellery pieces in fixed-camera trays",
+    classes: ["Jewellery Piece"],
+  },
+];
+
+export default function VisionStudioPage() {
+  const [status, setStatus] = useState<VisionStatus | null>(null);
+  const [task, setTask] = useState<VisionTask>("quality_inspection");
+  const [imageDataUrl, setImageDataUrl] = useState<string>("");
+  const [running, setRunning] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [resultMsg, setResultMsg] = useState<string>("");
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [predictions, setPredictions] = useState<VisionPrediction[]>([]);
+  const [pieceCount, setPieceCount] = useState<number | null>(null);
+  const [tagSuggestion, setTagSuggestion] = useState<{
+    category: string;
+    designStyle: string;
+    suggestedName: string;
+    description: string;
+    tags: string[];
+    possibleDuplicate: { code: string; name: string } | null;
+  } | null>(null);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    fetch("/api/ai/vision")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setStatus(d);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  function onFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setWarnings(["Unsupported image format. Use JPG, PNG, or WebP."]);
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setWarnings(["Image exceeds 10 MB limit."]);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setImageDataUrl(String(reader.result || ""));
+      setPredictions([]);
+      setPieceCount(null);
+      setWarnings([]);
+      setResultMsg("");
+      setTagSuggestion(null);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function startCamera() {
+    setWarnings([]);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      setCameraActive(true);
+    } catch {
+      setWarnings(["Camera permission denied or no camera available. Upload an image instead."]);
+    }
+  }
+
+  function stopCamera() {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setCameraActive(false);
+  }
+
+  function captureSnapshot() {
+    if (!videoRef.current) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = videoRef.current.videoWidth || 640;
+    canvas.height = videoRef.current.videoHeight || 480;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+    setImageDataUrl(canvas.toDataURL("image/jpeg", 0.92));
+    stopCamera();
+    setPredictions([]);
+    setPieceCount(null);
+    setResultMsg("Captured frame from camera. Ready to run inspection or tagging.");
+  }
+
+  async function runRoboflow() {
+    if (!imageDataUrl) return;
+    setRunning(true);
+    setWarnings([]);
+    setResultMsg("");
+    try {
+      const res = await fetch("/api/ai/vision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task, imageBase64: imageDataUrl, minConfidence: 0.4 }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setWarnings([data.error || "Vision request failed."]);
+        return;
+      }
+      setPredictions(data.predictions || []);
+      setPieceCount(typeof data.estimatedPieceCount === "number" ? data.estimatedPieceCount : null);
+      setWarnings(data.warnings || []);
+      setResultMsg(
+        data.ok
+          ? `Detected ${(data.predictions || []).length} region(s) using ${data.provider} (${data.modelVersion}).`
+          : `Provider status: ${data.provider}. No external images were uploaded.`
+      );
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  async function runLocalPhotoToProduct() {
+    if (!imageDataUrl) return;
+    setRunning(true);
+    setWarnings([]);
+    try {
+      const res = await fetch("/api/ai/image-recognize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageBase64: imageDataUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setWarnings([data.error || "Photo-to-product tagging unavailable (requires Showroom + AI Vision license)."]);
+        return;
+      }
+      setTagSuggestion(data);
+      setResultMsg(data.usedVisionModel ? "Tagged using local Ollama vision model." : "Returned local fallback tags (verify manually).");
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  function downloadRoboflowSchema() {
+    const schema = {
+      platform: "Roboflow.com",
+      recommendedArchitecture: "RF-DETR (Apache-2.0 licensed variant where commercially permitted)",
+      privacyPolicy: "Never upload confidential customer jewellery photos to public datasets.",
+      splitStrategy: "Group by design/batch ID (70% train / 20% valid / 10% test) to prevent leakage.",
+      projects: ROBOFLOW_PROJECTS,
+    };
+    const blob = new Blob([JSON.stringify(schema, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "OrnaOS_Roboflow_Project_Schema.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Camera className="h-5 w-5 text-[#4F46E5]" />
+            Roboflow Computer Vision &amp; Quality Inspection Studio
+          </h1>
+          <p className="text-xs text-slate-500">
+            Visual jewellery classification, component checks, defect flagging, tray counting &amp; Photo-to-Product tagging.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant={status?.cloudEnabled ? "success" : "secondary"}>
+            Roboflow Cloud: {status?.cloudEnabled ? "Authorized" : "Disabled (Privacy-First)"}
+          </Badge>
+          <Button size="sm" variant="outline" onClick={downloadRoboflowSchema}>
+            <Download className="h-3.5 w-3.5" /> Export Dataset Schema
+          </Button>
+        </div>
+      </div>
+
+      <Tabs defaultValue="inspect">
+        <TabsList>
+          <TabsTrigger value="inspect">Live Camera &amp; Image Inspection</TabsTrigger>
+          <TabsTrigger value="training">Roboflow.com Training Pipeline &amp; Classes</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="inspect" className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Image Source &amp; Task Selection</CardTitle>
+                <CardDescription>Use controlled lighting, consistent background &amp; fixed distance for QC or tray counting.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {ROBOFLOW_PROJECTS.map((p) => (
+                    <button
+                      key={p.task}
+                      type="button"
+                      onClick={() => setTask(p.task)}
+                      className={`rounded-lg border p-2.5 text-left transition cursor-pointer ${
+                        task === p.task
+                          ? "border-[#4F46E5] bg-indigo-50 text-[#4F46E5]"
+                          : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      <p className="font-semibold text-[11px]">{p.title}</p>
+                      <p className="text-[10px] opacity-75 mt-0.5 line-clamp-2">{p.purpose}</p>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium hover:bg-slate-50">
+                    <Upload className="h-3.5 w-3.5 text-[#4F46E5]" />
+                    Upload Photo (JPG/PNG/WebP)
+                    <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={onFileSelect} />
+                  </label>
+                  {!cameraActive ? (
+                    <Button size="sm" variant="outline" onClick={() => void startCamera()}>
+                      <Camera className="h-3.5 w-3.5" /> Use Webcam
+                    </Button>
+                  ) : (
+                    <>
+                      <Button size="sm" onClick={captureSnapshot}>
+                        <ScanLine className="h-3.5 w-3.5" /> Capture Frame
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={stopCamera}>
+                        <VideoOff className="h-3.5 w-3.5" /> Stop
+                      </Button>
+                    </>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 min-h-[280px] flex items-center justify-center overflow-hidden relative">
+                  {cameraActive ? (
+                    <video ref={videoRef} className="max-h-[360px] w-full object-contain" muted playsInline />
+                  ) : imageDataUrl ? (
+                    <img src={imageDataUrl} alt="Inspection preview" className="max-h-[360px] w-full object-contain" />
+                  ) : (
+                    <div className="text-center p-6 text-slate-400 space-y-1">
+                      <Layers className="h-8 w-8 mx-auto opacity-50" />
+                      <p>Upload a jewellery photo or start webcam capture</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={() => void runRoboflow()} disabled={running || !imageDataUrl}>
+                    <ScanLine className="h-3.5 w-3.5" />
+                    {running ? "Analyzing..." : "Run Roboflow Vision Check"}
+                  </Button>
+                  <Button variant="outline" onClick={() => void runLocalPhotoToProduct()} disabled={running || !imageDataUrl}>
+                    <Sparkles className="h-3.5 w-3.5 text-[#C9A35C]" />
+                    Photo-to-Product Local Tags
+                  </Button>
+                </div>
+
+                {resultMsg && (
+                  <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-slate-800 flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-[#4F46E5] shrink-0" />
+                    <span>{resultMsg}</span>
+                  </div>
+                )}
+
+                {warnings.map((w, idx) => (
+                  <div key={idx} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                    <span>{w}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Detection Output</CardTitle>
+                <CardDescription>Advisory results — confirm physically</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                {pieceCount !== null && (
+                  <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-center">
+                    <p className="text-[11px] text-emerald-700">Estimated Visible Pieces</p>
+                    <p className="text-3xl font-bold text-emerald-900 tabular-nums">{pieceCount}</p>
+                  </div>
+                )}
+
+                {predictions.length > 0 && (
+                  <div className="space-y-1.5">
+                    {predictions.map((p, idx) => (
+                      <div key={idx} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2">
+                        <span className="font-medium text-slate-800">{p.label}</span>
+                        <Badge variant="gold">{Math.round(p.confidence * 100)}%</Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {tagSuggestion && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <p className="font-semibold text-slate-900">{tagSuggestion.suggestedName}</p>
+                    <p className="text-slate-600">{tagSuggestion.description}</p>
+                    <div className="flex flex-wrap gap-1">
+                      <Badge>{tagSuggestion.category}</Badge>
+                      <Badge variant="gold">{tagSuggestion.designStyle}</Badge>
+                      {tagSuggestion.tags.map((tag) => (
+                        <Badge key={tag} variant="secondary">{tag}</Badge>
+                      ))}
+                    </div>
+                    {tagSuggestion.possibleDuplicate && (
+                      <p className="text-[11px] text-red-600 font-medium">
+                        Possible duplicate: {tagSuggestion.possibleDuplicate.code} ({tagSuggestion.possibleDuplicate.name})
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {predictions.length === 0 && !tagSuggestion && pieceCount === null && (
+                  <p className="text-slate-400 text-center py-8">No predictions yet. Run a check on an uploaded or captured photo.</p>
+                )}
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600 flex items-start gap-2">
+                  <ShieldAlert className="h-4 w-4 text-[#C9A35C] shrink-0 mt-0.5" />
+                  <span>
+                    Vision assists visual sorting, defect flagging &amp; counting only. It never infers verified weight, purity, HUID hallmarking, or gemstone authenticity.
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="training" className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {ROBOFLOW_PROJECTS.map((proj) => (
+              <Card key={proj.task}>
+                <CardHeader>
+                  <CardTitle className="flex items-center justify-between">
+                    <span>{proj.title}</span>
+                    <Badge variant={status?.projects?.[proj.task] ? "success" : "secondary"}>
+                      {status?.projects?.[proj.task] ? "Model ID Set" : "Not Connected"}
+                    </Badge>
+                  </CardTitle>
+                  <CardDescription>{proj.purpose}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2 text-xs">
+                  <p className="text-slate-500 font-medium">Annotation Classes:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {proj.classes.map((cls) => (
+                      <Badge key={cls} variant="gold">{cls}</Badge>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Step-by-Step Roboflow.com Training &amp; Local Deployment</CardTitle>
+              <CardDescription>Zero confidential customer data uploaded without explicit authorization.</CardDescription>
+            </CardHeader>
+            <CardContent className="text-xs text-slate-700 space-y-2">
+              <ol className="list-decimal pl-5 space-y-1.5">
+                <li>Create a <b>private</b> workspace on <code>roboflow.com</code> (never publish confidential customer photos).</li>
+                <li>Click <b>Export Dataset Schema</b> above and create the 4 separate detection/classification projects.</li>
+                <li>Collect workshop photos under consistent lighting &amp; label bounding boxes carefully.</li>
+                <li>Split Train / Valid / Test (70 / 20 / 10) <b>grouped by design or batch ID</b> so test metrics remain honest.</li>
+                <li>Train a commercially permissive variant (e.g., Apache-2.0 <b>RF-DETR</b>) and record precision, recall, mAP &amp; false negatives.</li>
+                <li>Either set server-side `.env` variables (`ORNAOS_ROBOFLOW_ENABLED=1`, `ROBOFLOW_API_KEY`, `ROBOFLOW_QC_MODEL`, etc.) OR export weights for local ONNX inference.</li>
+                <li><b>Never</b> put `ROBOFLOW_API_KEY` inside frontend React code. Keep human sign-off mandatory for final QC &amp; dispatch.</li>
+              </ol>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

@@ -12,6 +12,9 @@ import {
   ShoppingBag,
   QrCode,
   ArrowUpRight,
+  Palette,
+  Camera,
+  Calculator,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -97,14 +100,14 @@ export default function ExecutiveDashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header + Demo Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900">{data.company.name}</h1>
-
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">{data.company.name}</h1>
+            {data.company.isDemo && <Badge variant="gold">Demo Workspace</Badge>}
           </div>
-          <p className="text-xs text-slate-500">
-            Daily jewellery showroom &amp; workshop command center
+          <p className="text-xs text-slate-500 mt-0.5">
+            AI-first jewellery showroom &amp; workshop operating system • Powered by Nexovio Digital Solutions
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -116,9 +119,28 @@ export default function ExecutiveDashboardPage() {
             </Button>
           )}
           {data.company.enableManufacturing && (
+            <>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/manufacturing/designs">
+                  <Palette className="h-3.5 w-3.5 text-[#C9A35C]" /> 3D CAD Studio
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/manufacturing/intelligence">
+                  <Calculator className="h-3.5 w-3.5 text-[#4F46E5]" /> Gold &amp; Profit Hub
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/manufacturing/board">
+                  <QrCode className="h-3.5 w-3.5" /> Production Board
+                </Link>
+              </Button>
+            </>
+          )}
+          {(data.company.enableShowroom || data.company.enableManufacturing) && (
             <Button asChild variant="outline" size="sm">
-              <Link href="/manufacturing/board">
-                <QrCode className="h-3.5 w-3.5" /> Production Board
+              <Link href="/vision">
+                <Camera className="h-3.5 w-3.5 text-emerald-600" /> Vision QC
               </Link>
             </Button>
           )}
@@ -140,7 +162,7 @@ export default function ExecutiveDashboardPage() {
           <Button size="sm" variant="outline" onClick={syncAhmedabadRates} disabled={syncingRate} className="h-7 text-[11px]">
             {syncingRate ? "Syncing..." : "Sync Ahmedabad Live"}
           </Button>
-          <Link href="/showroom/rates" className="text-xs font-medium text-[#4F46E5] hover:underline">
+          <Link href="/rates" className="text-xs font-medium text-[#4F46E5] hover:underline">
             Update Rates →
           </Link>
         </div>

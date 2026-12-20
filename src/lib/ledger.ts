@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { D, toFineWeight, type NumericInput } from "@/lib/decimal";
+import { redactSensitiveData } from "@/lib/security";
 import type { LedgerDirection, MetalType, Prisma } from "@prisma/client";
 
 type Tx = Prisma.TransactionClient;
@@ -24,7 +25,7 @@ export async function writeAuditLog(
       entityType: params.entityType,
       entityId: params.entityId,
       summary: params.summary,
-      metadata: (params.metadata ?? {}) as Prisma.InputJsonValue,
+      metadata: redactSensitiveData(params.metadata ?? {}) as Prisma.InputJsonValue,
     },
   });
 }
@@ -84,11 +85,11 @@ export async function appendMetalLedger(
 
   if (params.karigarId && params.accountScope === "KARIGAR") {
     const delta = params.direction === "IN" ? fine : fine.negated();
-    const karigar = await tx.karigar.findUnique({ where: { id: params.karigarId } });
+    const karigar = await tx.karigar.findFirst({ where: { id: params.karigarId, companyId: params.companyId } });
     if (karigar) {
       const nextBal = D(karigar.goldBalanceFineG).plus(delta).toDecimalPlaces(4);
       await tx.karigar.update({
-        where: { id: params.karigarId },
+        where: { id: karigar.id },
         data: { goldBalanceFineG: nextBal.toFixed(4) },
       });
     }

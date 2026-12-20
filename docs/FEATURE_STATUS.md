@@ -18,8 +18,19 @@
 - Persistent HMAC-keyed per-account login throttling: five failed attempts in a 15-minute window trigger a 15-minute lock; successful login clears the counter.
 - Ed25519 license payload verifier, per-installation Company ID, LicenseRecord persistence, owner license import/status page, internal issuer tools, module and AI-feature gates on reviewed routes, and user-count limit enforcement.
 - Server-side direct-URL guards for showroom, manufacturing, accounts, AI Center and owner settings sections.
-- Gold/silver rates and Ahmedabad live-rate preview/sync are accessible to either entitled Showroom or Manufacturing users; the shared rate page is linked from both workspaces.
-- Phase 1 security changes in this iteration: file access checks; reviewed tenant-scoped IDs; centralized module predicate on reviewed routes; owner-only settings; AI action gates; scoped dashboard/search/export/PDF data.
+- Gold/silver rates and Ahmedabad live-rate preview/sync are now accessible across **ALL licensed modules** (`CORE` access): added top-level `/rates` route, global live gold rate pill in `AppShell`, unrestricted rate read in `/api/dashboard`, and moved `sync_ahmedabad_live_rates` out of showroom-only AI tool restriction.
+- Phase 1 security changes in this iteration: HTTP security headers & CSP baseline in `next.config.ts`; centralized `src/lib/security.ts` (prompt injection defense, secret redaction in audit logs, CSV formula-injection neutralization, upload validation, field-level RBAC matrix, rate limiting helper); tenant-scoped karigar balance updates in `src/lib/ledger.ts`.
+- Phase 2–8 core additions: deterministic Production Profit Simulator (`src/lib/manufacturing/profit-simulator.ts` + `/api/manufacturing/profit-simulator`), Gold Reconciliation & Karigar Aging API (`/api/manufacturing/gold-reconciliation`), global `Ctrl+K` Command Palette in `AppShell`, hardened Electron desktop shell & preload (`electron/main.cjs`, `electron/preload.cjs`, `electron/electron-builder.yml`), optional Roboflow/local CV adapter (`src/lib/vision/roboflow.ts` + `/api/ai/vision`), and deterministic CAD manufacturability validator (`src/lib/cad/validation.ts`).
+- Automated core logic verification suite added: `scripts/verify-core-logic.ts` (9 passing suites covering Ed25519 licensing, prompt injection, secret redaction, CSV sanitization, upload validation, RBAC, profit simulator, CAD validation, and disabled-by-default vision).
+- Full UI/UX & workflow expansion:
+  - **Workshop 3D CAD Studio (`/manufacturing/designs`)**: integrated `validateCadDesign` live casting-safety report, **Voice-to-3D CAD Prompt** modal, and **Send to Order** link.
+  - **Manufacturing Command Center (`/manufacturing`)**: added live 24K rate & karigar exposure ribbon, stage distribution bar chart, and quick buttons to **3D CAD Studio**, **Gold & Profit Hub**, and **Vision QC**.
+  - **Gold Reconciliation & Profit Simulator (`/manufacturing/intelligence`)**: live fine-metal ledger breakdown, karigar aging table (`Current` to `30+ days`), printable karigar statement, and side-by-side **Company-Owned vs Customer-Supplied Gold** profitability simulator.
+  - **Roboflow Computer Vision & QC Studio (`/vision`)**: webcam + file upload inspection, 4 Roboflow task modes, local Photo-to-Product tagging, dataset schema JSON export, and step-by-step training workflow.
+  - **AI Voice Agent (`/api/ai/voice` + `VoiceEntryModal`)**: added live gold rate queries (EN/GU/HI) and 3D CAD prompt handoff alongside karigar checks and split-gold transactions.
+  - **Owner Control Center (`/settings` + `/api/settings`)**: tabbed UI with **User Edit / Active Toggle / Reset Password** (bcrypt cost 12, min 8 chars), **Append-Only Audit Log viewer**, formatted backup sizes, and module switches.
+  - **Global UI Polish (`AppShell.tsx` & Dashboard)**: added Online/Offline connectivity badge, `Ctrl+K` Command Palette, header live `24K | 22K` gold rate pill, and quick-launch hero banner.
+  - **Documentation**: created `docs/USER_GUIDE_AND_CREDENTIALS.md` detailing every module, existing DB accounts, safe password reset process, and Roboflow.com setup.
 
 ## Partial or Not Yet Release-Ready
 

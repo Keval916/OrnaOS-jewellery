@@ -7,8 +7,9 @@ import { writeAuditLog } from "@/lib/ledger";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!hasModuleAccess(session.user, "SHOWROOM") && !hasModuleAccess(session.user, "MANUFACTURING")) {
-    return NextResponse.json({ error: "Gold and silver rate access is not enabled for this user" }, { status: 403 });
+  // Live gold & silver rates are accessible across ALL OrnaOS modules (CORE).
+  if (!hasModuleAccess(session.user, "CORE") && !hasModuleAccess(session.user, "SHOWROOM") && !hasModuleAccess(session.user, "MANUFACTURING")) {
+    return NextResponse.json({ error: "Unauthorized module access" }, { status: 403 });
   }
 
   const live = await fetchAhmedabadLiveRates();
@@ -18,8 +19,14 @@ export async function GET() {
 export async function POST() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!hasModuleAccess(session.user, "SHOWROOM") && !hasModuleAccess(session.user, "MANUFACTURING")) {
-    return NextResponse.json({ error: "Gold and silver rate access is not enabled for this user" }, { status: 403 });
+  const canSyncRates =
+    session.user.role === "OWNER" ||
+    session.user.role === "MANAGER" ||
+    hasModuleAccess(session.user, "SHOWROOM") ||
+    hasModuleAccess(session.user, "MANUFACTURING") ||
+    hasModuleAccess(session.user, "ACCOUNTS");
+  if (!canSyncRates) {
+    return NextResponse.json({ error: "You do not have permission to sync live metal rates" }, { status: 403 });
   }
 
   const live = await fetchAhmedabadLiveRates();

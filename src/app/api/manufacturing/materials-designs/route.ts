@@ -12,6 +12,7 @@ import {
   parseCadPrompt,
   trianglesToAsciiStl,
 } from "@/lib/cad/generator";
+import { validateCadDesign } from "@/lib/cad/validation";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -273,6 +274,7 @@ export async function POST(req: Request) {
     );
 
     const triangles = generateJewelleryMesh(cadParams);
+    const validation = validateCadDesign(cadParams, triangles);
     const stlContent = trianglesToAsciiStl(triangles, `OrnaOS_${cadParams.category}`);
     const blueprintSvg = generateBlueprintSvg(cadParams);
     const previewDataUrl = `data:image/svg+xml;base64,${Buffer.from(blueprintSvg, "utf-8").toString("base64")}`;
@@ -281,6 +283,7 @@ export async function POST(req: Request) {
       disclaimer:
         "AI Parametric Base CAD (.STL) & Blueprint — Verify stone seats, prong clearances & casting shrinkage in Rhino/MatrixGold before wax 3D printing.",
       cadParams,
+      validation,
       triangles,
       stlContent,
       previewDataUrl,

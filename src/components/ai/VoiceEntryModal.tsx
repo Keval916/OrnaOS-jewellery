@@ -652,6 +652,24 @@ export function VoiceEntryModal({
             >
               Assign 7g Maheshbhai
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-[11px]"
+              onClick={() => setTranscript("આજનો સોનાનો ભાવ શું છે?")}
+            >
+              Live Gold Rate
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-[11px]"
+              onClick={() => setTranscript("Create 3D CAD design for 18K ladies floral ring 3 grams")}
+            >
+              3D CAD Ring Prompt
+            </Button>
           </div>
 
           {recording && (

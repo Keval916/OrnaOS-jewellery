@@ -1,0 +1,130 @@
+"use strict";
+
+/**
+ * OrnaOS Secure Electron Main Process
+ * Nexovio Digital Solutions
+ *
+ * Security baseline:
+ * - nodeIntegration: false
+ * - contextIsolation: true
+ * - sandbox: true
+ * - Strict IPC allowlist & sender origin validation
+ * - Loopback-only local server binding (127.0.0.1)
+ */
+
+const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+
+const APP_HOST = "127.0.0.1";
+const APP_PORT = Number(process.env.ORNAOS_PORT || 3000);
+const APP_ORIGIN = `http://${APP_HOST}:${APP_PORT}`;
+
+let mainWindow = null;
+let serverProc = null;
+
+function isTrustedSender(event) {
+  const frameUrl = event?.senderFrame?.url || "";
+  return frameUrl.startsWith(APP_ORIGIN);
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 700,
+    title: "OrnaOS — Jewellery Business Operating System",
+    backgroundColor: "#F8FAFC",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+    },
+  });
+
+  // Restrict navigation strictly to loopback OrnaOS origin
+  mainWindow.webContents.on("will-navigate", (event, targetUrl) => {
+    if (!targetUrl.startsWith(APP_ORIGIN)) {
+      event.preventDefault();
+    }
+  });
+
+  // Deny unexpected popups; open safe external HTTPS links in OS browser only when explicitly allowed
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://")) {
+      void shell.openExternal(url);
+    }
+    return { action: "deny" };
+  });
+
+  void mainWindow.loadURL(APP_ORIGIN);
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+}
+
+function registerSafeIpcHandlers() {
+  ipcMain.handle("ornaos:app-info", (event) => {
+    if (!isTrustedSender(event)) throw new Error("Untrusted IPC sender");
+    return {
+      name: "OrnaOS",
+      version: app.getVersion(),
+      platform: process.platform,
+      isDesktop: true,
+    };
+  });
+
+  ipcMain.handle("ornaos:select-backup-folder", async (event) => {
+    if (!isTrustedSender(event)) throw new Error("Untrusted IPC sender");
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: "Select OrnaOS Backup Destination",
+      properties: ["openDirectory", "createDirectory"],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle("ornaos:print-current-page", (event) => {
+    if (!isTrustedSender(event)) throw new Error("Untrusted IPC sender");
+    mainWindow?.webContents.print({ silent: false, printBackground: true });
+    return { ok: true };
+  });
+}
+
+function startLocalServerIfNeeded() {
+  if (process.env.ORNAOS_EXTERNAL_SERVER === "1") return;
+  const appRoot = path.resolve(__dirname, "..");
+  serverProc = spawn(
+    process.platform === "win32" ? "npm.cmd" : "npm",
+    ["run", "start", "--", "-H", APP_HOST, "-p", String(APP_PORT)],
+    {
+      cwd: appRoot,
+      env: { ...process.env, HOSTNAME: APP_HOST, PORT: String(APP_PORT) },
+      stdio: "ignore",
+      windowsHide: true,
+    },
+  );
+}
+
+app.whenReady().then(() => {
+  registerSafeIpcHandlers();
+  startLocalServerIfNeeded();
+  setTimeout(createWindow, 1500);
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (serverProc) {
+    serverProc.kill();
+    serverProc = null;
+  }
+  if (process.platform !== "darwin") app.quit();
+});

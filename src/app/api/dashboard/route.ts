@@ -24,7 +24,8 @@ export async function GET() {
   const [company, rates, todaysSales, recentSales, products, activeJobs, karigars, alerts, recs, pendingConfirmations] =
     await Promise.all([
       prisma.company.findUnique({ where: { id: companyId } }),
-      canUseShowroom ? prisma.metalRate.findMany({ where: { companyId }, orderBy: { effectiveAt: "desc" } }) : Promise.resolve([]),
+      // Live gold & silver rates are visible to all authenticated users across every module
+      prisma.metalRate.findMany({ where: { companyId }, orderBy: { effectiveAt: "desc" }, take: 50 }),
       canUseShowroom ? prisma.saleInvoice.findMany({ where: { companyId, soldAt: { gte: startOfDay } } }) : Promise.resolve([]),
       canUseShowroom ? prisma.saleInvoice.findMany({ where: { companyId, soldAt: { gte: sevenDaysAgo } } }) : Promise.resolve([]),
       canUseShowroom ? prisma.product.findMany({ where: { companyId, status: "IN_STOCK" } }) : Promise.resolve([]),

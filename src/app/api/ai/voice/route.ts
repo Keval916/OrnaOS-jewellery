@@ -311,6 +311,48 @@ export async function POST(req: Request) {
       }
     }
 
+    // 1.5. Instant Live Gold Rate voice query (available across ALL modules!)
+    if (/gold\s*rate|silver\s*rate|live\s*rate|bhav|સોનાનો\s*ભાવ|આજનો\s*ભાવ|सोने\s*का\s*भाव|आज\s*का\s*रेट/i.test(transcript)) {
+      const latestRates = await prisma.metalRate.findMany({
+        where: { companyId },
+        orderBy: { effectiveAt: "desc" },
+        take: 25,
+      });
+      const r24 = latestRates.find((r) => r.purityLabel.includes("24K"));
+      const r22 = latestRates.find((r) => r.purityLabel.includes("22K"));
+      const r18 = latestRates.find((r) => r.purityLabel.includes("18K"));
+      const reply =
+        fallbackLang === "Gujarati"
+          ? `હાલના સોનાના ભાવ — 24K: ₹${r24 ? Number(r24.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 22K: ₹${r22 ? Number(r22.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 18K: ₹${r18 ? Number(r18.ratePerGram).toLocaleString("en-IN") : "N/A"}/g.`
+          : fallbackLang === "Hindi"
+          ? `अभी के सोने के भाव — 24K: ₹${r24 ? Number(r24.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 22K: ₹${r22 ? Number(r22.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 18K: ₹${r18 ? Number(r18.ratePerGram).toLocaleString("en-IN") : "N/A"}/g.`
+          : `Current configured gold rates — 24K: ₹${r24 ? Number(r24.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 22K: ₹${r22 ? Number(r22.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 18K: ₹${r18 ? Number(r18.ratePerGram).toLocaleString("en-IN") : "N/A"}/g. Open /rates to sync live Ahmedabad bullion.`;
+      return NextResponse.json({
+        transcript,
+        intent: "QUERY",
+        languageDetected: fallbackLang,
+        reply,
+        parsed: null,
+        engineUsed: "deterministic-rates",
+      });
+    }
+
+    // 1.6. 3D CAD Design Studio voice prompt handoff
+    if (/\b(cad|3d|stl|blueprint)\b|ડિઝાઇન\s*બનાવ|डिज़ाइन\s*बना/i.test(transcript)) {
+      const reply =
+        fallbackLang === "Gujarati"
+          ? `જી, "${transcript}" માટે 3D CAD ડિઝાઇન તૈયાર કરવા વર્કશોપ 3D CAD Studio (/manufacturing/designs) ખોલો — ત્યાંથી તરત જ STL અને બ્લુપ્રિન્ટ મળી જશે.`
+          : `To generate the 3D CAD mesh and blueprint for "${transcript}", open Workshop → 3D CAD Studio (/manufacturing/designs). You can dictate directly inside the Voice Design Prompt tool there.`;
+      return NextResponse.json({
+        transcript,
+        intent: "QUERY",
+        languageDetected: fallbackLang,
+        reply,
+        parsed: null,
+        engineUsed: "deterministic-cad",
+      });
+    }
+
     // 2. Check deterministic split-gold pattern first so numbers are always 100% exact
     const detSplit = deterministicSplitCheck(transcript, karigarNames);
 

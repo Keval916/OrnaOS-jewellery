@@ -32,6 +32,10 @@ import {
   LogOut,
   Menu,
   X,
+  Camera,
+  Calculator,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { t, type Lang } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
@@ -76,6 +80,51 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   const [quickOpen, setQuickOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
+  const [liveRates, setLiveRates] = useState<{ gold24k?: string; gold22k?: string } | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+
+  useEffect(() => {
+    setIsOnline(typeof navigator === "undefined" ? true : navigator.onLine);
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
+
+  // Live gold rate ticker — accessible across ALL licensed modules
+  useEffect(() => {
+    fetch("/api/rates")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data?.latest) return;
+        const r24 = data.latest.find((x: { purityLabel: string; ratePerGram: string }) => x.purityLabel.includes("24K"));
+        const r22 = data.latest.find((x: { purityLabel: string; ratePerGram: string }) => x.purityLabel.includes("22K"));
+        setLiveRates({
+          gold24k: r24 ? Number(r24.ratePerGram).toLocaleString("en-IN") : undefined,
+          gold22k: r22 ? Number(r22.ratePerGram).toLocaleString("en-IN") : undefined,
+        });
+      })
+      .catch(() => undefined);
+  }, []);
+
+  // Global keyboard shortcut (Ctrl+K / Cmd+K) for Command Palette
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      } else if (e.key === "Escape") {
+        setPaletteOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     const q = searchQuery.trim();
@@ -119,6 +168,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       title: "Core",
       items: [
         { href: "/", label: t(lang, "dashboard"), icon: LayoutDashboard },
+        { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
+        ...(showShowroom || showManufacturing ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
         ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
       ],
     },
@@ -129,7 +180,6 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           items: [
             { href: "/showroom/pos", label: t(lang, "posBilling"), icon: ShoppingBag },
             { href: "/showroom/catalogue", label: t(lang, "catalogue"), icon: Gem },
-            { href: "/showroom/rates", label: t(lang, "rates"), icon: TrendingUp },
             { href: "/showroom/sales", label: t(lang, "sales"), icon: Receipt },
             { href: "/showroom/purchases", label: t(lang, "purchases"), icon: FileScan },
             { href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw },
@@ -145,13 +195,13 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           title: t(lang, "manufacturing"),
           items: [
             { href: "/manufacturing", label: t(lang, "mfgDashboard"), icon: Factory },
-            { href: "/manufacturing/rates", label: "Gold & Silver Rates", icon: TrendingUp },
             { href: "/manufacturing/orders", label: t(lang, "productionOrders"), icon: ClipboardList },
             { href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: QrCode },
             { href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban },
             { href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale },
+            { href: "/manufacturing/intelligence", label: "Gold & Profit Hub", icon: Calculator },
             { href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package },
-            { href: "/manufacturing/designs", label: t(lang, "designs"), icon: Palette },
+            { href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette },
             ...(showReports ? [{ href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 }] : []),
           ],
         },
@@ -319,6 +369,43 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* Online / Offline Indicator */}
+            <span
+              title={isOnline ? "Online — Live rate & optional cloud AI available" : "Offline — Local database & manual workflows active"}
+              className={`hidden xl:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border ${
+                isOnline
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-amber-200 bg-amber-50 text-amber-700"
+              }`}
+            >
+              {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+              {isOnline ? "Online" : "Offline"}
+            </span>
+
+            {/* Global Live Gold Rate Pill (visible to ALL modules) */}
+            {liveRates && (liveRates.gold24k || liveRates.gold22k) && (
+              <Link
+                href="/rates"
+                title="Open Gold & Silver Live Rates"
+                className="hidden xl:flex items-center gap-1.5 rounded-lg border border-[#C9A35C]/40 bg-amber-50/70 px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-amber-50 transition-colors tabular-nums"
+              >
+                <TrendingUp className="h-3 w-3 text-[#C9A35C]" />
+                {liveRates.gold24k && <span>24K ₹{liveRates.gold24k}</span>}
+                {liveRates.gold22k && <span className="text-slate-400">|</span>}
+                {liveRates.gold22k && <span>22K ₹{liveRates.gold22k}</span>}
+              </Link>
+            )}
+
+            {/* Command Palette Hint */}
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="hidden lg:inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-100 cursor-pointer"
+              title="Open Command Palette (Ctrl+K)"
+            >
+              <span>Ctrl+K</span>
+            </button>
+
             {/* Language Switcher */}
             <div className="hidden sm:flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
               {(["en", "gu", "hi"] as Lang[]).map((code) => (
@@ -373,8 +460,22 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                       <Link href="/manufacturing/karigars" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                         Issue Gold to Karigar
                       </Link>
+                      <Link href="/manufacturing/designs" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                        Open 3D CAD Studio
+                      </Link>
+                      <Link href="/manufacturing/intelligence" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                        Profit &amp; Gold Simulator
+                      </Link>
                     </>
                   )}
+                  {(showShowroom || showManufacturing) && (
+                    <Link href="/vision" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      Roboflow Vision &amp; QC
+                    </Link>
+                  )}
+                  <Link href="/rates" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                    Live Gold &amp; Silver Rates
+                  </Link>
                 </div>
               )}
             </div>
@@ -407,6 +508,44 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           onOpenChange={setVoiceOpen}
           onConfirmed={() => router.refresh()}
         />
+      )}
+
+      {/* Global Ctrl+K Command Palette */}
+      {paletteOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 pt-20 p-4"
+          onClick={() => setPaletteOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
+              <Search className="h-4 w-4 text-slate-400" />
+              <span className="text-xs font-semibold text-slate-700">OrnaOS Quick Command Palette</span>
+              <span className="ml-auto text-[10px] text-slate-400">ESC to close</span>
+            </div>
+            <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+              {navSections.flatMap((sec) =>
+                sec.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setPaletteOpen(false)}
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-[#4F46E5]"
+                    >
+                      <Icon className="h-4 w-4 text-slate-400" />
+                      <span className="font-medium">{item.label}</span>
+                      <span className="ml-auto text-[10px] text-slate-400">{sec.title}</span>
+                    </Link>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
