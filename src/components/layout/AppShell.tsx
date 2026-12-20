@@ -47,14 +47,15 @@ export interface ShellUser {
   companyName: string;
   role: string;
   preferredLanguage: Lang;
-  enableShowroom: boolean;
-  enableManufacturing: boolean;
-  canUseShowroom: boolean;
-  canUseManufacturing: boolean;
   aiEnabled: boolean;
-  licenseStatus: string;
-  licensedModules: string[];
-  licensedAiFeatures: string[];
+  showShowroom: boolean;
+  showManufacturing: boolean;
+  showReports: boolean;
+  showAccounts: boolean;
+  showAiAssistant: boolean;
+  showAiAutomation: boolean;
+  showVoice: boolean;
+  showVision: boolean;
 }
 
 interface SearchHit {
@@ -106,14 +107,12 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     router.refresh();
   }
 
-  const hasModuleLicense = (module: string) => user.licenseStatus === "DEV_BYPASS" || user.licensedModules.includes(module);
-  const hasAiFeature = (feature: string) => user.licenseStatus === "DEV_BYPASS" || user.licensedAiFeatures.includes(feature);
-  const showShowroom = user.enableShowroom && user.canUseShowroom && hasModuleLicense("SHOWROOM");
-  const showManufacturing = user.enableManufacturing && user.canUseManufacturing && hasModuleLicense("MANUFACTURING");
-  const showReports = hasModuleLicense("REPORTS");
-  const showAiAssistant = user.aiEnabled && hasModuleLicense("AI_ASSISTANT") && hasAiFeature("AI_TEXT");
-  const showAiAutomation = user.aiEnabled && hasModuleLicense("AI_AUTOMATION") && hasAiFeature("AI_AUTOMATION");
-  const showVoice = user.aiEnabled && hasModuleLicense("AI_VOICE") && hasAiFeature("AI_VOICE_INPUT");
+  const showShowroom = user.showShowroom;
+  const showManufacturing = user.showManufacturing;
+  const showReports = user.showReports;
+  const showAiAssistant = user.showAiAssistant;
+  const showAiAutomation = user.showAiAutomation;
+  const showVoice = user.showVoice;
 
   const navSections = [
     {
@@ -160,7 +159,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     {
       title: "Administration",
       items: [
-        ...(["OWNER", "MANAGER", "ACCOUNTANT"].includes(user.role) && hasModuleLicense("ACCOUNTS")
+        ...(user.showAccounts
           ? [{ href: "/accounts", label: t(lang, "accounts"), icon: BookOpen }]
           : []),
         ...(user.role === "OWNER" ? [{ href: "/settings", label: t(lang, "settings"), icon: Settings }] : []),
@@ -358,7 +357,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                       <Link href="/showroom/catalogue" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                         Add Jewellery Product
                       </Link>
-                      {hasModuleLicense("AI_VISION") && hasAiFeature("AI_VISION") && (
+                      {user.showVision && (
                         <Link href="/showroom/purchases" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                           Scan Supplier Bill (OCR)
                         </Link>

@@ -13,7 +13,14 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unsupported report type" }, { status: 400 });
   }
   const requiredModule = type === "karigars" || type === "production" ? "MANUFACTURING" : "SHOWROOM";
-  if (!hasModuleAccess(session.user, "REPORTS") || !hasModuleAccess(session.user, requiredModule)) {
+  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+    return NextResponse.json({ error: "Report exports require an authorized role" }, { status: 403 });
+  }
+  const userCanReadDataModule = requiredModule === "SHOWROOM"
+    ? session.user.enableShowroom && session.user.canUseShowroom
+    : session.user.enableManufacturing && session.user.canUseManufacturing;
+  const expiredReadOnlyExport = session.user.licenseStatus === "EXPIRED" && userCanReadDataModule;
+  if (!hasModuleAccess(session.user, "REPORTS") || (!hasModuleAccess(session.user, requiredModule) && !expiredReadOnlyExport)) {
     return NextResponse.json({ error: "This report is not enabled for this user" }, { status: 403 });
   }
   const companyId = session.user.companyId;

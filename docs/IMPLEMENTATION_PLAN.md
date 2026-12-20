@@ -13,10 +13,13 @@
 - [x] Restrict owner settings, financial ledger access, AI control actions and sensitive voice/AI confirmations by role.
 - [x] Add one-time owner setup for an empty database; use a 12-character minimum password and make demo seeding explicit with a supplied password.
 - [x] Add persistent HMAC-keyed per-account login throttling with timed lockout.
+- [x] Add Ed25519 license payload verification/import, per-installation binding, internal key-generation/signing tools and module/AI feature checks on reviewed routes.
+- [x] Add server-side route layouts that reject direct URLs for showroom, manufacturing, accounts, AI Center and owner settings without role/module entitlements.
 - [ ] Complete route-by-route tenant/module/role audit and add automated negative authorization tests.
 - [ ] Implement TOTP MFA, IP/global throttling, detailed failed-login audit and reauthentication for sensitive operations.
-- [ ] Introduce branch and signed license/entitlement models, server-side entitlement enforcement, per-action permission policy and RLS evaluation.
+- [ ] Add branches, custom roles/per-action permissions, per-user AI grants, public-key deployment/rotation, license renewal/device migration and PostgreSQL RLS evaluation.
 - [ ] Replace static superuser DB credentials with a per-install least-privilege app account; add CSP/security headers, secret scanning and safe provider consent.
+- [ ] Include attachments/configuration in backups, encrypt archives, add integrity/retention and test restore workflows (backup now fails rather than creating an incomplete fallback).
 - [ ] Resolve dependency advisories without forced incompatible upgrades; make lint noninteractive.
 
 ## Phase 2 - Core Workshop Operations

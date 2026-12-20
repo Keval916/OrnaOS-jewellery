@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { AppShell } from "@/components/layout/AppShell";
 import type { Lang } from "@/lib/i18n/dictionaries";
 
@@ -18,14 +18,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
         companyName: session.user.companyName,
         role: session.user.role,
         preferredLanguage: (session.user.preferredLanguage as Lang) || "en",
-        enableShowroom: session.user.enableShowroom,
-        enableManufacturing: session.user.enableManufacturing,
-        canUseShowroom: session.user.canUseShowroom,
-        canUseManufacturing: session.user.canUseManufacturing,
         aiEnabled: session.user.aiEnabled,
-        licenseStatus: session.user.licenseStatus || "MISSING",
-        licensedModules: session.user.licensedModules || [],
-        licensedAiFeatures: session.user.licensedAiFeatures || [],
+        showShowroom: hasModuleAccess(session.user, "SHOWROOM"),
+        showManufacturing: hasModuleAccess(session.user, "MANUFACTURING"),
+        showReports: hasModuleAccess(session.user, "REPORTS"),
+        showAccounts: ["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role) && hasModuleAccess(session.user, "ACCOUNTS"),
+        showAiAssistant: session.user.aiEnabled && hasModuleAccess(session.user, "AI_ASSISTANT") && hasAiFeatureAccess(session.user, "AI_TEXT"),
+        showAiAutomation: session.user.aiEnabled && hasModuleAccess(session.user, "AI_AUTOMATION") && hasAiFeatureAccess(session.user, "AI_AUTOMATION"),
+        showVoice: session.user.aiEnabled && hasModuleAccess(session.user, "AI_VOICE") && hasAiFeatureAccess(session.user, "AI_VOICE_INPUT"),
+        showVision: session.user.aiEnabled && hasModuleAccess(session.user, "AI_VISION") && hasAiFeatureAccess(session.user, "AI_VISION"),
       }}
     >
       {children}

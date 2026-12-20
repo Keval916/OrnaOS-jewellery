@@ -11,7 +11,7 @@ export async function GET() {
   const canUseShowroom = hasModuleAccess(session.user, "SHOWROOM");
   const canUseManufacturing = hasModuleAccess(session.user, "MANUFACTURING");
   const canUseAutomation = hasModuleAccess(session.user, "AI_AUTOMATION") && hasAiFeatureAccess(session.user, "AI_AUTOMATION");
-  const canUseAnalytics = hasAiFeatureAccess(session.user, "AI_ADVANCED_ANALYTICS");
+  const canUseAnalytics = hasModuleAccess(session.user, "AI_ASSISTANT") && hasAiFeatureAccess(session.user, "AI_ADVANCED_ANALYTICS");
   const alertEntities = [
     ...(canUseShowroom ? ["Product", "SaleInvoice", "PurchaseEntry", "Customer", "Supplier"] : []),
     ...(canUseManufacturing ? ["JobCard", "ProductionOrder", "Karigar", "RawMaterial", "ScrapRecovery"] : []),

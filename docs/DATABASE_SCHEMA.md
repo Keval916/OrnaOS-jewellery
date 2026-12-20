@@ -20,7 +20,8 @@
 This document includes design rules, but those rules are not all enforced by the current Prisma schema or every API route.
 
 - `Company` is the current tenant root. `User` belongs to one company and has a role plus `canUseShowroom`, `canUseManufacturing`, and `canApproveSensitive` booleans.
-- No `Branch`, signed `License`, module-entitlement, custom-role, permission-grant, AI-usage, or login-event model was found.
+- `LicenseRecord` now stores the signed payload, key ID and Ed25519 signature per company. `Company.installationId` binds licenses to one installation. `LoginThrottle` stores HMAC-derived email keys, counters and lock windows without storing attempted email addresses.
+- No `Branch`, custom-role, granular permission-grant, per-user AI-usage or detailed login-event model was found.
 - Company scoping is implemented in application queries; PostgreSQL row-level security is not configured.
 - The current schema does not make all business foreign keys composite with `companyId`. API-level ownership checks are therefore essential and need automated cross-company tests.
 - Ledger and audit models exist, but append-only behavior is primarily an application convention; database permissions/triggers do not make those tables tamper-proof.

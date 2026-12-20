@@ -5,6 +5,8 @@
 - Next.js API routes authenticate through `getActiveSession` and call server-side Prisma helpers.
 - The assistant selects from `APPROVED_AI_TOOLS`; raw SQL and arbitrary shell execution are not intentionally exposed through the tool registry.
 - Tool functions use a company ID from the session context. Current Phase 1 work adds server-side module/user checks before tool execution and AI endpoints.
+- AI routes now check signed module and AI-feature entitlements on reviewed assistant, voice, vision/OCR and automation paths. A missing license denies these features in production; development without a license uses a non-production bypass.
+- Server-side layouts guard direct URLs for the AI Center and licensed business sections; API checks remain the security boundary for operations/data.
 - Ollama supplies local text/vision operations when configured; deterministic code provides fallbacks for some tasks.
 - Whisper.cpp handles local speech recognition; Tesseract.js handles local OCR.
 - Gemini integration is present for voice/TTS. If configured, this is external processing and is not zero-cloud by default.

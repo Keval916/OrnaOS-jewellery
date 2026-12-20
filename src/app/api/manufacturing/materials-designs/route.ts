@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D, inferPurityPercent, toFineWeight } from "@/lib/decimal";
 import { generateDocNo } from "@/lib/utils";
@@ -141,7 +141,7 @@ export async function POST(req: Request) {
 
   if (
     (d.action === "GENERATE_CONCEPT" || d.action === "GENERATE_MULTI_CONCEPTS" || (d.action === "CREATE_DESIGN" && d.isAiConcept)) &&
-    !hasModuleAccess(session.user, "CAD_DESIGN")
+    (!hasModuleAccess(session.user, "CAD_DESIGN") || !hasAiFeatureAccess(session.user, "AI_CAD_GENERATION"))
   ) {
     return NextResponse.json({ error: "CAD Design is not included in this license" }, { status: 403 });
   }

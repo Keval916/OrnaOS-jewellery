@@ -29,27 +29,15 @@ async function runDatabaseBackup(companyId: string, createdBy: string) {
   const pgBinDir = path.resolve(process.cwd(), process.env.PG_BIN_DIR || "./runtime/pgsql/bin");
   const pgDumpExe = process.platform === "win32" ? path.join(pgBinDir, "pg_dump.exe") : "pg_dump";
 
-  let usedPgDump = false;
   try {
-    await fs.access(pgDumpExe);
+    if (process.platform === "win32") await fs.access(pgDumpExe);
+    else await execFileAsync(pgDumpExe, ["--version"], { timeout: 10000 });
     const rawDbUrl = process.env.DATABASE_URL || "postgresql://postgres:ornaos_local@localhost:5432/ornaos";
     const dbUrl = rawDbUrl.split("?")[0];
     await execFileAsync(pgDumpExe, [dbUrl, "-f", filePath], { timeout: 60000 });
-    usedPgDump = true;
-  } catch {
-    // Fallback logical JSON snapshot if pg_dump path isn't available on host
-    const [company, products, sales, karigars, jobCards, metalLedgers] = await Promise.all([
-      prisma.company.findUnique({ where: { id: companyId } }),
-      prisma.product.findMany({ where: { companyId } }),
-      prisma.saleInvoice.findMany({ where: { companyId }, include: { items: true } }),
-      prisma.karigar.findMany({ where: { companyId } }),
-      prisma.jobCard.findMany({ where: { companyId }, include: { stageLogs: true, movements: true } }),
-      prisma.metalLedgerEntry.findMany({ where: { companyId } }),
-    ]);
-    await fs.writeFile(
-      filePath,
-      JSON.stringify({ exportedAt: new Date().toISOString(), company, products, sales, karigars, jobCards, metalLedgers }, null, 2)
-    );
+  } catch (error) {
+    await fs.rm(filePath, { force: true });
+    throw new Error(`Full PostgreSQL backup failed; no backup was recorded. ${error instanceof Error ? error.message : ""}`);
   }
 
   const stat = await fs.stat(filePath);
@@ -59,7 +47,7 @@ async function runDatabaseBackup(companyId: string, createdBy: string) {
       fileName,
       filePath,
       sizeBytes: BigInt(stat.size),
-      status: usedPgDump ? "PG_DUMP_COMPLETED" : "JSON_SNAPSHOT_COMPLETED",
+      status: "PG_DUMP_COMPLETED",
       createdBy,
     },
   });
@@ -86,9 +74,29 @@ export async function runCompanyAutomations(companyId: string, options?: { force
 
   for (const setting of company.automationSettings) {
     if (options?.onlyRuleKey && setting.ruleKey !== options.onlyRuleKey) continue;
+    const showroomRules = [
+      "low_stock_alerts",
+      "automatic_product_tagging",
+      "outstanding_payment_reminders",
+      "slow_moving_inventory_alerts",
+      "customer_followup_drafts",
+    ];
+    const manufacturingRules = ["karigar_deadline_reminders", "production_delay_alerts", "metal_variance_alerts"];
+    const eitherModuleRules = ["pending_order_reminders", "daily_business_summaries"];
+    const moduleAvailable =
+      (!showroomRules.includes(setting.ruleKey) || (company.enableShowroom && license.modules.includes("SHOWROOM"))) &&
+      (!manufacturingRules.includes(setting.ruleKey) || (company.enableManufacturing && license.modules.includes("MANUFACTURING"))) &&
+      (!eitherModuleRules.includes(setting.ruleKey) ||
+        (company.enableShowroom && license.modules.includes("SHOWROOM")) ||
+        (company.enableManufacturing && license.modules.includes("MANUFACTURING"))) &&
+      (setting.ruleKey !== "daily_business_summaries" || license.modules.includes("REPORTS"));
+    if (!moduleAvailable) {
+      results.push({ ruleKey: setting.ruleKey, status: "SKIPPED", summary: "Required business module is not licensed", itemsCount: 0 });
+      continue;
+    }
     if (
       ["automatic_product_tagging", "customer_followup_drafts"].includes(setting.ruleKey) &&
-      (!license.modules.includes("AI_AUTOMATION") || !license.aiFeatures.includes("AI_AUTOMATION"))
+      (!company.aiEnabled || !license.modules.includes("AI_AUTOMATION") || !license.aiFeatures.includes("AI_AUTOMATION"))
     ) {
       results.push({ ruleKey: setting.ruleKey, status: "SKIPPED", summary: "AI automation is not licensed", itemsCount: 0 });
       continue;
