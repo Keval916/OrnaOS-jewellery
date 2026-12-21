@@ -2,7 +2,7 @@
   "name": "ornaos",
   "version": "1.0.0",
   "private": true,
-  "description": "OrnaOS — AI-Powered Jewellery Management Software by Nexovio Digital Solutions",
+  "description": "OrnaOS \u2014 AI-Powered Jewellery Management Software by Nexovio Digital Solutions",
   "scripts": {
     "dev": "node scripts/ensure-local-postgres.mjs && next dev --turbopack",
     "build": "node -e \"require('fs').rmSync('.next-prod',{recursive:true,force:true})\" && next build --turbopack",
@@ -16,7 +16,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "license:keygen": "node internal-tools/license-generator/generate-keypair.mjs",
-    "license:sign": "tsx internal-tools/license-generator/sign-license.ts"
+    "license:sign": "tsx internal-tools/license-generator/sign-license.ts",
+    "verify:hardware": "node scripts/verify-hardware.cjs"
   },
   "dependencies": {
     "@prisma/client": "^6.6.0",
@@ -44,6 +45,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "recharts": "^2.15.3",
+    "serialport": "12.0.0",
     "tailwind-merge": "^3.2.0",
     "tesseract.js": "^6.0.1",
     "three": "^0.187.0",

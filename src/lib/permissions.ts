@@ -14,7 +14,7 @@
 
 export type BuiltInRole = "OWNER" | "MANAGER" | "SALESPERSON" | "KARIGAR" | "ACCOUNTANT";
 
-export type PermissionModuleKey = "showroom" | "sales" | "workshop" | "accounts" | "rates" | "ai";
+export type PermissionModuleKey = "showroom" | "sales" | "workshop" | "accounts" | "rates" | "ai" | "hardware";
 
 export interface PermissionResource {
   key: string;
@@ -85,6 +85,18 @@ export const PERMISSION_CATALOG: readonly PermissionModule[] = [
     resources: [{ key: "board", label: "Rate board", actions: [a("view", "View"), a("update", "Update rates")] }],
   },
   {
+    key: "hardware",
+    label: "SmartWeigh hardware",
+    description: "Weighing scales, live weight, automatic jewellery tagging, labels and purity tests",
+    resources: [
+      { key: "scale", label: "Scale readings", actions: [a("view", "See live weight"), a("capture", "Capture stable weight"), a("manual_weight", "Enter weight manually")] },
+      { key: "tags", label: "Jewellery tagging", actions: [a("create", "Create tags"), a("print", "Print tags"), a("reprint", "Reprint tags (audited)"), a("void", "Void tags")] },
+      { key: "overrides", label: "Weight corrections", actions: [a("request", "Request correction"), a("approve", "Approve correction")] },
+      { key: "purity", label: "Purity test results", actions: [a("record", "Record test"), a("verify", "Verify test")] },
+      { key: "devices", label: "Device setup", actions: [a("view", "View devices"), a("manage", "Add / edit devices"), a("calibrate", "Record calibration")] },
+    ],
+  },
+  {
     key: "ai",
     label: "AI tools",
     description: "Assistant, voice, vision and automation",
@@ -153,6 +165,10 @@ export const SYSTEM_ROLE_TEMPLATES: Record<BuiltInRole, readonly string[]> = {
     "rates.board.view",
     "ai.assistant.use",
     "ai.voice.use",
+    "hardware.scale.view",
+    "hardware.scale.capture",
+    "hardware.tags.create",
+    "hardware.tags.print",
   ],
   KARIGAR: [
     "workshop.job_cards.view",

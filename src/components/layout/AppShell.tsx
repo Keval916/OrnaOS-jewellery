@@ -34,6 +34,7 @@ import {
   X,
   Camera,
   Calculator,
+  Cpu,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -190,6 +191,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             ...(has("showroom.exchange_repairs.view") ? [{ href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw }] : []),
             ...(has("showroom.parties.view") ? [{ href: "/showroom/parties", label: t(lang, "parties"), icon: Users }] : []),
             ...(showReports && has("showroom.inventory.view") ? [{ href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 }] : []),
+            ...(has("hardware.tags.create") ? [{ href: "/showroom/smart-tagging", label: "Smart Tagging", icon: Scale }] : []),
+            ...(has("hardware.devices.view") ? [{ href: "/hardware", label: "Hardware & Devices", icon: Cpu }] : []),
           ],
         },
       ]
