@@ -66,6 +66,8 @@ interface DashboardData {
     pendingConfirmations: number;
   };
   rates: Array<{ purityLabel: string; ratePerGram: string; metalType: string }>;
+  salesRange?: "7d" | "1m" | "3m" | "6m" | "1y";
+  rangeTotalRevenue?: number;
   salesChart: Array<{ date: string; amount: number; invoices?: number; cumulative?: number }>;
   karigarChart?: Array<{ name: string; fullName: string; issuedGoldG: number; ledgerFineG: number; activeJobs: number }>;
   stageChart?: Array<{ stage: string; jobs: number; goldG: number }>;
@@ -92,15 +94,16 @@ export default function ExecutiveDashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncingRate, setSyncingRate] = useState(false);
+  const [salesRange, setSalesRange] = useState<"7d" | "1m" | "3m" | "6m" | "1y">("7d");
 
-  async function loadDashboard() {
-    const r = await fetch("/api/dashboard");
+  async function loadDashboard(range = salesRange) {
+    const r = await fetch(`/api/dashboard?range=${range}`);
     if (r.ok) setData(await r.json());
   }
 
   useEffect(() => {
-    loadDashboard().finally(() => setLoading(false));
-  }, []);
+    loadDashboard(salesRange).finally(() => setLoading(false));
+  }, [salesRange]);
 
   async function syncAhmedabadRates() {
     setSyncingRate(true);
@@ -261,11 +264,46 @@ export default function ExecutiveDashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="flex items-center justify-between">
-              <span>7-Day Sales Revenue &amp; Cumulative Trend (INR)</span>
-              <Badge variant="secondary" className="text-[10px]">Live DB Data</Badge>
-            </CardTitle>
-            <CardDescription>Daily showroom invoices (indigo area) vs cumulative trend (champagne gold line)</CardDescription>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <span>Sales Revenue &amp; Cumulative Trend (INR)</span>
+                  <Badge variant="gold" className="text-[11px] tabular-nums">
+                    ₹{(data.rangeTotalRevenue ?? 0).toLocaleString("en-IN")}
+                  </Badge>
+                </CardTitle>
+                <CardDescription>
+                  {{
+                    "7d": "Last 7 Days",
+                    "1m": "Last 30 Days (Monthly)",
+                    "3m": "Last 3 Months (Weekly)",
+                    "6m": "Last 6 Months",
+                    "1y": "Last 12 Months (Yearly)",
+                  }[salesRange]} • Indigo area (period) vs champagne gold line (cumulative)
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
+                {([
+                  ["7d", "7 Days"],
+                  ["1m", "Monthly"],
+                  ["3m", "3 Months"],
+                  ["6m", "6 Months"],
+                  ["1y", "Yearly"],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSalesRange(key)}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${salesRange === key
+                        ? "bg-[#4F46E5] text-white shadow-2xs"
+                        : "text-slate-600 hover:bg-white hover:text-slate-900"
+                      }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="h-72">
             <ResponsiveContainer width="100%" height="100%">
@@ -324,13 +362,12 @@ export default function ExecutiveDashboardPage() {
               <Link
                 key={i.id}
                 href={i.actionUrl || "/ai-center"}
-                className={`block rounded-lg border p-2.5 text-xs ${
-                  i.severity === "CRITICAL"
-                    ? "border-red-200 bg-red-50/60 hover:bg-red-50"
-                    : i.severity === "WARNING"
-                      ? "border-amber-200 bg-amber-50/60 hover:bg-amber-50"
-                      : "border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50"
-                }`}
+                className={`block rounded-lg border p-2.5 text-xs ${i.severity === "CRITICAL"
+                  ? "border-red-200 bg-red-50/60 hover:bg-red-50"
+                  : i.severity === "WARNING"
+                    ? "border-amber-200 bg-amber-50/60 hover:bg-amber-50"
+                    : "border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50"
+                  }`}
               >
                 <div className="flex items-center justify-between font-medium text-slate-900">
                   <span className="truncate">{i.title}</span>

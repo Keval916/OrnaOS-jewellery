@@ -1,0 +1,46 @@
+export interface AppTabDefinition {
+  href: string;
+  label: string;
+  group: "Core & AI" | "Showroom & Sales" | "Manufacturing & Workshop" | "Administration";
+}
+
+export const ALL_APP_TABS: AppTabDefinition[] = [
+  // Core & AI
+  { href: "/", label: "Dashboard", group: "Core & AI" },
+  { href: "/features", label: "Powerful Features", group: "Core & AI" },
+  { href: "/smartweigh", label: "SmartWeigh Tagging", group: "Core & AI" },
+  { href: "/worker", label: "Smart Worker Mode", group: "Core & AI" },
+  { href: "/rates", label: "Gold & Silver Rates", group: "Core & AI" },
+  { href: "/vision", label: "Roboflow Vision & QC", group: "Core & AI" },
+  { href: "/ai-center", label: "AI Control Center", group: "Core & AI" },
+
+  // Showroom & Sales
+  { href: "/showroom/pos", label: "POS Billing", group: "Showroom & Sales" },
+  { href: "/showroom/catalogue", label: "Product Catalogue", group: "Showroom & Sales" },
+  { href: "/showroom/sales", label: "Sales & Returns", group: "Showroom & Sales" },
+  { href: "/showroom/purchases", label: "Purchases & OCR", group: "Showroom & Sales" },
+  { href: "/showroom/exchange-repairs", label: "Old Gold & Repairs", group: "Showroom & Sales" },
+  { href: "/showroom/parties", label: "Customers & Suppliers", group: "Showroom & Sales" },
+  { href: "/showroom/reports", label: "Showroom Reports", group: "Showroom & Sales" },
+
+  // Manufacturing & Workshop
+  { href: "/manufacturing", label: "Workshop Overview", group: "Manufacturing & Workshop" },
+  { href: "/manufacturing/orders", label: "Production Orders", group: "Manufacturing & Workshop" },
+  { href: "/manufacturing/job-cards", label: "Job Cards & Scan", group: "Manufacturing & Workshop" },
+  { href: "/manufacturing/board", label: "Production Board", group: "Manufacturing & Workshop" },
+  { href: "/manufacturing/karigars", label: "Karigars & Gold Ledger", group: "Manufacturing & Workshop" },
+  { href: "/manufacturing/intelligence", label: "Gold & Profit Hub", group: "Manufacturing & Workshop" },
+  { href: "/manufacturing/raw-materials", label: "Raw Materials & Scrap", group: "Manufacturing & Workshop" },
+  { href: "/manufacturing/designs", label: "3D CAD & Designs", group: "Manufacturing & Workshop" },
+  { href: "/manufacturing/reports", label: "Manufacturing Reports", group: "Manufacturing & Workshop" },
+
+  // Administration
+  { href: "/accounts", label: "Accounts & Audit", group: "Administration" },
+  { href: "/settings/hardware", label: "Hardware & Scales", group: "Administration" },
+];
+
+export const DEFAULT_KARIGAR_TABS = [
+  "/worker",
+  "/manufacturing/job-cards",
+  "/manufacturing/board",
+];

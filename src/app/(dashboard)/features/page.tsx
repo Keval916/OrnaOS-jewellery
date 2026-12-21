@@ -84,7 +84,7 @@ export default function PowerfulFeaturesPage() {
               <Sparkles className="h-3.5 w-3.5" /> Powerful Features
             </div>
             <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-slate-900">
-              Complete AI + Manual Jewellery Operating System
+              AI + Manual Jewellery Operating System
             </h1>
             <p className="mt-1 text-xs text-slate-500 max-w-2xl">
               Every module across Showroom, Workshop, Sales, AI Automation, Roboflow Vision QC, and Owner Control Center
@@ -112,11 +112,10 @@ export default function PowerfulFeaturesPage() {
                 key={f.key}
                 type="button"
                 onClick={() => setFilter(f.key)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  filter === f.key
-                    ? "bg-[#4F46E5] text-white shadow-sm"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
-                }`}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${filter === f.key
+                  ? "bg-[#4F46E5] text-white shadow-sm"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                  }`}
               >
                 {f.label}
               </button>

@@ -23,6 +23,7 @@ declare module "next-auth" {
       canUseShowroom: boolean;
       canUseManufacturing: boolean;
       canUseCadDesign?: boolean;
+      allowedTabs?: string[];
       canApproveSensitive: boolean;
       enableShowroom: boolean;
       enableManufacturing: boolean;
@@ -238,6 +239,7 @@ export async function getActiveSession() {
         canUseShowroom: true,
         canUseManufacturing: true,
         canUseCadDesign: true,
+        allowedTabs: true,
         canApproveSensitive: true,
       },
     }),
@@ -261,6 +263,7 @@ export async function getActiveSession() {
       canUseShowroom: dbUser?.canUseShowroom ?? session.user.canUseShowroom,
       canUseManufacturing: dbUser?.canUseManufacturing ?? session.user.canUseManufacturing,
       canUseCadDesign: dbUser?.canUseCadDesign ?? false,
+      allowedTabs: dbUser?.allowedTabs ?? [],
       canApproveSensitive: dbUser?.canApproveSensitive ?? session.user.canApproveSensitive,
       companyName: company.name,
       enableShowroom: company.enableShowroom,

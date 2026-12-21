@@ -106,6 +106,7 @@ model User {
   canUseManufacturing Boolean      @default(true)
   canUseCadDesign     Boolean      @default(false)
   canApproveSensitive Boolean      @default(false)
+  allowedTabs         String[]     @default([])
   isActive            Boolean      @default(true)
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt

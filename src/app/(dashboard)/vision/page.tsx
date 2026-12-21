@@ -189,8 +189,10 @@ export default function VisionStudioPage() {
       setWarnings(data.warnings || []);
       setResultMsg(
         data.ok
-          ? `Detected ${(data.predictions || []).length} region(s) using ${data.provider} (${data.modelVersion}).`
-          : `Provider status: ${data.provider}. No external images were uploaded.`
+          ? `Detected ${(data.predictions || []).length} result(s) using ${data.provider} (${data.modelVersion}).`
+          : data.provider === "disabled"
+            ? "Roboflow cloud is disabled. No external images were uploaded."
+            : `Checked via ${data.provider} (${data.modelVersion}) — no confident jewellery predictions returned.`
       );
     } finally {
       setRunning(false);

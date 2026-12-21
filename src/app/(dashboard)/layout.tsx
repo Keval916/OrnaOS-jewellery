@@ -25,6 +25,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         showShowroom: !isKarigar && hasModuleAccess(session.user, "SHOWROOM"),
         showManufacturing: hasModuleAccess(session.user, "MANUFACTURING"),
         showCadDesign: isOwner || Boolean(session.user.canUseCadDesign),
+        allowedTabs: session.user.allowedTabs ?? [],
         showReports: !isKarigar && hasModuleAccess(session.user, "REPORTS"),
         showAccounts: ["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role) && hasModuleAccess(session.user, "ACCOUNTS"),
         showAiAssistant: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_ASSISTANT") && hasAiFeatureAccess(session.user, "AI_TEXT"),

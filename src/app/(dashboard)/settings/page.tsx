@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ALL_APP_TABS, DEFAULT_KARIGAR_TABS } from "@/lib/permissions/tabs";
 
 interface ManagedUser {
   id: string;
@@ -19,6 +20,7 @@ interface ManagedUser {
   canUseShowroom: boolean;
   canUseManufacturing: boolean;
   canUseCadDesign: boolean;
+  allowedTabs?: string[];
   canApproveSensitive: boolean;
   isActive: boolean;
 }
@@ -168,6 +170,7 @@ export default function SettingsPage() {
           canUseShowroom: editUser.canUseShowroom,
           canUseManufacturing: editUser.canUseManufacturing,
           canUseCadDesign: editUser.canUseCadDesign,
+          allowedTabs: editUser.allowedTabs ?? [],
           canApproveSensitive: editUser.canApproveSensitive,
           isActive: editUser.isActive,
         },
@@ -549,7 +552,7 @@ export default function SettingsPage() {
 
       {/* Edit User Modal */}
       <Dialog open={Boolean(editUser)} onOpenChange={() => setEditUser(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit User Permissions</DialogTitle>
             <DialogDescription>{editUser?.email}</DialogDescription>
@@ -593,6 +596,67 @@ export default function SettingsPage() {
                   Account Active
                 </label>
               </div>
+
+              {/* Per-Tab Granular Access Checklist */}
+              {editUser.role !== "OWNER" && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-slate-900">Allowed Sidebar Tabs (Custom Access)</p>
+                      <p className="text-[11px] text-slate-500">
+                        Select exact tabs this user can see. Leave empty for role defaults.
+                      </p>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px]"
+                        onClick={() => setEditUser({ ...editUser, allowedTabs: [...DEFAULT_KARIGAR_TABS] })}
+                      >
+                        Karigar Default
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px]"
+                        onClick={() => setEditUser({ ...editUser, allowedTabs: [] })}
+                      >
+                        Clear
+                      </Button>
+                    </div>
+                  </div>
+                  {(["Core & AI", "Showroom & Sales", "Manufacturing & Workshop", "Administration"] as const).map((grp) => (
+                    <div key={grp} className="space-y-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{grp}</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {ALL_APP_TABS.filter((t) => t.group === grp).map((tab) => {
+                          const current = editUser.allowedTabs ?? [];
+                          const checked = current.includes(tab.href);
+                          return (
+                            <label key={tab.href} className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2 py-1.5 cursor-pointer hover:border-[#4F46E5]/50">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const next = e.target.checked
+                                    ? Array.from(new Set([...current, tab.href]))
+                                    : current.filter((h) => h !== tab.href);
+                                  setEditUser({ ...editUser, allowedTabs: next });
+                                }}
+                              />
+                              <span className="truncate text-[11px]">{tab.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={() => setEditUser(null)}>Cancel</Button>
                 <Button type="submit">Save Permissions</Button>

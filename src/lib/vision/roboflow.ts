@@ -170,8 +170,20 @@ export async function runRoboflowInference(params: {
       }>;
     };
 
+    const isGenericCocoFallback = resolvedModelId === "coco/36";
+    const warnings: string[] = [];
     let predictions: VisionPrediction[] = [];
-    if (Array.isArray(json.predictions) && json.predictions.length > 0) {
+
+    if (isGenericCocoFallback) {
+      // Never return misleading everyday-object COCO guesses ("cake", "knife", "cup")
+      // as jewellery quality inspection defects or component counts.
+      warnings.push(
+        `No custom jewellery ${params.task.replace(/_/g, " ")} model is connected yet. Generic "rfdetr-base" (coco/36) only recognizes everyday objects — not jewellery defects, prongs, or missing stones.`
+      );
+      warnings.push(
+        "To get real jewellery QC & component inspection, train a dedicated object-detection model on real workshop photos at app.roboflow.com and set its model ID in .env.local. Use Offline QC Pre-Check or local human inspection meanwhile."
+      );
+    } else if (Array.isArray(json.predictions) && json.predictions.length > 0) {
       predictions = json.predictions
         .filter((p) => (p.confidence ?? 0) >= minConf)
         .map((p) => ({
@@ -182,23 +194,28 @@ export async function runRoboflowInference(params: {
           width: p.width,
           height: p.height,
         }));
-    } else if (json.top) {
+    } else if (json.top && json.top.trim().length > 0 && (json.confidence ?? 0) >= minConf) {
       predictions = [
         {
           label: json.top,
           confidence: Math.round((json.confidence ?? 0) * 1000) / 1000,
         },
       ];
+    } else {
+      warnings.push(
+        "No confident match from the custom model. Real multi-item photos (e.g., necklace + bangle + earring together) or unseen backgrounds need real showroom photos added to Roboflow for higher accuracy."
+      );
     }
 
     return {
-      ok: true,
+      ok: predictions.length > 0,
       provider: "roboflow_cloud",
       task: params.task,
       modelVersion: modelId,
       predictions,
-      estimatedPieceCount: params.task === "tray_counting" ? predictions.length : undefined,
-      warnings: [],
+      estimatedPieceCount:
+        params.task === "tray_counting" && !isGenericCocoFallback ? predictions.length : undefined,
+      warnings,
       disclaimer: STANDARD_DISCLAIMER,
     };
   } catch (err) {

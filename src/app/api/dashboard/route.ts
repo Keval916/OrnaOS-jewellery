@@ -4,9 +4,16 @@ import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 import { runAiIssueDiagnostics } from "@/lib/ai/issue-resolver";
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { searchParams } = new URL(req.url);
+  const rawRange = (searchParams.get("range") || "7d").toLowerCase();
+  const range: "7d" | "1m" | "3m" | "6m" | "1y" =
+    rawRange === "1m" || rawRange === "3m" || rawRange === "6m" || rawRange === "1y"
+      ? rawRange
+      : "7d";
 
   const companyId = session.user.companyId;
   const canUseShowroom = hasModuleAccess(session.user, "SHOWROOM");
@@ -20,7 +27,12 @@ export async function GET() {
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
 
-  const sevenDaysAgo = new Date(startOfDay.getTime() - 6 * 24 * 60 * 60 * 1000);
+  const rangeStart = new Date(startOfDay);
+  if (range === "7d") rangeStart.setDate(rangeStart.getDate() - 6);
+  else if (range === "1m") rangeStart.setDate(rangeStart.getDate() - 29);
+  else if (range === "3m") rangeStart.setDate(rangeStart.getDate() - 83);
+  else if (range === "6m") rangeStart.setMonth(rangeStart.getMonth() - 5, 1);
+  else rangeStart.setMonth(rangeStart.getMonth() - 11, 1);
 
   const [company, rates, todaysSales, recentSales, products, activeJobs, karigars, alerts, recs, pendingConfirmations] =
     await Promise.all([
@@ -28,7 +40,7 @@ export async function GET() {
       // Live gold & silver rates are visible to all authenticated users across every module
       prisma.metalRate.findMany({ where: { companyId }, orderBy: { effectiveAt: "desc" }, take: 50 }),
       canUseShowroom ? prisma.saleInvoice.findMany({ where: { companyId, soldAt: { gte: startOfDay } } }) : Promise.resolve([]),
-      canUseShowroom ? prisma.saleInvoice.findMany({ where: { companyId, soldAt: { gte: sevenDaysAgo } } }) : Promise.resolve([]),
+      canUseShowroom ? prisma.saleInvoice.findMany({ where: { companyId, soldAt: { gte: rangeStart } } }) : Promise.resolve([]),
       canUseShowroom ? prisma.product.findMany({ where: { companyId, status: "IN_STOCK" } }) : Promise.resolve([]),
       canUseManufacturing ? prisma.jobCard.findMany({
         where: { companyId, currentStage: { not: "COMPLETED" } },
@@ -80,16 +92,49 @@ export async function GET() {
   const karigarGold = karigars.reduce((acc, k) => acc.plus(D(k.goldBalanceFineG)), D(0));
   const lowStockCount = products.filter((p) => p.stockQty <= p.reorderLevel).length;
 
-  // Build 7-day sales chart buckets (with real invoice count + cumulative trend)
+  // Build dynamic revenue chart buckets for 7d / 1m / 3m / 6m / 1y
   const chartMap = new Map<string, { amount: number; invoices: number }>();
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(startOfDay.getTime() - i * 86400000);
-    chartMap.set(d.toISOString().slice(5, 10), { amount: 0, invoices: 0 });
-  }
-  for (const s of recentSales) {
-    const key = s.soldAt.toISOString().slice(5, 10);
-    const prev = chartMap.get(key) ?? { amount: 0, invoices: 0 };
-    chartMap.set(key, { amount: prev.amount + Number(s.grandTotal), invoices: prev.invoices + 1 });
+  const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthKey = (dt: Date) => `${MONTH_NAMES[dt.getMonth()]} ${String(dt.getFullYear()).slice(2)}`;
+
+  if (range === "7d" || range === "1m") {
+    const days = range === "7d" ? 7 : 30;
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(startOfDay.getTime() - i * 86400000);
+      chartMap.set(d.toISOString().slice(5, 10), { amount: 0, invoices: 0 });
+    }
+    for (const s of recentSales) {
+      const key = s.soldAt.toISOString().slice(5, 10);
+      const prev = chartMap.get(key) ?? { amount: 0, invoices: 0 };
+      chartMap.set(key, { amount: prev.amount + Number(s.grandTotal), invoices: prev.invoices + 1 });
+    }
+  } else if (range === "3m") {
+    // 12 weekly buckets
+    for (let w = 11; w >= 0; w--) {
+      const d = new Date(startOfDay.getTime() - w * 7 * 86400000);
+      chartMap.set(d.toISOString().slice(5, 10), { amount: 0, invoices: 0 });
+    }
+    const keys = Array.from(chartMap.keys());
+    for (const s of recentSales) {
+      const daysAgo = Math.max(0, Math.floor((startOfDay.getTime() - s.soldAt.getTime()) / 86400000));
+      const idx = Math.max(0, Math.min(11, 11 - Math.floor(daysAgo / 7)));
+      const key = keys[idx];
+      const prev = chartMap.get(key) ?? { amount: 0, invoices: 0 };
+      chartMap.set(key, { amount: prev.amount + Number(s.grandTotal), invoices: prev.invoices + 1 });
+    }
+  } else {
+    const months = range === "6m" ? 6 : 12;
+    for (let m = months - 1; m >= 0; m--) {
+      const d = new Date(startOfDay.getFullYear(), startOfDay.getMonth() - m, 1);
+      chartMap.set(monthKey(d), { amount: 0, invoices: 0 });
+    }
+    for (const s of recentSales) {
+      const key = monthKey(s.soldAt);
+      if (chartMap.has(key)) {
+        const prev = chartMap.get(key)!;
+        chartMap.set(key, { amount: prev.amount + Number(s.grandTotal), invoices: prev.invoices + 1 });
+      }
+    }
   }
 
   let cumulative = 0;
@@ -102,6 +147,7 @@ export async function GET() {
       cumulative,
     };
   });
+  const rangeTotalRevenue = cumulative;
 
   // Real Karigar-to-Karigar gold & active job chart
   const karigarGoldById = new Map<string, number>();
@@ -159,6 +205,8 @@ export async function GET() {
       pendingConfirmations,
     },
     rates: Array.from(latestRatesMap.values()),
+    salesRange: range,
+    rangeTotalRevenue,
     salesChart,
     karigarChart,
     stageChart,

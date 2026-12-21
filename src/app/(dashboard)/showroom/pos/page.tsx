@@ -65,7 +65,13 @@ export default function PosBillingPage() {
     setCamNote("Point camera at a jewellery barcode or QR tag...");
     setCamOpen(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      } catch {
+        // Fallback for laptop/desktop built-in or USB webcams that reject facingMode: "environment"
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      }
       camStreamRef.current = stream;
       if (camVideoRef.current) {
         camVideoRef.current.srcObject = stream;

@@ -43,6 +43,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { AiAssistantDrawer } from "@/components/ai/AiAssistantDrawer";
 import { VoiceEntryModal } from "@/components/ai/VoiceEntryModal";
+import { ALL_APP_TABS, DEFAULT_KARIGAR_TABS } from "@/lib/permissions/tabs";
 
 export interface ShellUser {
   id: string;
@@ -55,6 +56,7 @@ export interface ShellUser {
   showShowroom: boolean;
   showManufacturing: boolean;
   showCadDesign: boolean;
+  allowedTabs: string[];
   showReports: boolean;
   showAccounts: boolean;
   showAiAssistant: boolean;
@@ -167,19 +169,63 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   const showVoice = user.showVoice;
 
   // Strict least-privilege navigation for KARIGAR accounts:
-  // Only show their own work items + optional 3D CAD if explicitly granted by Owner.
+  // If Owner configured explicit allowedTabs, show ONLY those exact tabs.
+  // Otherwise fall back to minimal My Work defaults (+ optional 3D CAD toggle).
+  const customKarigarTabs = isKarigar && user.allowedTabs && user.allowedTabs.length > 0
+    ? user.allowedTabs
+    : null;
+
   const navSections = isKarigar
-    ? [
-        {
-          title: "My Work",
-          items: [
-            { href: "/worker", label: "Smart Worker Mode", icon: QrCode },
-            { href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: ClipboardList },
-            { href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban },
-            ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
-          ],
-        },
-      ]
+    ? customKarigarTabs
+      ? [
+          {
+            title: "My Allowed Tabs",
+            items: ALL_APP_TABS.filter((tab) => customKarigarTabs.includes(tab.href)).map((tab) => ({
+              href: tab.href,
+              label: tab.label,
+              icon: tab.href.includes("job-cards")
+                ? ClipboardList
+                : tab.href.includes("board")
+                  ? Kanban
+                  : tab.href.includes("designs")
+                    ? Palette
+                    : tab.href.includes("smartweigh") || tab.href.includes("hardware")
+                      ? Scale
+                      : tab.href.includes("worker")
+                        ? QrCode
+                        : tab.href.includes("vision")
+                          ? Camera
+                          : tab.href.includes("ai-center")
+                            ? Sparkles
+                            : tab.href.includes("pos")
+                              ? ShoppingBag
+                              : LayoutDashboard,
+            })),
+          },
+        ]
+      : [
+          {
+            title: "My Work",
+            items: [
+              ...DEFAULT_KARIGAR_TABS.map((href) => ({
+                href,
+                label:
+                  href === "/worker"
+                    ? "Smart Worker Mode"
+                    : href === "/manufacturing/job-cards"
+                      ? t(lang, "jobCards")
+                      : t(lang, "productionBoard"),
+                icon:
+                  href === "/worker"
+                    ? QrCode
+                    : href === "/manufacturing/job-cards"
+                      ? ClipboardList
+                      : Kanban,
+              })),
+              ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
+            ],
+          },
+        ]
     : [
     {
       title: "Core",
