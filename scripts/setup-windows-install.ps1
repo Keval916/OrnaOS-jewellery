@@ -6,7 +6,7 @@
     2. Creates the "ornaos" database.
     3. Sets user environment variables the desktop app reads: DATABASE_URL, AUTH_SECRET,
        AUTH_TRUST_HOST, NEXTAUTH_URL. Nothing is written into the installed app folder.
-    4. Optionally pushes the database schema from a source checkout (-RepoPath).
+    4. Creates the database tables from schema.sql (shipped next to this script in the installed app).
 
   The owner account is created in the app on first launch (the Setup screen).
 
@@ -16,6 +16,7 @@
 #>
 param(
   [string]$RepoPath = "",
+  [string]$SchemaFile = (Join-Path $PSScriptRoot "schema.sql"),
   [string]$PgSuperPassword = ""
 )
 
@@ -92,7 +93,13 @@ Ok "DATABASE_URL, AUTH_SECRET, AUTH_TRUST_HOST, NEXTAUTH_URL saved for this Wind
 Warn "Open OrnaOS again after this script finishes so it picks up the new variables."
 
 Step "5/5 Database schema"
-if ($RepoPath) {
+if (Test-Path $SchemaFile) {
+  $env:PGPASSWORD = $PgSuperPassword
+  & $psql -h localhost -p 5432 -U postgres -d ornaos -v ON_ERROR_STOP=1 -q -f $SchemaFile
+  if ($LASTEXITCODE -ne 0) { throw "Applying the database schema failed. See the messages above." }
+  Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+  Ok "Database tables created from $SchemaFile"
+} elseif ($RepoPath) {
   if (-not (Test-Path (Join-Path $RepoPath "prisma\schema.prisma"))) { throw "No prisma\schema.prisma under $RepoPath" }
   Push-Location $RepoPath
   try {
@@ -102,7 +109,7 @@ if ($RepoPath) {
     Ok "Schema pushed to 'ornaos'"
   } finally { Pop-Location }
 } else {
-  Warn "Schema not pushed. Run this script again with -RepoPath <source folder>, or ask for the schema push step."
+  throw "Schema file not found: $SchemaFile"
 }
 
 Write-Host "`nSetup finished. Open OrnaOS; on first launch create the company and owner account." -ForegroundColor Green

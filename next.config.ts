@@ -25,6 +25,8 @@ const securityHeaders = [
 export default function nextConfig(phase: string): NextConfig {
   return {
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? ".next" : ".next-prod",
+    // Self-contained server for the desktop installer (no npm or source tree needed at runtime).
+    output: phase === PHASE_DEVELOPMENT_SERVER ? undefined : "standalone",
     serverExternalPackages: ["pdfkit", "tesseract.js", "exceljs", "bcryptjs"],
     images: {
       unoptimized: true,

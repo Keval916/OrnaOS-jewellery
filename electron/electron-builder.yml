@@ -3,13 +3,19 @@ productName: OrnaOS
 copyright: Copyright © 2026 Nexovio Digital Solutions
 directories:
   output: release
+  buildResources: electron
 files:
   - electron/**/*
-  - .next-prod/**/*
-  - prisma/**/*
-  - scripts/**/*
   - package.json
-  - next.config.ts
+# The web server is bundled as a standalone Next.js app with its own node_modules and Prisma engine.
+extraResources:
+  - from: .next-prod/standalone
+    to: server
+    filter:
+      - "**/*"
+  # Setup script and database schema, used once on each PC.
+  - from: .next-prod/setup
+    to: setup
 win:
   target:
     - target: nsis

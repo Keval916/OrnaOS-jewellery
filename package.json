@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "node scripts/ensure-local-postgres.mjs && next dev --turbopack",
     "build": "node -e \"require('fs').rmSync('.next-prod',{recursive:true,force:true})\" && next build --turbopack",
+    "build:desktop": "npm run build && node scripts/prepare-standalone.cjs",
+    "desktop:package": "npm run build:desktop && electron-builder --win --x64 --publish never --config electron/electron-builder.yml",
     "start": "node scripts/ensure-local-postgres.mjs && next start",
     "worker": "node scripts/ensure-local-postgres.mjs && tsx src/lib/worker/index.ts",
     "lint": "next lint",

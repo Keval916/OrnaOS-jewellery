@@ -6,11 +6,23 @@ on:
     branches: [feature/windows-installer]
 
 jobs:
-  build:
-    runs-on: windows-latest
+  # Starts the production server against a real PostgreSQL and checks the setup pages respond.
+  smoke-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ornaos_ci
+          POSTGRES_DB: ornaos
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      # Build-time placeholder only. The real database URL is set on each PC.
-      DATABASE_URL: postgresql://build:build@localhost:5432/ornaos_build
+      DATABASE_URL: postgresql://postgres:ornaos_ci@localhost:5432/ornaos?schema=public
+      AUTH_SECRET: ci-only-secret-0123456789-abcdefghijklmnop
+      AUTH_TRUST_HOST: "true"
+      NEXTAUTH_URL: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,7 +31,47 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
-      - run: npm run build
+      - run: npm run build:desktop
+      - name: Apply schema from the packaged SQL file
+        env:
+          PGPASSWORD: ornaos_ci
+        run: psql -h localhost -U postgres -d ornaos -v ON_ERROR_STOP=1 -q -f .next-prod/setup/schema.sql
+      - name: Start the standalone server
+        run: |
+          cd .next-prod/standalone
+          PORT=3000 HOSTNAME=127.0.0.1 node server.js > ../../server.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/login || true)
+            if [ "$code" = "200" ]; then echo "login page: $code"; break; fi
+            sleep 2
+          done
+          test "$code" = "200" || { cat ../../server.log; exit 1; }
+          curl -s http://127.0.0.1:3000/api/setup
+          echo
+          curl -s http://127.0.0.1:3000/api/setup | grep -q '"needsSetup":true' || { cat ../../server.log; exit 1; }
+      - name: Show server log on success
+        if: always()
+        run: tail -n 30 server.log || true
+
+  build:
+    needs: smoke-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run build:desktop
+      - name: Check the packaged files are complete
+        shell: pwsh
+        run: |
+          $s = ".next-prod/standalone"
+          if (-not (Test-Path "$s/server.js")) { throw "server.js missing" }
+          if (-not (Get-ChildItem $s -Recurse -Filter "query_engine*" -ErrorAction SilentlyContinue)) { throw "Prisma query engine missing" }
+          if (-not (Test-Path ".next-prod/setup/schema.sql")) { throw "schema.sql missing" }
       - name: Package Windows installer
         run: npx electron-builder --win --x64 --publish never --config electron/electron-builder.yml
       - uses: actions/upload-artifact@v4
