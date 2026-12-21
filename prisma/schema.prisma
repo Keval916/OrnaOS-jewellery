@@ -80,6 +80,16 @@ model Company {
   backupRecords       BackupRecord[]
   licenseRecord       LicenseRecord?
   auditLogs           AuditLog[]
+  hardwareDevices     HardwareDevice[]
+  protocolProfiles    DeviceProtocolProfile[]
+  weighingStations    WeighingStation[]
+  weightMeasurements  WeightMeasurement[]
+  calibrationRecords  CalibrationRecord[]
+  weightOverrides     WeightOverride[]
+  jewelleryTags       JewelleryTag[]
+  printJobs           PrintJob[]
+  purityTestResults   PurityTestResult[]
+  deviceAuditLogs     DeviceAuditLog[]
 }
 
 model User {
@@ -914,4 +924,274 @@ model LicenseRecord {
   importedAt DateTime @default(now())
 
   @@index([keyId, importedAt])
+}
+
+// ==========================================
+// 7. ORNA SMARTWEIGH — HARDWARE, TAGGING & PURITY
+// ==========================================
+
+enum HardwareConnectionType {
+  RS232_SERIAL
+  USB_SERIAL
+  USB_HID
+  BLUETOOTH
+  TCP_IP
+  SIMULATED_DEV
+}
+
+enum MeasurementSource {
+  HARDWARE_SCALE
+  MANUAL_ENTRY
+  SIMULATED_DEMO
+}
+
+model DeviceProtocolProfile {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name            String
+  manufacturer    String
+  modelFamily     String
+  baudRate        Int      @default(9600)
+  dataBits        Int      @default(8)
+  stopBits        Int      @default(1)
+  parity          String   @default("none")
+  flowControl     String   @default("none")
+  lineTerminator  String   @default("\\r\\n")
+  regexPattern    String
+  stableToken     String?  @default("ST")
+  unstableToken   String?  @default("US")
+  overloadToken   String?  @default("OL")
+  defaultUnit     String   @default("g")
+  resolutionG     Decimal  @default(0.0010) @db.Decimal(8, 4)
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  devices         HardwareDevice[]
+
+  @@index([companyId])
+}
+
+model WeighingStation {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code        String
+  name        String
+  moduleScope String   @default("COMBINED") // SHOWROOM, MANUFACTURING, COMBINED
+  branchName  String   @default("Main Branch")
+  department  String   @default("Counter 1")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  devices     HardwareDevice[]
+  measurements WeightMeasurement[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
+model HardwareDevice {
+  id                  String                 @id @default(cuid())
+  companyId           String
+  company             Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stationId           String?
+  station             WeighingStation?       @relation(fields: [stationId], references: [id])
+  protocolProfileId   String?
+  protocolProfile     DeviceProtocolProfile? @relation(fields: [protocolProfileId], references: [id])
+  name                String
+  deviceKind          String                 @default("WEIGHING_SCALE") // WEIGHING_SCALE, LABEL_PRINTER, XRF_ANALYZER, BARCODE_SCANNER
+  manufacturer        String
+  model               String
+  connectionType      HardwareConnectionType @default(SIMULATED_DEV)
+  portPath            String?                // e.g. COM3, /dev/ttyUSB0, 192.168.1.50:4001
+  baudRate            Int                    @default(9600)
+  dataBits            Int                    @default(8)
+  stopBits            Int                    @default(1)
+  parity              String                 @default("none")
+  flowControl         String                 @default("none")
+  supportedUnits      String                 @default("g,mg,ct,tola")
+  defaultUnit         String                 @default("g")
+  resolutionG         Decimal                @default(0.0010) @db.Decimal(8, 4)
+  toleranceG          Decimal                @default(0.0100) @db.Decimal(8, 4)
+  maxCapacityG        Decimal                @default(600.0000) @db.Decimal(12, 4)
+  stabilitySampleCount Int                   @default(3)
+  autoReconnect       Boolean                @default(true)
+  isEnabled           Boolean                @default(true)
+  isSimulated         Boolean                @default(false)
+  lastStatus          String                 @default("DISCONNECTED") // CONNECTED, DISCONNECTED, ERROR, SIMULATED_READY
+  lastRawResponse     String?
+  lastConnectedAt     DateTime?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  measurements        WeightMeasurement[]
+  calibrations        CalibrationRecord[]
+  purityTests         PurityTestResult[]
+  auditLogs           DeviceAuditLog[]
+
+  @@index([companyId, deviceKind])
+}
+
+model WeightMeasurement {
+  id               String            @id @default(cuid())
+  companyId        String
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deviceId         String?
+  device           HardwareDevice?   @relation(fields: [deviceId], references: [id])
+  stationId        String?
+  station          WeighingStation?  @relation(fields: [stationId], references: [id])
+  idempotencyKey   String
+  source           MeasurementSource @default(MANUAL_ENTRY)
+  moduleScope      String            // SHOWROOM, MANUFACTURING
+  workflowType     String            // TAGGING, KARIGAR_ISSUE, KARIGAR_RECEIPT, GOLD_VAULT, SCRAP, EXCHANGE, REPAIR, VERIFICATION
+  referenceType    String?           // Product, JobCard, Karigar, PurchaseEntry, OldGoldExchange
+  referenceId      String?
+  grossWeightG     Decimal           @db.Decimal(14, 4)
+  tareWeightG      Decimal           @default(0) @db.Decimal(14, 4)
+  netWeightG       Decimal           @db.Decimal(14, 4)
+  originalUnit     String            @default("g")
+  originalValue    Decimal           @db.Decimal(14, 4)
+  isStable         Boolean           @default(true)
+  isOverload       Boolean           @default(false)
+  rawResponse      String?
+  operatorId       String
+  operatorName     String
+  notes            String?
+  measuredAt       DateTime          @default(now())
+  createdAt        DateTime          @default(now())
+
+  overrides        WeightOverride[]
+  jewelleryTag     JewelleryTag?
+
+  @@unique([companyId, idempotencyKey])
+  @@index([companyId, measuredAt])
+  @@index([referenceType, referenceId])
+}
+
+model CalibrationRecord {
+  id                 String         @id @default(cuid())
+  companyId          String
+  company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deviceId           String
+  device             HardwareDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  referenceWeightG   Decimal        @db.Decimal(12, 4)
+  measuredWeightG    Decimal        @db.Decimal(12, 4)
+  deviationG         Decimal        @db.Decimal(12, 4)
+  result             String         // PASS, FAIL
+  certificateNo      String?
+  verifiedBy         String
+  nextDueAt          DateTime?
+  notes              String?
+  calibratedAt       DateTime       @default(now())
+  createdAt          DateTime       @default(now())
+
+  @@index([companyId, deviceId, calibratedAt])
+}
+
+model WeightOverride {
+  id                String            @id @default(cuid())
+  companyId         String
+  company           Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  measurementId     String
+  measurement       WeightMeasurement @relation(fields: [measurementId], references: [id], onDelete: Cascade)
+  originalWeightG   Decimal           @db.Decimal(14, 4)
+  overrideWeightG   Decimal           @db.Decimal(14, 4)
+  reason            String
+  requestedBy       String
+  approvedBy        String
+  approvedAt        DateTime          @default(now())
+
+  @@index([companyId, measurementId])
+}
+
+model JewelleryTag {
+  id               String             @id @default(cuid())
+  companyId        String
+  company          Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  measurementId    String?            @unique
+  measurement      WeightMeasurement? @relation(fields: [measurementId], references: [id])
+  productId        String?
+  tagCode          String
+  barcodeValue     String
+  qrPayload        String
+  category         String
+  itemName         String
+  purityLabel      String
+  purityPct        Decimal            @db.Decimal(7, 4)
+  grossWeightG     Decimal            @db.Decimal(14, 4)
+  stoneWeightG     Decimal            @default(0) @db.Decimal(14, 4)
+  netMetalWeightG  Decimal            @db.Decimal(14, 4)
+  fineGoldEqG      Decimal            @db.Decimal(14, 4)
+  huid             String?
+  makingChargeText String?
+  estimatedValue   Decimal            @default(0) @db.Decimal(14, 2)
+  source           MeasurementSource  @default(MANUAL_ENTRY)
+  reprintCount     Int                @default(0)
+  createdBy        String
+  createdAt        DateTime           @default(now())
+
+  printJobs        PrintJob[]
+
+  @@unique([companyId, tagCode])
+  @@index([companyId, createdAt])
+}
+
+model PrintJob {
+  id            String       @id @default(cuid())
+  companyId     String
+  company       Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tagId         String
+  tag           JewelleryTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  printerName   String       @default("Browser / PDF Preview")
+  templateFormat String      @default("ZPL") // ZPL, TSPL, HTML_PDF
+  payloadText   String
+  status        String       @default("QUEUED") // QUEUED, PRINTED, FAILED, REPRINTED
+  isReprint     Boolean      @default(false)
+  errorMessage  String?
+  requestedBy   String
+  printedAt     DateTime?
+  createdAt     DateTime     @default(now())
+
+  @@index([companyId, status, createdAt])
+}
+
+model PurityTestResult {
+  id                  String          @id @default(cuid())
+  companyId           String
+  company             Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deviceId            String?
+  device              HardwareDevice? @relation(fields: [deviceId], references: [id])
+  referenceType       String?         // Product, JobCard, OldGoldExchange, RawMaterial
+  referenceId         String?
+  testMethod          String          @default("XRF_SURFACE") // XRF_SURFACE, FIRE_ASSAY, TOUCHSTONE, HALLMARK_LAB
+  instrumentId        String
+  measuredPurityPct   Decimal         @db.Decimal(7, 4)
+  reportedKarat       String?
+  surfaceLimitation   String          @default("Surface composition reading only — does not prove whole-item core purity without authorized verification.")
+  rawReading          String?
+  operatorName        String
+  verifiedBy          String?
+  isVerified          Boolean         @default(false)
+  testedAt            DateTime        @default(now())
+  createdAt           DateTime        @default(now())
+
+  @@index([companyId, testedAt])
+}
+
+model DeviceAuditLog {
+  id         String          @id @default(cuid())
+  companyId  String
+  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deviceId   String?
+  device     HardwareDevice? @relation(fields: [deviceId], references: [id])
+  action     String
+  summary    String
+  metadata   Json?
+  actorName  String
+  createdAt  DateTime        @default(now())
+
+  @@index([companyId, createdAt])
 }

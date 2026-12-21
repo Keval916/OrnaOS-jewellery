@@ -169,6 +169,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       items: [
         { href: "/", label: t(lang, "dashboard"), icon: LayoutDashboard },
         { href: "/features", label: "Powerful Features", icon: Sparkles },
+        { href: "/smartweigh", label: "SmartWeigh Tagging", icon: Scale },
+        { href: "/worker", label: "Smart Worker Mode", icon: QrCode },
         { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
         ...(showShowroom || showManufacturing ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
         ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
@@ -214,7 +216,10 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         ...(user.showAccounts
           ? [{ href: "/accounts", label: t(lang, "accounts"), icon: BookOpen }]
           : []),
-        ...(user.role === "OWNER" ? [{ href: "/settings", label: t(lang, "settings"), icon: Settings }] : []),
+        ...(user.role === "OWNER" ? [
+          { href: "/settings", label: t(lang, "settings"), icon: Settings },
+          { href: "/settings/hardware", label: "Hardware & Scales", icon: Scale },
+        ] : []),
       ],
     },
   ];
