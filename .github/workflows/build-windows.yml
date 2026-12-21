@@ -92,6 +92,16 @@ jobs:
           $psql = Join-Path $pgRoot "bin\psql.exe"
           & $psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE ornaos;"
           & $psql -h 127.0.0.1 -U postgres -d ornaos -v ON_ERROR_STOP=1 -q -f .next-prod/setup/schema.sql
+      - name: Compare build output with the packaged server folder
+        shell: pwsh
+        run: |
+          $src = ".next-prod/standalone"
+          $dst = "release/win-unpacked/resources/server"
+          "build node_modules entries: " + (Get-ChildItem "$src/node_modules" -ErrorAction SilentlyContinue | Measure-Object).Count
+          "packaged node_modules entries: " + (Get-ChildItem "$dst/node_modules" -ErrorAction SilentlyContinue | Measure-Object).Count
+          "next in build: " + (Test-Path "$src/node_modules/next/package.json")
+          "next in package: " + (Test-Path "$dst/node_modules/next/package.json")
+          Get-ChildItem $dst -Force | Select-Object -First 30 | ForEach-Object { $_.Name }
       - name: Launch the packaged app and check the server answers
         shell: pwsh
         env:
