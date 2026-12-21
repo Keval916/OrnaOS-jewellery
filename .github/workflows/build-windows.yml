@@ -78,14 +78,14 @@ jobs:
         shell: pwsh
         run: |
           choco install postgresql17 -y --no-progress
-          $pgRoot = "C:\\Program Files\\PostgreSQL\\17"
-          $hba = Join-Path $pgRoot "data\\pg_hba.conf"
+          $pgRoot = "C:\Program Files\PostgreSQL\17"
+          $hba = Join-Path $pgRoot "data\pg_hba.conf"
           # Test-only database on this runner: allow local connections without a password.
           (Get-Content $hba) -replace 'scram-sha-256|md5', 'trust' | Set-Content $hba
           $svc = Get-Service | Where-Object { $_.Name -like "postgresql*" } | Select-Object -First 1
           Restart-Service $svc.Name
           Start-Sleep -Seconds 5
-          $psql = Join-Path $pgRoot "bin\\psql.exe"
+          $psql = Join-Path $pgRoot "bin\psql.exe"
           & $psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE ornaos;"
           & $psql -h 127.0.0.1 -U postgres -d ornaos -v ON_ERROR_STOP=1 -q -f .next-prod/setup/schema.sql
       - name: Launch the packaged app and check the server answers
