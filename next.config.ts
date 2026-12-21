@@ -24,7 +24,9 @@ const securityHeaders = [
 
 export default function nextConfig(phase: string): NextConfig {
   return {
-    distDir: phase === PHASE_DEVELOPMENT_SERVER ? ".next" : ".next-prod",
+    // Vercel always expects ".next"; ".next-prod" is only for local/desktop builds.
+    distDir:
+      phase === PHASE_DEVELOPMENT_SERVER || process.env.VERCEL ? ".next" : ".next-prod",
     serverExternalPackages: ["pdfkit", "tesseract.js", "exceljs", "bcryptjs"],
     images: {
       unoptimized: true,
