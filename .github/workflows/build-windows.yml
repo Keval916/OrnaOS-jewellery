@@ -79,10 +79,14 @@ jobs:
         run: |
           choco install postgresql17 -y --no-progress
           $pgRoot = "C:\Program Files\PostgreSQL\17"
-          $hba = Join-Path $pgRoot "data\pg_hba.conf"
+          # The installed service knows where its data directory is (-D argument).
+          $svc = Get-CimInstance Win32_Service | Where-Object { $_.Name -like "postgresql*" } | Select-Object -First 1
+          if (-not $svc) { throw "PostgreSQL service not found" }
+          if ($svc.PathName -notmatch '-D\s+"?([^"]+?)"?\s+') { throw "Data directory not found in: $($svc.PathName)" }
+          $dataDir = $matches[1]
+          $hba = Join-Path $dataDir "pg_hba.conf"
           # Test-only database on this runner: allow local connections without a password.
           (Get-Content $hba) -replace 'scram-sha-256|md5', 'trust' | Set-Content $hba
-          $svc = Get-Service | Where-Object { $_.Name -like "postgresql*" } | Select-Object -First 1
           Restart-Service $svc.Name
           Start-Sleep -Seconds 5
           $psql = Join-Path $pgRoot "bin\psql.exe"
