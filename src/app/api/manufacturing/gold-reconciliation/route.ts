@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -9,6 +10,8 @@ export async function GET() {
   if (!hasModuleAccess(session.user, "MANUFACTURING") && !hasModuleAccess(session.user, "KARIGAR")) {
     return NextResponse.json({ error: "Manufacturing or Karigar module access is required" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "workshop.gold_ledger.view");
+  if (permissionDenied) return permissionDenied;
 
   const companyId = session.user.companyId;
   const now = new Date();

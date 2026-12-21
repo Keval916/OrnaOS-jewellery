@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { geminiSynthesizeSpeech, isGeminiConfigured } from "@/lib/ai/gemini";
+import { requireApiPermission } from "@/lib/access";
 
 const schema = z.object({
   text: z.string().min(1).max(600),
@@ -17,6 +18,8 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "AI_VOICE") || !hasAiFeatureAccess(session.user, "AI_VOICE_OUTPUT")) {
     return NextResponse.json({ error: "AI voice output is not included in this license" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "ai.voice.use");
+  if (permissionDenied) return permissionDenied;
 
   let body: unknown;
   try {

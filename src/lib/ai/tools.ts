@@ -446,7 +446,7 @@ export const APPROVED_AI_TOOLS: Record<
         gstPct,
         breakdown: calc,
       },
-      links: [{ label: "Open POS Billing", href: "/showroom/pos" }],
+      links: [{ label: "Open POS Billing", href: "/sales/pos" }],
     };
   },
 
@@ -507,7 +507,7 @@ export const APPROVED_AI_TOOLS: Record<
           paymentMode: i.paymentMode,
         })),
       },
-      links: [{ label: "View Sales", href: "/showroom/sales" }],
+      links: [{ label: "View Sales", href: "/sales/invoices" }],
     };
   },
 

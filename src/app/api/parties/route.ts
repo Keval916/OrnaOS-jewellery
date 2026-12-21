@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 import { generateDocNo } from "@/lib/utils";
 import { appendFinancialLedger, writeAuditLog } from "@/lib/ledger";
+import { requireApiPermission } from "@/lib/access";
+import { can } from "@/lib/permissions";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -12,6 +14,8 @@ export async function GET() {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "showroom.parties.view", "sales.pos.view");
+  if (permissionDenied) return permissionDenied;
 
   const companyId = session.user.companyId;
   const [customers, suppliers, payments] = await Promise.all([
@@ -25,7 +29,12 @@ export async function GET() {
     }),
   ]);
 
-  return NextResponse.json({ customers, suppliers, payments });
+  // Field-level control: without view_contact, phone/email/address are hidden.
+  const showContact = can(session.permissions, "showroom.parties.view_contact");
+  const mask = <T extends { phone?: string | null; email?: string | null; address?: string | null }>(row: T): T =>
+    showContact ? row : { ...row, phone: row.phone ? "xxxxxx" : row.phone, email: null, address: null };
+
+  return NextResponse.json({ customers: customers.map(mask), suppliers: suppliers.map(mask), payments });
 }
 
 const partyActionSchema = z.discriminatedUnion("action", [
@@ -83,6 +92,17 @@ const partyActionSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
+// Deny by default: an action missing from this map cannot be executed.
+const ACTION_PERMISSIONS: Record<string, string[]> = {
+  CREATE_CUSTOMER: ["showroom.parties.create", "sales.pos.create"],
+  UPDATE_CUSTOMER: ["showroom.parties.edit"],
+  DELETE_CUSTOMER: ["showroom.parties.delete"],
+  CREATE_SUPPLIER: ["showroom.parties.create"],
+  UPDATE_SUPPLIER: ["showroom.parties.edit"],
+  DELETE_SUPPLIER: ["showroom.parties.delete"],
+  RECORD_PAYMENT: ["showroom.parties.edit"],
+};
+
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -95,6 +115,8 @@ export async function POST(req: Request) {
 
   const companyId = session.user.companyId;
   const d = parsed.data;
+  const permissionDenied = requireApiPermission(session, ...(ACTION_PERMISSIONS[d.action] ?? []));
+  if (permissionDenied) return permissionDenied;
 
   if (d.action === "CREATE_CUSTOMER") {
     const customer = await prisma.customer.create({

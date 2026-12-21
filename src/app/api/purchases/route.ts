@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { D, inferPurityPercent } from "@/lib/decimal";
 import { generateDeterministicCode, generateDocNo } from "@/lib/utils";
 import { appendFinancialLedger, appendMetalLedger, writeAuditLog } from "@/lib/ledger";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -12,6 +13,8 @@ export async function GET() {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "showroom.purchases.view");
+  if (permissionDenied) return permissionDenied;
 
   const [purchases, scannedDocs] = await Promise.all([
     prisma.purchaseEntry.findMany({
@@ -57,6 +60,8 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "showroom.purchases.create");
+  if (permissionDenied) return permissionDenied;
 
   const parsed = createPurchaseSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });

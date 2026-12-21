@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { D, toFineWeight } from "@/lib/decimal";
 import { generateDocNo } from "@/lib/utils";
 import { appendFinancialLedger, appendMetalLedger } from "@/lib/ledger";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -12,6 +13,8 @@ export async function GET() {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "showroom.exchange_repairs.view");
+  if (permissionDenied) return permissionDenied;
 
   const companyId = session.user.companyId;
   const [exchanges, orders, repairs] = await Promise.all([
@@ -102,6 +105,18 @@ const schema = z.discriminatedUnion("action", [
   }),
 ]);
 
+// Deny by default: an action missing from this map cannot be executed.
+const ACTION_PERMISSIONS: Record<string, string[]> = {
+  CREATE_OLD_GOLD: ["showroom.exchange_repairs.create"],
+  CREATE_CUSTOMER_ORDER: ["showroom.exchange_repairs.create"],
+  CREATE_REPAIR: ["showroom.exchange_repairs.create"],
+  UPDATE_ORDER_STATUS: ["showroom.exchange_repairs.edit"],
+  UPDATE_CUSTOMER_ORDER: ["showroom.exchange_repairs.edit"],
+  UPDATE_REPAIR_STATUS: ["showroom.exchange_repairs.edit"],
+  DELETE_CUSTOMER_ORDER: ["showroom.exchange_repairs.edit"],
+  DELETE_REPAIR: ["showroom.exchange_repairs.edit"],
+};
+
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -114,6 +129,8 @@ export async function POST(req: Request) {
 
   const companyId = session.user.companyId;
   const d = parsed.data;
+  const permissionDenied = requireApiPermission(session, ...(ACTION_PERMISSIONS[d.action] ?? []));
+  if (permissionDenied) return permissionDenied;
 
   if (d.action === "CREATE_OLD_GOLD") {
     if (d.customerId && !(await prisma.customer.findFirst({ where: { id: d.customerId, companyId } }))) {

@@ -6,14 +6,15 @@ import { checkOllamaHealth } from "@/lib/ai/ollama";
 import { checkWhisperAvailable } from "@/lib/ai/whisper";
 import { computeInventoryAndSalesIntelligence } from "@/lib/ai/intelligence";
 import { runCompanyAutomations } from "@/lib/worker/engine";
+import { requireApiPermission } from "@/lib/access";
+import { can } from "@/lib/permissions";
 
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER"].includes(session.user.role)) {
-    return NextResponse.json({ error: "AI control center access requires an authorized role" }, { status: 403 });
-  }
-  if (!session.user.aiEnabled && session.user.role !== "OWNER") {
+  const automationDenied = requireApiPermission(session, "ai.automation.view");
+  if (automationDenied) return automationDenied;
+  if (!session.user.aiEnabled && !session.permissions.isSuperAdmin) {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
   }
   if (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION")) {
@@ -58,9 +59,8 @@ const actionSchema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER"].includes(session.user.role)) {
-    return NextResponse.json({ error: "AI control center access requires an authorized role" }, { status: 403 });
-  }
+  const automationDenied = requireApiPermission(session, "ai.automation.manage");
+  if (automationDenied) return automationDenied;
 
   const parsed = actionSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -68,7 +68,7 @@ export async function POST(req: Request) {
   const companyId = session.user.companyId;
   const d = parsed.data;
 
-  if (d.action === "TOGGLE_AI" && session.user.role !== "OWNER") {
+  if (d.action === "TOGGLE_AI" && !session.permissions.isSuperAdmin) {
     return NextResponse.json({ error: "Only the owner can change company AI settings" }, { status: 403 });
   }
   if (d.action !== "TOGGLE_AI" && (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION"))) {
@@ -77,7 +77,7 @@ export async function POST(req: Request) {
   if (d.action !== "TOGGLE_AI" && !session.user.aiEnabled) {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
   }
-  if (["TOGGLE_RULE", "RUN_AUTOMATIONS"].includes(d.action) && session.user.role !== "OWNER") {
+  if (["TOGGLE_RULE", "RUN_AUTOMATIONS"].includes(d.action) && !session.permissions.isSuperAdmin) {
     return NextResponse.json({ error: "Only the owner can manage automations" }, { status: 403 });
   }
   if (d.action === "HANDLE_CONFIRMATION" && !session.user.canApproveSensitive) {
@@ -127,6 +127,19 @@ export async function POST(req: Request) {
     if (!conf) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
     const pendingPayload = conf.payloadJson as Record<string, unknown>;
+    // Confirming runs the action, so the approver needs the same right as doing it by hand.
+    if (d.decision === "CONFIRMED") {
+      const payloadPermission: Record<string, string> = {
+        CREATE_PRODUCTION_ORDER: "workshop.orders.create",
+        ASSIGN_WORK_TO_KARIGAR: "workshop.orders.create",
+        AI_DELETE_KARIGAR: "workshop.karigars.edit",
+        APPLY_AHMEDABAD_RATES: "rates.board.update",
+      };
+      const needed = payloadPermission[String(pendingPayload.action)];
+      if (!needed || !can(session.permissions, needed)) {
+        return NextResponse.json({ error: "You do not have permission to approve this action" }, { status: 403 });
+      }
+    }
     if (
       (["CREATE_PRODUCTION_ORDER", "ASSIGN_WORK_TO_KARIGAR", "AI_DELETE_KARIGAR"].includes(String(pendingPayload.action))) &&
       !hasModuleAccess(session.user, "MANUFACTURING")

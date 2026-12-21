@@ -49,6 +49,7 @@ model Company {
   updatedAt           DateTime @updatedAt
 
   users               User[]
+  accessRoles         AccessRole[]
   metalRates          MetalRate[]
   products            Product[]
   customers           Customer[]
@@ -95,6 +96,13 @@ model User {
   canUseManufacturing Boolean      @default(true)
   canApproveSensitive Boolean      @default(false)
   isActive            Boolean      @default(true)
+  // Owner-managed access control. When customRoleId is set, that role's permissions
+  // replace the built-in template for `role`. Grants/denies are per-user overrides
+  // (deny wins). OWNER is always a super admin and ignores all of these.
+  customRoleId        String?
+  customRole          AccessRole?  @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
+  grantedPermissions  String[]     @default([])
+  deniedPermissions   String[]     @default([])
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 
@@ -103,6 +111,25 @@ model User {
   createdSales        SaleInvoice[]
   createdJobCards     JobCard[]
 
+  @@index([companyId])
+  @@index([customRoleId])
+}
+
+// Owner-defined roles (e.g. "Counter staff", "Senior karigar", "Store manager").
+// Permission entries are keys from src/lib/permissions.ts, wildcards allowed.
+model AccessRole {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  permissions String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       User[]
+
+  @@unique([companyId, name])
   @@index([companyId])
 }
 

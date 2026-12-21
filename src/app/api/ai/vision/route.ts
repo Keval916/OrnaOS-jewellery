@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { getVisionStatus, runRoboflowInference } from "@/lib/vision/roboflow";
+import { requireApiPermission } from "@/lib/access";
 
 const inferenceSchema = z.object({
   task: z.enum(["classification", "component_detection", "quality_inspection", "tray_counting"]),
@@ -15,6 +16,8 @@ export async function GET() {
   if (!session.user.aiEnabled || !hasModuleAccess(session.user, "AI_VISION") || !hasAiFeatureAccess(session.user, "AI_VISION")) {
     return NextResponse.json({ error: "AI Computer Vision is not licensed or enabled for this company" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "ai.vision.use", "workshop.quality.view");
+  if (permissionDenied) return permissionDenied;
   return NextResponse.json(getVisionStatus());
 }
 
@@ -24,6 +27,8 @@ export async function POST(req: Request) {
   if (!session.user.aiEnabled || !hasModuleAccess(session.user, "AI_VISION") || !hasAiFeatureAccess(session.user, "AI_VISION")) {
     return NextResponse.json({ error: "AI Computer Vision is not licensed or enabled for this company" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "ai.vision.use", "workshop.quality.run");
+  if (permissionDenied) return permissionDenied;
 
   const parsed = inferenceSchema.safeParse(await req.json());
   if (!parsed.success) {

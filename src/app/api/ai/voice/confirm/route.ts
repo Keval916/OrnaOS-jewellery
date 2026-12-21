@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { D, inferPurityPercent } from "@/lib/decimal";
 import { generateDocNo, generateJobCardNo } from "@/lib/utils";
 import { appendMetalLedger, writeAuditLog } from "@/lib/ledger";
+import { requireApiPermission } from "@/lib/access";
 
 const schema = z.object({
   transactionType: z.string(),
@@ -32,6 +33,9 @@ export async function POST(req: Request) {
     if (!session.user.canApproveSensitive) {
       return NextResponse.json({ error: "Sensitive transaction approval is required" }, { status: 403 });
     }
+    // Confirming a voice entry posts a metal ledger movement, so it needs the same right as doing it by hand.
+    const permissionDenied = requireApiPermission(session, "workshop.materials.issue");
+    if (permissionDenied) return permissionDenied;
 
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) {

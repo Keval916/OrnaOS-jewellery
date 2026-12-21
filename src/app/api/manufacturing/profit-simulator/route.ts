@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { simulateOrderProfitability } from "@/lib/manufacturing/profit-simulator";
+import { requireApiPermission } from "@/lib/access";
 
 const schema = z.object({
   metalOwnership: z.enum(["COMPANY_OWNED", "CUSTOMER_OWNED"]),
@@ -27,6 +28,8 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing module is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "workshop.gold_ledger.view");
+  if (permissionDenied) return permissionDenied;
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) {

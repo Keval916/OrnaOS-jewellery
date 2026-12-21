@@ -6,6 +6,7 @@ import { D, toFineWeight } from "@/lib/decimal";
 import { evaluateJobCardVariance } from "@/lib/ai/intelligence";
 import { generateDeterministicCode, generateJobCardNo } from "@/lib/utils";
 import { appendMetalLedger, writeAuditLog } from "@/lib/ledger";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET(req: Request) {
   const session = await getActiveSession();
@@ -13,6 +14,8 @@ export async function GET(req: Request) {
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "workshop.job_cards.view");
+  if (permissionDenied) return permissionDenied;
 
   const { searchParams } = new URL(req.url);
   const code = (searchParams.get("code") || "").trim();
@@ -60,6 +63,8 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "workshop.job_cards.update_stage");
+  if (permissionDenied) return permissionDenied;
 
   const parsed = advanceSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });

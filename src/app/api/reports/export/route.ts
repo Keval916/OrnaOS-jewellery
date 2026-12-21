@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { buildExcelWorkbook } from "@/lib/excel/generators";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET(req: Request) {
   const session = await getActiveSession();
@@ -13,9 +14,14 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unsupported report type" }, { status: 400 });
   }
   const requiredModule = type === "karigars" || type === "production" ? "MANUFACTURING" : "SHOWROOM";
-  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
-    return NextResponse.json({ error: "Report exports require an authorized role" }, { status: 403 });
-  }
+  const exportPermission: Record<string, string[]> = {
+    sales: ["sales.reports.export"],
+    stock: ["showroom.inventory.view"],
+    karigars: ["workshop.reports.export"],
+    production: ["workshop.reports.export"],
+  };
+  const exportDenied = requireApiPermission(session, ...exportPermission[type]);
+  if (exportDenied) return exportDenied;
   const userCanReadDataModule = requiredModule === "SHOWROOM"
     ? session.user.enableShowroom && session.user.canUseShowroom
     : session.user.enableManufacturing && session.user.canUseManufacturing;
