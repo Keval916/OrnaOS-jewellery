@@ -18,14 +18,22 @@ function hasConfiguredAuthSecret() {
 }
 
 export async function GET() {
-  const [companyCount, userCount] = await Promise.all([
-    prisma.company.count(),
-    prisma.user.count(),
-  ]);
-  return NextResponse.json({
-    needsSetup: companyCount === 0 && userCount === 0,
-    authReady: hasConfiguredAuthSecret(),
-  });
+  try {
+    const [companyCount, userCount] = await Promise.all([
+      prisma.company.count(),
+      prisma.user.count(),
+    ]);
+    return NextResponse.json({
+      needsSetup: companyCount === 0 && userCount === 0,
+      authReady: hasConfiguredAuthSecret(),
+    });
+  } catch (err) {
+    console.error("Setup status check failed:", err);
+    return NextResponse.json(
+      { error: "Database schema is not initialized yet. Run Prisma migrations against DATABASE_URL." },
+      { status: 500 },
+    );
+  }
 }
 
 export async function POST(req: Request) {
