@@ -43,6 +43,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { AiAssistantDrawer } from "@/components/ai/AiAssistantDrawer";
 import { VoiceEntryModal } from "@/components/ai/VoiceEntryModal";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import { ALL_APP_TABS, DEFAULT_KARIGAR_TABS } from "@/lib/permissions/tabs";
 
 export interface ShellUser {
@@ -438,6 +439,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* Chrome / Edge Installable Web App (PWA) Button */}
+            <PwaInstallButton />
+
             {/* Online / Offline Indicator */}
             <span
               title={isOnline ? "Online — Live rate & optional cloud AI available" : "Offline — Local database & manual workflows active"}

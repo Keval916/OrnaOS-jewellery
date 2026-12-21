@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import JsBarcode from "jsbarcode";
+import QRCode from "qrcode";
 import {
   Scale,
   Tag,
@@ -13,11 +15,13 @@ import {
   Sparkles,
   RefreshCw,
   Copy,
+  Download,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { generateTsplLabel, generateZplLabel } from "@/lib/smartweigh/labels";
 
 interface JewelleryTagRow {
   id: string;
@@ -29,6 +33,7 @@ interface JewelleryTagRow {
   stoneWeightG: string;
   netMetalWeightG: string;
   fineGoldEqG: string;
+  huid?: string | null;
   estimatedValue: string;
   source: string;
   reprintCount: number;
@@ -45,6 +50,7 @@ const PURITY_MAP: Record<string, number> = {
 
 export default function SmartWeighTaggingPage() {
   const [tags, setTags] = useState<JewelleryTagRow[]>([]);
+  const [selectedTag, setSelectedTag] = useState<JewelleryTagRow | null>(null);
   const [source, setSource] = useState<"SIMULATED_DEMO" | "MANUAL_ENTRY">("SIMULATED_DEMO");
   const [category, setCategory] = useState("Ring");
   const [itemName, setItemName] = useState("");
@@ -56,10 +62,12 @@ export default function SmartWeighTaggingPage() {
   const [huid, setHuid] = useState("");
   const [templateFormat, setTemplateFormat] = useState<"ZPL" | "TSPL">("ZPL");
   const [isStable, setIsStable] = useState(true);
-  const [labelPreview, setLabelPreview] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const barcodeSvgRef = useRef<SVGSVGElement | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState("");
 
   async function loadTags() {
     const res = await fetch("/api/smartweigh/tags");
@@ -74,6 +82,7 @@ export default function SmartWeighTaggingPage() {
   }, []);
 
   function simulateStableReading() {
+    setSelectedTag(null);
     setSource("SIMULATED_DEMO");
     setIsStable(false);
     setMsg("");
@@ -92,13 +101,143 @@ export default function SmartWeighTaggingPage() {
   const fineEqN = (netN * purityPct) / 100;
   const estValN = netN * Number(ratePerGram || 0) + netN * Number(makingChargeVal || 0);
 
+  // Active preview data (either a clicked saved tag from history OR the live form!)
+  const previewTag = selectedTag
+    ? {
+        tagCode: selectedTag.tagCode,
+        itemName: selectedTag.itemName,
+        category: selectedTag.category,
+        purityLabel: selectedTag.purityLabel,
+        grossWeightG: Number(selectedTag.grossWeightG).toFixed(3),
+        stoneWeightG: Number(selectedTag.stoneWeightG).toFixed(3),
+        netMetalWeightG: Number(selectedTag.netMetalWeightG).toFixed(3),
+        fineGoldEqG: Number(selectedTag.fineGoldEqG).toFixed(3),
+        huid: selectedTag.huid || "",
+        estimatedValue: Math.round(Number(selectedTag.estimatedValue)),
+      }
+    : {
+        tagCode: `JW-${category.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, "X")}-NEW`,
+        itemName: itemName.trim() || `${purityLabel} ${category}`,
+        category,
+        purityLabel,
+        grossWeightG: grossN.toFixed(3),
+        stoneWeightG: stoneN.toFixed(3),
+        netMetalWeightG: netN.toFixed(3),
+        fineGoldEqG: fineEqN.toFixed(3),
+        huid: huid.trim(),
+        estimatedValue: Math.round(estValN),
+      };
+
+  // Live ZPL / TSPL printer command (always ready to copy/download!)
+  const livePrinterPayload = (templateFormat === "TSPL" ? generateTsplLabel : generateZplLabel)({
+    tagCode: previewTag.tagCode,
+    barcodeValue: previewTag.tagCode,
+    itemName: previewTag.itemName,
+    category: previewTag.category,
+    purityLabel: previewTag.purityLabel,
+    grossWeightG: previewTag.grossWeightG,
+    stoneWeightG: previewTag.stoneWeightG,
+    netMetalWeightG: previewTag.netMetalWeightG,
+    fineGoldEqG: previewTag.fineGoldEqG,
+    huid: previewTag.huid || undefined,
+    makingChargeText: `MC:₹${makingChargeVal}/g`,
+    companyName: "OrnaOS",
+  });
+
+  // Render REAL SCANNABLE Code128 Barcode + QR Code
+  useEffect(() => {
+    if (barcodeSvgRef.current) {
+      try {
+        JsBarcode(barcodeSvgRef.current, previewTag.tagCode, {
+          format: "CODE128",
+          displayValue: false,
+          width: 1.8,
+          height: 36,
+          margin: 0,
+          background: "#FFFFFF",
+          lineColor: "#0F172A",
+        });
+      } catch {
+        // ignore invalid transient code
+      }
+    }
+    const qrPayload = JSON.stringify({
+      t: previewTag.tagCode,
+      p: previewTag.purityLabel,
+      g: previewTag.grossWeightG,
+      n: previewTag.netMetalWeightG,
+      f: previewTag.fineGoldEqG,
+    });
+    void QRCode.toDataURL(qrPayload, { width: 88, margin: 1 })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(""));
+  }, [previewTag.tagCode, previewTag.purityLabel, previewTag.grossWeightG, previewTag.netMetalWeightG, previewTag.fineGoldEqG]);
+
+  function openLabelPrintWindow() {
+    const svgHtml = barcodeSvgRef.current?.outerHTML ?? "";
+    const w = window.open("", "_blank", "width=460,height=300");
+    if (!w) {
+      setErr("Popup blocked — please allow popups to print the jewellery tag.");
+      return;
+    }
+    w.document.write(`<!doctype html>
+<html>
+<head>
+  <title>Print Tag ${previewTag.tagCode}</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 12px; display: flex; justify-content: center; }
+    .tag { width: 320px; border: 1.5px solid #1e293b; border-radius: 8px; padding: 10px 12px; }
+    .row { display: flex; justify-content: space-between; align-items: center; }
+    .code { font-family: monospace; font-weight: 700; font-size: 13px; color: #312e81; }
+    .badge { font-size: 10px; font-weight: 700; border: 1px solid #b45309; padding: 1px 6px; border-radius: 99px; }
+    .name { font-size: 12px; font-weight: 600; margin: 4px 0 6px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: 10px; margin-bottom: 6px; }
+    .box { border: 1px solid #cbd5e1; border-radius: 4px; padding: 3px; text-align: center; }
+    .media { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+    svg { max-width: 210px; height: 38px; }
+    img { width: 58px; height: 58px; }
+    @media print { body { margin: 0; } }
+  </style>
+</head>
+<body onload="window.print()">
+  <div class="tag">
+    <div class="row"><span class="code">${previewTag.tagCode}</span><span class="badge">${previewTag.purityLabel}</span></div>
+    <div class="name">${previewTag.itemName}</div>
+    <div class="grid">
+      <div class="box"><div>Gross</div><b>${previewTag.grossWeightG}g</b></div>
+      <div class="box"><div>Stone</div><b>${previewTag.stoneWeightG}g</b></div>
+      <div class="box"><div>Net</div><b>${previewTag.netMetalWeightG}g</b></div>
+    </div>
+    <div class="row" style="font-size:10px;">
+      <span>Fine: <b>${previewTag.fineGoldEqG}g</b></span>
+      <span>${previewTag.huid ? "HUID: " + previewTag.huid : ""}</span>
+      <b>₹${previewTag.estimatedValue.toLocaleString("en-IN")}</b>
+    </div>
+    <div class="media">${svgHtml}${qrDataUrl ? `<img src="${qrDataUrl}" alt="QR"/>` : ""}</div>
+  </div>
+</body>
+</html>`);
+    w.document.close();
+  }
+
+  function downloadPrinterFile() {
+    const ext = templateFormat === "TSPL" ? "tspl" : "zpl";
+    const blob = new Blob([livePrinterPayload], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${previewTag.tagCode}.${ext}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setMsg(`Downloaded ${previewTag.tagCode}.${ext} for direct thermal printing.`);
+  }
+
   async function captureAndGenerateTag(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setMsg("");
     setErr("");
     try {
-      // 1. Save measurement record with idempotency key
       const mRes = await fetch("/api/smartweigh/measurements", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -119,7 +258,6 @@ export default function SmartWeighTaggingPage() {
         return;
       }
 
-      // 2. Generate unique tag & thermal print job
       const tRes = await fetch("/api/smartweigh/tags", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -146,8 +284,8 @@ export default function SmartWeighTaggingPage() {
         return;
       }
 
-      setLabelPreview(tJson.labelPreview || "");
-      setMsg(`Created unique tag ${tJson.tag.tagCode} (${Number(tJson.tag.netMetalWeightG).toFixed(3)}g net) and queued ${templateFormat} print job.`);
+      setSelectedTag(tJson.tag);
+      setMsg(`Created scannable tag ${tJson.tag.tagCode} (${Number(tJson.tag.netMetalWeightG).toFixed(3)}g net) and queued ${templateFormat} print job.`);
       setItemName("");
       setHuid("");
       await loadTags();
@@ -156,16 +294,16 @@ export default function SmartWeighTaggingPage() {
     }
   }
 
-  async function reprintTag(tagId: string) {
+  async function reprintTag(tag: JewelleryTagRow) {
     const res = await fetch("/api/smartweigh/tags", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "REPRINT_TAG", tagId, templateFormat }),
+      body: JSON.stringify({ action: "REPRINT_TAG", tagId: tag.id, templateFormat }),
     });
     const d = await res.json();
     if (res.ok) {
-      setLabelPreview(d.labelPreview || "");
-      setMsg(`Reprint #${d.tag.reprintCount} queued for ${d.tag.tagCode} (audit logged).`);
+      setSelectedTag(d.tag);
+      setMsg(`Loaded & queued reprint #${d.tag.reprintCount} for ${d.tag.tagCode} (audit logged).`);
       await loadTags();
     }
   }
@@ -179,7 +317,7 @@ export default function SmartWeighTaggingPage() {
             Orna SmartWeigh — Automatic Jewellery Tagging
           </h1>
           <p className="text-xs text-slate-500">
-            Capture stable weight, deduct verified stone weight, compute fine-gold equivalent &amp; valuation, and generate ZPL/TSPL jewellery tags.
+            Weigh item → verify purity &amp; stone deduction → generate real scannable Code128 + QR jewellery tag → print directly.
           </p>
         </div>
         <Button asChild size="sm" variant="outline">
@@ -215,7 +353,6 @@ export default function SmartWeighTaggingPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={captureAndGenerateTag} className="space-y-4">
-              {/* Big weight readout */}
               <div className="rounded-2xl border border-slate-200 bg-slate-900 text-white p-5 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <p className="text-[11px] uppercase tracking-wider text-slate-400">
@@ -229,7 +366,7 @@ export default function SmartWeighTaggingPage() {
                   <Button type="button" variant="outline" className="bg-white/10 text-white border-white/20 hover:bg-white/20" onClick={simulateStableReading}>
                     <Sparkles className="h-3.5 w-3.5 text-[#F5E1B8]" /> Simulate Dev Reading
                   </Button>
-                  <Button type="button" variant="outline" className="bg-white/10 text-white border-white/20 hover:bg-white/20" onClick={() => setSource("MANUAL_ENTRY")}>
+                  <Button type="button" variant="outline" className="bg-white/10 text-white border-white/20 hover:bg-white/20" onClick={() => { setSelectedTag(null); setSource("MANUAL_ENTRY"); }}>
                     Manual Entry Mode
                   </Button>
                 </div>
@@ -238,7 +375,7 @@ export default function SmartWeighTaggingPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-slate-600">Category</label>
-                  <select className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={category} onChange={(e) => setCategory(e.target.value)}>
+                  <select className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={category} onChange={(e) => { setSelectedTag(null); setCategory(e.target.value); }}>
                     <option>Ring</option>
                     <option>Bangle</option>
                     <option>Necklace</option>
@@ -246,33 +383,34 @@ export default function SmartWeighTaggingPage() {
                     <option>Pendant</option>
                     <option>Chain</option>
                     <option>Bracelet</option>
+                    <option>Mangalsutra</option>
                     <option>Coin</option>
                   </select>
                 </div>
                 <div className="sm:col-span-2">
                   <label className="text-slate-600">Item Name / Description</label>
-                  <Input className="mt-1" placeholder="e.g. Floral 22K Ladies Ring" value={itemName} onChange={(e) => setItemName(e.target.value)} />
+                  <Input className="mt-1" placeholder="e.g. Floral 22K Ladies Ring" value={itemName} onChange={(e) => { setSelectedTag(null); setItemName(e.target.value); }} />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="text-slate-600">Gross Weight (g) *</label>
-                  <Input className="mt-1 tabular-nums" type="number" step="0.001" min="0" value={grossWeight} onChange={(e) => setGrossWeight(e.target.value)} required />
+                  <Input className="mt-1 tabular-nums" type="number" step="0.001" min="0" value={grossWeight} onChange={(e) => { setSelectedTag(null); setGrossWeight(e.target.value); }} required />
                 </div>
                 <div>
                   <label className="text-slate-600">Stone / Non-Metal (g)</label>
-                  <Input className="mt-1 tabular-nums" type="number" step="0.001" min="0" value={stoneWeight} onChange={(e) => setStoneWeight(e.target.value)} />
+                  <Input className="mt-1 tabular-nums" type="number" step="0.001" min="0" value={stoneWeight} onChange={(e) => { setSelectedTag(null); setStoneWeight(e.target.value); }} />
                 </div>
                 <div>
                   <label className="text-slate-600">Verified Purity</label>
-                  <select className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={purityLabel} onChange={(e) => setPurityLabel(e.target.value)}>
+                  <select className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={purityLabel} onChange={(e) => { setSelectedTag(null); setPurityLabel(e.target.value); }}>
                     {Object.keys(PURITY_MAP).map((k) => <option key={k}>{k}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="text-slate-600">HUID (Optional)</label>
-                  <Input className="mt-1" placeholder="6-char HUID" value={huid} onChange={(e) => setHuid(e.target.value)} />
+                  <Input className="mt-1" placeholder="6-char HUID" value={huid} onChange={(e) => { setSelectedTag(null); setHuid(e.target.value); }} />
                 </div>
               </div>
 
@@ -317,77 +455,80 @@ export default function SmartWeighTaggingPage() {
           </CardContent>
         </Card>
 
+        {/* Live Scannable Visual Jewellery Tag Preview */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-1.5"><Printer className="h-4 w-4 text-[#4F46E5]" /> Visual Jewellery Tag Preview</CardTitle>
-            <CardDescription>Live preview updates as you weigh &amp; enter details ({templateFormat})</CardDescription>
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-1.5">
+                <Printer className="h-4 w-4 text-[#4F46E5]" /> Live Scannable Tag
+              </CardTitle>
+              {selectedTag && (
+                <Badge variant="success" className="text-[10px]">Saved Tag</Badge>
+              )}
+            </div>
+            <CardDescription>
+              Real Code128 barcode + QR code ({templateFormat}). Click any saved row below to preview &amp; print.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-xs">
-            {/* Live Visual Jewellery Tag Card */}
             <div className="rounded-xl border-2 border-dashed border-[#C9A35C]/70 bg-gradient-to-br from-amber-50/60 via-white to-slate-50 p-3.5 shadow-2xs">
               <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
                 <span className="font-mono font-bold text-[#4F46E5] text-[12px]">
-                  {`JW-${category.slice(0, 3).toUpperCase()}-NEW`}
+                  {previewTag.tagCode}
                 </span>
-                <Badge variant="gold" className="text-[10px]">{purityLabel}</Badge>
+                <Badge variant="gold" className="text-[10px]">{previewTag.purityLabel}</Badge>
               </div>
               <p className="mt-1.5 font-semibold text-slate-900 truncate">
-                {itemName.trim() || `${purityLabel} ${category}`}
+                {previewTag.itemName}
               </p>
               <div className="mt-2 grid grid-cols-3 gap-1.5 text-[10px] text-slate-700 tabular-nums">
                 <div className="rounded bg-white border border-slate-200 px-1.5 py-1 text-center">
                   <span className="block text-slate-400">Gross</span>
-                  <b>{grossN.toFixed(3)}g</b>
+                  <b>{previewTag.grossWeightG}g</b>
                 </div>
                 <div className="rounded bg-white border border-slate-200 px-1.5 py-1 text-center">
                   <span className="block text-slate-400">Stone</span>
-                  <b>{stoneN.toFixed(3)}g</b>
+                  <b>{previewTag.stoneWeightG}g</b>
                 </div>
                 <div className="rounded bg-white border border-slate-200 px-1.5 py-1 text-center">
                   <span className="block text-slate-400">Net</span>
-                  <b>{netN.toFixed(3)}g</b>
+                  <b>{previewTag.netMetalWeightG}g</b>
                 </div>
               </div>
               <div className="mt-2 flex items-center justify-between text-[10px] text-slate-600 tabular-nums">
-                <span>Fine: <b>{fineEqN.toFixed(3)}g</b></span>
-                <span>{huid.trim() ? `HUID: ${huid.trim()}` : "HUID: —"}</span>
-                <span className="font-bold text-emerald-700">₹{Math.round(estValN).toLocaleString("en-IN")}</span>
+                <span>Fine: <b>{previewTag.fineGoldEqG}g</b></span>
+                <span>{previewTag.huid ? `HUID: ${previewTag.huid}` : "HUID: —"}</span>
+                <span className="font-bold text-emerald-700">₹{previewTag.estimatedValue.toLocaleString("en-IN")}</span>
               </div>
-              {/* Stylized barcode strip preview */}
-              <div className="mt-2.5 flex h-8 items-end justify-center gap-[2px] rounded bg-white border border-slate-200 px-2 py-1">
-                {[3,1,2,1,3,2,1,1,3,1,2,2,1,3,1,2,1,3,2,1,2,1,3,1,2,1,3,2,1,1,2,3].map((w, i) => (
-                  <span
-                    key={i}
-                    className="h-full bg-slate-900"
-                    style={{ width: `${w}px` }}
-                  />
-                ))}
+              {/* REAL SCANNABLE CODE128 BARCODE + QR CODE */}
+              <div className="mt-2.5 flex items-center justify-between gap-2 rounded bg-white border border-slate-200 p-2">
+                <svg ref={barcodeSvgRef} className="max-w-[180px] h-9 flex-1" />
+                {qrDataUrl && <img src={qrDataUrl} alt="Tag QR Code" className="h-12 w-12 shrink-0" />}
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="outline" className="flex-1" onClick={() => window.print()}>
-                <Printer className="h-3.5 w-3.5" /> Print Label
+            <div className="grid grid-cols-3 gap-1.5">
+              <Button type="button" size="sm" onClick={openLabelPrintWindow}>
+                <Printer className="h-3.5 w-3.5" /> Print
               </Button>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="flex-1"
-                disabled={!labelPreview}
                 onClick={() => {
-                  if (labelPreview) {
-                    void navigator.clipboard.writeText(labelPreview);
-                    setMsg(`Copied raw ${templateFormat} command to clipboard for thermal printer.`);
-                  }
+                  void navigator.clipboard.writeText(livePrinterPayload);
+                  setMsg(`Copied ${templateFormat} code for ${previewTag.tagCode} to clipboard.`);
                 }}
               >
-                <Copy className="h-3.5 w-3.5" /> Copy {templateFormat}
+                <Copy className="h-3.5 w-3.5" /> Copy
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={downloadPrinterFile}>
+                <Download className="h-3.5 w-3.5" /> .{templateFormat.toLowerCase()}
               </Button>
             </div>
 
             <pre className="rounded-lg bg-slate-900 text-slate-100 p-2.5 text-[10px] font-mono overflow-x-auto max-h-[120px] whitespace-pre-wrap">
-              {labelPreview || `Raw ${templateFormat} printer code appears here after you click "Save Measurement & Generate Jewellery Tag" or "Reprint".`}
+              {livePrinterPayload}
             </pre>
 
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600 flex items-start gap-2">
@@ -401,7 +542,7 @@ export default function SmartWeighTaggingPage() {
       <Card>
         <CardHeader>
           <CardTitle>Recent Tagged Inventory ({tags.length})</CardTitle>
-          <CardDescription>Authorized reprinting logs audit history without duplicating stock</CardDescription>
+          <CardDescription>Click any row to load its real scannable barcode + QR tag preview</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto text-xs">
           <table className="w-full text-left">
@@ -418,7 +559,11 @@ export default function SmartWeighTaggingPage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {tags.map((t) => (
-                <tr key={t.id}>
+                <tr
+                  key={t.id}
+                  onClick={() => setSelectedTag(t)}
+                  className={`cursor-pointer hover:bg-indigo-50/50 transition-colors ${selectedTag?.id === t.id ? "bg-indigo-50/80" : ""}`}
+                >
                   <td className="py-2.5 pr-3 font-mono font-semibold text-[#4F46E5]">{t.tagCode}</td>
                   <td className="py-2.5 px-3">{t.itemName}</td>
                   <td className="py-2.5 px-3">{t.purityLabel}</td>
@@ -429,8 +574,8 @@ export default function SmartWeighTaggingPage() {
                   <td className="py-2.5 px-3">
                     <Badge variant={t.source === "SIMULATED_DEMO" ? "gold" : "secondary"}>{t.source}</Badge>
                   </td>
-                  <td className="py-2.5 pl-3 text-right">
-                    <Button size="sm" variant="outline" onClick={() => void reprintTag(t.id)}>
+                  <td className="py-2.5 pl-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    <Button size="sm" variant="outline" onClick={() => void reprintTag(t)}>
                       <RefreshCw className="h-3 w-3" /> Reprint ({t.reprintCount})
                     </Button>
                   </td>
