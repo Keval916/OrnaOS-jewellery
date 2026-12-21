@@ -53,8 +53,13 @@ export interface ShellUser {
   preferredLanguage: Lang;
   aiEnabled: boolean;
   showShowroom: boolean;
+  showSales: boolean;
+  /** Workshop module (kept as showManufacturing for the existing /manufacturing URL). */
   showManufacturing: boolean;
   showReports: boolean;
+  /** Owner is a super admin and sees everything; others see what their permissions allow. */
+  isSuperAdmin: boolean;
+  permissions: string[];
   showAccounts: boolean;
   showAiAssistant: boolean;
   showAiAutomation: boolean;
@@ -157,7 +162,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   }
 
   const showShowroom = user.showShowroom;
+  const showSales = user.showSales;
   const showManufacturing = user.showManufacturing;
+  const has = (key: string) => user.isSuperAdmin || user.permissions.includes(key);
   const showReports = user.showReports;
   const showAiAssistant = user.showAiAssistant;
   const showAiAutomation = user.showAiAutomation;
@@ -168,8 +175,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       title: "Core",
       items: [
         { href: "/", label: t(lang, "dashboard"), icon: LayoutDashboard },
-        { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
-        ...(showShowroom || showManufacturing ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
+        ...(has("rates.board.view") ? [{ href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp }] : []),
+        ...(user.showVision ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
         ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
       ],
     },
@@ -178,13 +185,23 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         {
           title: t(lang, "showroom"),
           items: [
-            { href: "/showroom/pos", label: t(lang, "posBilling"), icon: ShoppingBag },
-            { href: "/showroom/catalogue", label: t(lang, "catalogue"), icon: Gem },
-            { href: "/showroom/sales", label: t(lang, "sales"), icon: Receipt },
-            { href: "/showroom/purchases", label: t(lang, "purchases"), icon: FileScan },
-            { href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw },
-            { href: "/showroom/parties", label: t(lang, "parties"), icon: Users },
-            ...(showReports ? [{ href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 }] : []),
+            ...(has("showroom.catalogue.view") ? [{ href: "/showroom/catalogue", label: t(lang, "catalogue"), icon: Gem }] : []),
+            ...(has("showroom.purchases.view") ? [{ href: "/showroom/purchases", label: t(lang, "purchases"), icon: FileScan }] : []),
+            ...(has("showroom.exchange_repairs.view") ? [{ href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw }] : []),
+            ...(has("showroom.parties.view") ? [{ href: "/showroom/parties", label: t(lang, "parties"), icon: Users }] : []),
+            ...(showReports && has("showroom.inventory.view") ? [{ href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 }] : []),
+          ],
+        },
+      ]
+      : []),
+    ...(showSales
+      ? [
+        {
+          title: t(lang, "salesModule"),
+          items: [
+            ...(has("sales.pos.view") ? [{ href: "/sales/pos", label: t(lang, "posBilling"), icon: ShoppingBag }] : []),
+            ...(has("sales.invoices.view") || has("sales.returns.view") ? [{ href: "/sales/invoices", label: t(lang, "sales"), icon: Receipt }] : []),
+            ...(showReports && has("sales.reports.view") ? [{ href: "/sales/reports", label: t(lang, "salesReports"), icon: BarChart3 }] : []),
           ],
         },
       ]
@@ -192,17 +209,17 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     ...(showManufacturing
       ? [
         {
-          title: t(lang, "manufacturing"),
+          title: t(lang, "workshop"),
           items: [
             { href: "/manufacturing", label: t(lang, "mfgDashboard"), icon: Factory },
-            { href: "/manufacturing/orders", label: t(lang, "productionOrders"), icon: ClipboardList },
-            { href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: QrCode },
-            { href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban },
-            { href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale },
-            { href: "/manufacturing/intelligence", label: "Gold & Profit Hub", icon: Calculator },
-            { href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package },
-            { href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette },
-            ...(showReports ? [{ href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 }] : []),
+            ...(has("workshop.orders.view") ? [{ href: "/manufacturing/orders", label: t(lang, "productionOrders"), icon: ClipboardList }] : []),
+            ...(has("workshop.job_cards.view") ? [{ href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: QrCode }] : []),
+            ...(has("workshop.job_cards.view") ? [{ href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban }] : []),
+            ...(has("workshop.karigars.view") ? [{ href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale }] : []),
+            ...(has("workshop.gold_ledger.view") ? [{ href: "/manufacturing/intelligence", label: "Gold & Profit Hub", icon: Calculator }] : []),
+            ...(has("workshop.materials.view") ? [{ href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package }] : []),
+            ...(has("workshop.designs.view") ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
+            ...(showReports && has("workshop.reports.view") ? [{ href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 }] : []),
           ],
         },
       ]
@@ -437,45 +454,51 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                   className="absolute right-0 top-10 z-40 w-52 rounded-xl border border-slate-200 bg-white shadow-lg p-1.5 text-xs space-y-0.5"
                   onMouseLeave={() => setQuickOpen(false)}
                 >
-                  {showShowroom && (
-                    <>
-                      <Link href="/showroom/pos" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
-                        New POS Bill
-                      </Link>
-                      <Link href="/showroom/catalogue" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
-                        Add Jewellery Product
-                      </Link>
-                      {user.showVision && (
-                        <Link href="/showroom/purchases" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
-                          Scan Supplier Bill (OCR)
-                        </Link>
-                      )}
-                    </>
+                  {showSales && has("sales.pos.create") && (
+                    <Link href="/sales/pos" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      New POS Bill
+                    </Link>
                   )}
-                  {showManufacturing && (
-                    <>
-                      <Link href="/manufacturing/orders" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
-                        New Production Order
-                      </Link>
-                      <Link href="/manufacturing/karigars" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
-                        Issue Gold to Karigar
-                      </Link>
-                      <Link href="/manufacturing/designs" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
-                        Open 3D CAD Studio
-                      </Link>
-                      <Link href="/manufacturing/intelligence" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
-                        Profit &amp; Gold Simulator
-                      </Link>
-                    </>
+                  {showShowroom && has("showroom.catalogue.create") && (
+                    <Link href="/showroom/catalogue" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      Add Jewellery Product
+                    </Link>
                   )}
-                  {(showShowroom || showManufacturing) && (
+                  {showShowroom && user.showVision && has("showroom.purchases.create") && (
+                    <Link href="/showroom/purchases" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      Scan Supplier Bill (OCR)
+                    </Link>
+                  )}
+                  {showManufacturing && has("workshop.orders.create") && (
+                    <Link href="/manufacturing/orders" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      New Production Order
+                    </Link>
+                  )}
+                  {showManufacturing && has("workshop.materials.issue") && (
+                    <Link href="/manufacturing/karigars" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      Issue Gold to Karigar
+                    </Link>
+                  )}
+                  {showManufacturing && has("workshop.designs.view") && (
+                    <Link href="/manufacturing/designs" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      Open 3D CAD Studio
+                    </Link>
+                  )}
+                  {showManufacturing && has("workshop.gold_ledger.view") && (
+                    <Link href="/manufacturing/intelligence" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      Profit &amp; Gold Simulator
+                    </Link>
+                  )}
+                  {user.showVision && (
                     <Link href="/vision" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                       Roboflow Vision &amp; QC
                     </Link>
                   )}
-                  <Link href="/rates" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
-                    Live Gold &amp; Silver Rates
-                  </Link>
+                  {has("rates.board.view") && (
+                    <Link href="/rates" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      Live Gold &amp; Silver Rates
+                    </Link>
+                  )}
                 </div>
               )}
             </div>

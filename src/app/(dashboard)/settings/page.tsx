@@ -10,6 +10,8 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AccessControlPanel, type AccessRoleRow } from "@/components/settings/AccessControlPanel";
+import type { PermissionModule } from "@/lib/permissions";
 
 interface ManagedUser {
   id: string;
@@ -20,6 +22,9 @@ interface ManagedUser {
   canUseManufacturing: boolean;
   canApproveSensitive: boolean;
   isActive: boolean;
+  customRoleId: string | null;
+  grantedPermissions: string[];
+  deniedPermissions: string[];
 }
 
 interface AuditRow {
@@ -55,6 +60,9 @@ export default function SettingsPage() {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [backups, setBackups] = useState<Array<{ id: string; fileName: string; sizeBytes: string; status: string; createdAt: string }>>([]);
   const [auditLogs, setAuditLogs] = useState<AuditRow[]>([]);
+  const [accessRoles, setAccessRoles] = useState<AccessRoleRow[]>([]);
+  const [permissionCatalog, setPermissionCatalog] = useState<PermissionModule[]>([]);
+  const [roleTemplates, setRoleTemplates] = useState<Record<string, string[]>>({});
   const [msg, setMsg] = useState("");
   const [errMsg, setErrMsg] = useState("");
 
@@ -80,6 +88,9 @@ export default function SettingsPage() {
       setUsers(d.users || []);
       setBackups(d.backups || []);
       setAuditLogs(d.auditLogs || []);
+      setAccessRoles(d.accessRoles || []);
+      setPermissionCatalog(d.permissionCatalog || []);
+      setRoleTemplates(d.roleTemplates || {});
     }
   }
 
@@ -216,6 +227,7 @@ export default function SettingsPage() {
       <Tabs defaultValue="users">
         <TabsList>
           <TabsTrigger value="users">Users &amp; Passwords ({users.length})</TabsTrigger>
+          <TabsTrigger value="access">Access Control ({accessRoles.length} roles)</TabsTrigger>
           <TabsTrigger value="company">Company &amp; Modules</TabsTrigger>
           <TabsTrigger value="backups">Backups ({backups.length})</TabsTrigger>
           <TabsTrigger value="audit">Audit Log ({auditLogs.length})</TabsTrigger>
@@ -242,11 +254,11 @@ export default function SettingsPage() {
                 <div className="space-y-1.5 pt-1">
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={newUser.canUseShowroom} onChange={(e) => setNewUser({ ...newUser, canUseShowroom: e.target.checked })} />
-                    Showroom Access
+                    Showroom &amp; Sales Access
                   </label>
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={newUser.canUseManufacturing} onChange={(e) => setNewUser({ ...newUser, canUseManufacturing: e.target.checked })} />
-                    Manufacturing / 3D CAD Access
+                    Workshop / 3D CAD Access
                   </label>
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={newUser.canApproveSensitive} onChange={(e) => setNewUser({ ...newUser, canApproveSensitive: e.target.checked })} />
@@ -285,6 +297,16 @@ export default function SettingsPage() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="access">
+          <AccessControlPanel
+            users={users}
+            roles={accessRoles}
+            catalog={permissionCatalog}
+            templates={roleTemplates}
+            post={postJson}
+          />
         </TabsContent>
 
         <TabsContent value="company">
@@ -417,11 +439,11 @@ export default function SettingsPage() {
               <div className="space-y-1.5">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={editUser.canUseShowroom} onChange={(e) => setEditUser({ ...editUser, canUseShowroom: e.target.checked })} />
-                  Showroom Access
+                  Showroom &amp; Sales Access
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={editUser.canUseManufacturing} onChange={(e) => setEditUser({ ...editUser, canUseManufacturing: e.target.checked })} />
-                  Manufacturing / 3D CAD Access
+                  Workshop / 3D CAD Access
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={editUser.canApproveSensitive} onChange={(e) => setEditUser({ ...editUser, canApproveSensitive: e.target.checked })} />

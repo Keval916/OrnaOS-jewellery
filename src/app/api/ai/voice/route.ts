@@ -3,6 +3,7 @@ import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/aut
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 import { extractStructuredVoiceEntry, transcribeAudioWithWhisper } from "@/lib/ai/whisper";
+import { requireApiPermission } from "@/lib/access";
 import {
   geminiTranscribeAudio,
   geminiVoiceAgentTurn,
@@ -214,6 +215,8 @@ export async function POST(req: Request) {
     if (!hasModuleAccess(session.user, "MANUFACTURING")) {
       return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
     }
+    const permissionDenied = requireApiPermission(session, "ai.voice.use");
+    if (permissionDenied) return permissionDenied;
 
     const companyId = session.user.companyId;
     const ctx = await loadWorkshopContext(companyId);

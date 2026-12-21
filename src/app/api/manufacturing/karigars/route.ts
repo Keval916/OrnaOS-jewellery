@@ -4,6 +4,8 @@ import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D, inferPurityPercent } from "@/lib/decimal";
 import { appendMetalLedger, writeAuditLog } from "@/lib/ledger";
+import { requireApiPermission } from "@/lib/access";
+import { can } from "@/lib/permissions";
 
 export async function GET(req: Request) {
   const session = await getActiveSession();
@@ -11,6 +13,8 @@ export async function GET(req: Request) {
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "workshop.karigars.view", "workshop.job_cards.create", "workshop.orders.create", "workshop.materials.issue");
+  if (permissionDenied) return permissionDenied;
 
   const { searchParams } = new URL(req.url);
   const karigarType = (searchParams.get("type") || "").trim();
@@ -34,6 +38,13 @@ export async function GET(req: Request) {
     }),
   ]);
 
+  // Metal custody is sensitive: balances and the ledger need view_ledger.
+  if (!can(session.permissions, "workshop.karigars.view_ledger")) {
+    return NextResponse.json({
+      karigars: karigars.map((k) => ({ ...k, goldBalanceFineG: null })),
+      ledger: [],
+    });
+  }
   return NextResponse.json({ karigars, ledger });
 }
 
@@ -80,6 +91,14 @@ const schema = z.discriminatedUnion("action", [
   }),
 ]);
 
+// Deny by default: an action missing from this map cannot be executed.
+const ACTION_PERMISSIONS: Record<string, string[]> = {
+  CREATE_KARIGAR: ["workshop.karigars.create"],
+  UPDATE_KARIGAR: ["workshop.karigars.edit"],
+  DELETE_KARIGAR: ["workshop.karigars.edit"],
+  METAL_LEDGER_TX: ["workshop.materials.issue"],
+};
+
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -92,6 +111,8 @@ export async function POST(req: Request) {
 
   const companyId = session.user.companyId;
   const d = parsed.data;
+  const permissionDenied = requireApiPermission(session, ...(ACTION_PERMISSIONS[d.action] ?? []));
+  if (permissionDenied) return permissionDenied;
 
   if (d.action === "CREATE_KARIGAR") {
     const count = await prisma.karigar.count({ where: { companyId } });

@@ -3,6 +3,7 @@ import path from "path";
 import { NextResponse } from "next/server";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { resolveSafeUploadPath } from "@/lib/storage";
+import { can } from "@/lib/permissions";
 
 const MIME: Record<string, string> = {
   ".png": "image/png",
@@ -36,6 +37,16 @@ export async function GET(
       ? "CORE"
       : "SHOWROOM";
   if (!hasModuleAccess(session.user, requiredModule)) {
+    return NextResponse.json({ error: "File not found" }, { status: 404 });
+  }
+  const perms = session.permissions;
+  const fileAllowed =
+    segments[1] === "branding" ||
+    (segments[1] === "designs" && can(perms, "workshop.designs.view")) ||
+    (segments[1] === "products" &&
+      (can(perms, "showroom.catalogue.view") || can(perms, "sales.pos.view") || can(perms, "showroom.inventory.view") || can(perms, "workshop.job_cards.view"))) ||
+    (segments[1] === "documents" && can(perms, "showroom.purchases.view"));
+  if (!fileAllowed) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 

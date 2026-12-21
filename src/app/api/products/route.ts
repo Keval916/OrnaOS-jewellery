@@ -6,6 +6,7 @@ import { D, inferPurityPercent } from "@/lib/decimal";
 import { generateDeterministicCode } from "@/lib/utils";
 import { saveUploadedFile } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/ledger";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET(req: Request) {
   const session = await getActiveSession();
@@ -13,6 +14,8 @@ export async function GET(req: Request) {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "showroom.catalogue.view", "showroom.inventory.view", "sales.pos.view");
+  if (permissionDenied) return permissionDenied;
 
   const { searchParams } = new URL(req.url);
   const q = (searchParams.get("q") || "").trim();
@@ -68,6 +71,8 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "showroom.catalogue.create");
+  if (permissionDenied) return permissionDenied;
 
   const parsed = createProductSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -184,6 +189,8 @@ export async function PATCH(req: Request) {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "showroom.catalogue.edit", "showroom.inventory.adjust");
+  if (permissionDenied) return permissionDenied;
 
   const parsed = updateProductSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
@@ -241,6 +248,8 @@ export async function DELETE(req: Request) {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "showroom.catalogue.delete");
+  if (permissionDenied) return permissionDenied;
 
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");

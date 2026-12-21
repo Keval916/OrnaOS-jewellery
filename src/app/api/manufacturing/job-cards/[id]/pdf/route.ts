@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { generateJobCardPdf } from "@/lib/pdf/generators";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET(
   _req: Request,
@@ -12,6 +13,8 @@ export async function GET(
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "workshop.job_cards.view");
+  if (permissionDenied) return permissionDenied;
 
   const { id } = await context.params;
   const jc = await prisma.jobCard.findFirst({

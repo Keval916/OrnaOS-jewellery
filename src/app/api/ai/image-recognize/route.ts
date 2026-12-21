@@ -4,6 +4,7 @@ import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/aut
 import { prisma } from "@/lib/prisma";
 import { sha256Buffer } from "@/lib/storage";
 import { ollamaVision } from "@/lib/ai/ollama";
+import { requireApiPermission } from "@/lib/access";
 
 const schema = z.object({
   imageBase64: z.string().min(20),
@@ -16,6 +17,8 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "ai.vision.use", "showroom.catalogue.create");
+  if (permissionDenied) return permissionDenied;
   if (!session.user.aiEnabled) {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
   }

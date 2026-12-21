@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { generateTagSheetPdf } from "@/lib/pdf/generators";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET(req: Request) {
   const session = await getActiveSession();
@@ -9,6 +10,8 @@ export async function GET(req: Request) {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "showroom.catalogue.print_labels");
+  if (permissionDenied) return permissionDenied;
 
   const { searchParams } = new URL(req.url);
   const idsParam = searchParams.get("ids");

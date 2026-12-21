@@ -4,6 +4,7 @@ import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { inferPurityPercent } from "@/lib/decimal";
 import { writeAuditLog } from "@/lib/ledger";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -12,6 +13,8 @@ export async function GET() {
   if (!hasModuleAccess(session.user, "CORE") && !hasModuleAccess(session.user, "SHOWROOM") && !hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Unauthorized module access" }, { status: 403 });
   }
+  const viewDenied = requireApiPermission(session, "rates.board.view");
+  if (viewDenied) return viewDenied;
 
   const rates = await prisma.metalRate.findMany({
     where: { companyId: session.user.companyId },
@@ -40,15 +43,8 @@ const createRateSchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const canUpdateRates =
-    session.user.role === "OWNER" ||
-    session.user.role === "MANAGER" ||
-    hasModuleAccess(session.user, "SHOWROOM") ||
-    hasModuleAccess(session.user, "MANUFACTURING") ||
-    hasModuleAccess(session.user, "ACCOUNTS");
-  if (!canUpdateRates) {
-    return NextResponse.json({ error: "You do not have permission to update metal rates" }, { status: 403 });
-  }
+  const updateDenied = requireApiPermission(session, "rates.board.update");
+  if (updateDenied) return updateDenied;
 
   const parsed = createRateSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });

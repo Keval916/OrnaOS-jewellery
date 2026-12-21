@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { UserRole, LanguageCode } from "@prisma/client";
+import { resolvePermissions } from "@/lib/permissions";
 import {
   resolveCompanyLicense,
   type LicenseAiFeature,
@@ -231,11 +232,33 @@ export async function getActiveSession() {
     }),
     prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { preferredLanguage: true },
+      select: {
+        preferredLanguage: true,
+        role: true,
+        isActive: true,
+        companyId: true,
+        canUseShowroom: true,
+        canUseManufacturing: true,
+        canApproveSensitive: true,
+        grantedPermissions: true,
+        deniedPermissions: true,
+        customRole: { select: { permissions: true } },
+      },
     }),
     prisma.licenseRecord.findUnique({ where: { companyId: session.user.companyId } }),
   ]);
   if (!company) return null;
+  // Role and permission changes by the owner apply on the next request, and
+  // deactivated users lose access immediately instead of when their JWT expires.
+  if (!dbUser || !dbUser.isActive || dbUser.companyId !== company.id) return null;
+  const permissions = resolvePermissions({
+    role: dbUser.role,
+    customRolePermissions: dbUser.customRole?.permissions ?? null,
+    grantedPermissions: dbUser.grantedPermissions,
+    deniedPermissions: dbUser.deniedPermissions,
+    canUseShowroom: dbUser.canUseShowroom,
+    canUseManufacturing: dbUser.canUseManufacturing,
+  });
   const licenseEnvelope = licenseRecord
     ? { keyId: licenseRecord.keyId, payload: licenseRecord.payload, signature: licenseRecord.signature }
     : null;
@@ -246,9 +269,14 @@ export async function getActiveSession() {
   });
   return {
     ...session,
+    permissions,
     user: {
       ...session.user,
-      preferredLanguage: dbUser?.preferredLanguage ?? session.user.preferredLanguage,
+      role: dbUser.role,
+      canUseShowroom: dbUser.canUseShowroom,
+      canUseManufacturing: dbUser.canUseManufacturing,
+      canApproveSensitive: dbUser.canApproveSensitive,
+      preferredLanguage: dbUser.preferredLanguage ?? session.user.preferredLanguage,
       companyName: company.name,
       enableShowroom: company.enableShowroom,
       enableManufacturing: company.enableManufacturing,

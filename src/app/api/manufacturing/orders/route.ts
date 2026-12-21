@@ -7,6 +7,7 @@ import { generateDocNo, generateJobCardNo } from "@/lib/utils";
 import { computeProductionPlan } from "@/lib/ai/intelligence";
 import { appendMetalLedger, writeAuditLog } from "@/lib/ledger";
 import { ollamaChat } from "@/lib/ai/ollama";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -14,6 +15,8 @@ export async function GET() {
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "workshop.orders.view", "workshop.job_cards.create");
+  if (permissionDenied) return permissionDenied;
 
   const companyId = session.user.companyId;
   const [orders, designs, karigars] = await Promise.all([
@@ -70,6 +73,14 @@ const schema = z.discriminatedUnion("action", [
   }),
 ]);
 
+// Deny by default: an action missing from this map cannot be executed.
+const ACTION_PERMISSIONS: Record<string, string[]> = {
+  PLAN_PREVIEW: ["workshop.orders.view", "workshop.orders.create"],
+  CREATE_ORDER: ["workshop.orders.create"],
+  UPDATE_ORDER: ["workshop.orders.edit"],
+  DELETE_ORDER: ["workshop.orders.edit"],
+};
+
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -82,6 +93,8 @@ export async function POST(req: Request) {
 
   const companyId = session.user.companyId;
   const d = parsed.data;
+  const permissionDenied = requireApiPermission(session, ...(ACTION_PERMISSIONS[d.action] ?? []));
+  if (permissionDenied) return permissionDenied;
 
   if (d.action === "PLAN_PREVIEW") {
     const purityPct = inferPurityPercent(d.purityLabel);

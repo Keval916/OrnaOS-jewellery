@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { generateInvoicePdf } from "@/lib/pdf/generators";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET(
   _req: Request,
@@ -12,6 +13,8 @@ export async function GET(
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "sales.invoices.print");
+  if (permissionDenied) return permissionDenied;
 
   const { id } = await context.params;
   const invoice = await prisma.saleInvoice.findFirst({

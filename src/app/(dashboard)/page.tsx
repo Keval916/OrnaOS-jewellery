@@ -113,7 +113,7 @@ export default function ExecutiveDashboardPage() {
         <div className="flex flex-wrap items-center gap-2">
           {data.company.enableShowroom && (
             <Button asChild size="sm">
-              <Link href="/showroom/pos">
+              <Link href="/sales/pos">
                 <ShoppingBag className="h-3.5 w-3.5" /> Open POS Billing
               </Link>
             </Button>

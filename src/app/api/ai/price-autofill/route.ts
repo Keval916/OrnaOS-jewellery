@@ -4,6 +4,7 @@ import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/aut
 import { prisma } from "@/lib/prisma";
 import { CATEGORY_MAKING_DEFAULTS } from "@/lib/ai/tools";
 import { calculateJewelleryPrice } from "@/lib/decimal";
+import { requireApiPermission } from "@/lib/access";
 
 const schema = z.object({
   category: z.string().min(2),
@@ -17,6 +18,8 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "ai.assistant.use", "showroom.catalogue.create", "sales.pos.create");
+  if (permissionDenied) return permissionDenied;
   if (!session.user.aiEnabled) {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
   }

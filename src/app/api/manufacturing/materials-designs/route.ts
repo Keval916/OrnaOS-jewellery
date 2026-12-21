@@ -13,6 +13,8 @@ import {
   trianglesToAsciiStl,
 } from "@/lib/cad/generator";
 import { validateCadDesign } from "@/lib/cad/validation";
+import { requireApiPermission } from "@/lib/access";
+import { can } from "@/lib/permissions";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -20,6 +22,8 @@ export async function GET() {
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "workshop.materials.view", "workshop.designs.view", "workshop.scrap.view", "workshop.dispatch.view");
+  if (permissionDenied) return permissionDenied;
 
   const companyId = session.user.companyId;
   const [rawMaterials, scrapRecoveries, designs, dispatches] = await Promise.all([
@@ -34,7 +38,13 @@ export async function GET() {
     prisma.dispatchRecord.findMany({ where: { companyId }, orderBy: { dispatchedAt: "desc" }, take: 50 }),
   ]);
 
-  return NextResponse.json({ rawMaterials, scrapRecoveries, designs, dispatches });
+  const perms = session.permissions;
+  return NextResponse.json({
+    rawMaterials: can(perms, "workshop.materials.view") ? rawMaterials : [],
+    scrapRecoveries: can(perms, "workshop.scrap.view") ? scrapRecoveries : [],
+    designs: can(perms, "workshop.designs.view") ? designs : [],
+    dispatches: can(perms, "workshop.dispatch.view") ? dispatches : [],
+  });
 }
 
 const schema = z.discriminatedUnion("action", [
@@ -127,6 +137,19 @@ const schema = z.discriminatedUnion("action", [
   }),
 ]);
 
+// Deny by default: an action missing from this map cannot be executed.
+const ACTION_PERMISSIONS: Record<string, string[]> = {
+  UPSERT_RAW_MATERIAL: ["workshop.materials.create", "workshop.materials.edit"],
+  DELETE_RAW_MATERIAL: ["workshop.materials.edit"],
+  CREATE_DESIGN: ["workshop.designs.create"],
+  UPDATE_DESIGN: ["workshop.designs.edit"],
+  DELETE_DESIGN: ["workshop.designs.edit"],
+  GENERATE_CONCEPT: ["workshop.designs.create"],
+  GENERATE_MULTI_CONCEPTS: ["workshop.designs.create"],
+  CREATE_DISPATCH: ["workshop.dispatch.create"],
+  RECORD_SCRAP: ["workshop.scrap.record"],
+};
+
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -139,6 +162,8 @@ export async function POST(req: Request) {
 
   const companyId = session.user.companyId;
   const d = parsed.data;
+  const permissionDenied = requireApiPermission(session, ...(ACTION_PERMISSIONS[d.action] ?? []));
+  if (permissionDenied) return permissionDenied;
 
   if (
     (d.action === "GENERATE_CONCEPT" || d.action === "GENERATE_MULTI_CONCEPTS" || (d.action === "CREATE_DESIGN" && d.isAiConcept)) &&

@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
-    return NextResponse.json({ error: "Financial and audit records require an authorized role" }, { status: 403 });
-  }
+  const ledgerDenied = requireApiPermission(session, "accounts.ledger.view");
+  if (ledgerDenied) return ledgerDenied;
   if (!hasModuleAccess(session.user, "ACCOUNTS")) {
     return NextResponse.json({ error: "Accounts module is not licensed for this installation" }, { status: 403 });
   }

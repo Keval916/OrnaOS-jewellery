@@ -3,6 +3,7 @@ import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/aut
 import { prisma } from "@/lib/prisma";
 import { saveUploadedFile } from "@/lib/storage";
 import { extractPurchaseDocument, runLocalOcr } from "@/lib/ai/ocr";
+import { requireApiPermission } from "@/lib/access";
 
 export async function POST(req: Request) {
   const session = await getActiveSession();
@@ -10,6 +11,8 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "ai.vision.use", "showroom.purchases.create");
+  if (permissionDenied) return permissionDenied;
   if (!session.user.aiEnabled) {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
   }

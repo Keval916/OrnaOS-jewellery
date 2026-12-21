@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { D, calculateJewelleryPrice, toFineWeight } from "@/lib/decimal";
 import { generateDocNo } from "@/lib/utils";
 import { appendFinancialLedger, appendMetalLedger, writeAuditLog } from "@/lib/ledger";
+import { requireApiPermission } from "@/lib/access";
+import { can } from "@/lib/permissions";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -12,6 +14,8 @@ export async function GET() {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
+  const permissionDenied = requireApiPermission(session, "sales.invoices.view", "sales.returns.view", "sales.reports.view");
+  if (permissionDenied) return permissionDenied;
 
   const companyId = session.user.companyId;
   const [invoices, returns] = await Promise.all([
@@ -70,6 +74,12 @@ const createSaleSchema = z.object({
     .optional(),
 });
 
+// Deny by default: an action missing from this map cannot be executed.
+const ACTION_PERMISSIONS: Record<string, string[]> = {
+  CREATE_SALE: ["sales.pos.create"],
+  CREATE_RETURN: ["sales.returns.create"],
+};
+
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -82,6 +92,11 @@ export async function POST(req: Request) {
 
   const companyId = session.user.companyId;
   const d = parsed.data;
+  const permissionDenied = requireApiPermission(session, ...(ACTION_PERMISSIONS[d.action] ?? []));
+  if (permissionDenied) return permissionDenied;
+  if (d.action === "CREATE_SALE" && d.discountAmount > 0 && !can(session.permissions, "sales.pos.discount")) {
+    return NextResponse.json({ error: "You do not have permission to give discounts. Ask the owner to grant access." }, { status: 403 });
+  }
 
   if (d.action === "CREATE_RETURN" && d.returnData) {
     const rData = d.returnData;

@@ -5,16 +5,23 @@ import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/ledger";
 import { runDatabaseBackup } from "@/lib/worker/engine";
 import bcrypt from "bcryptjs";
+import { requireSuperAdmin } from "@/lib/access";
+import {
+  PERMISSION_CATALOG,
+  SYSTEM_ROLE_TEMPLATES,
+  hasAnyInModule,
+  resolvePermissions,
+  sanitizePermissionList,
+} from "@/lib/permissions";
 
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (session.user.role !== "OWNER") {
-    return NextResponse.json({ error: "Forbidden: Owner access required" }, { status: 403 });
-  }
+  const ownerDenied = requireSuperAdmin(session);
+  if (ownerDenied) return ownerDenied;
 
   const companyId = session.user.companyId;
-  const [company, users, stages, backups, auditLogs] = await Promise.all([
+  const [company, users, stages, backups, auditLogs, accessRoles] = await Promise.all([
     prisma.company.findUnique({ where: { id: companyId } }),
     prisma.user.findMany({
       where: { companyId },
@@ -28,6 +35,9 @@ export async function GET() {
         canUseManufacturing: true,
         canApproveSensitive: true,
         isActive: true,
+        customRoleId: true,
+        grantedPermissions: true,
+        deniedPermissions: true,
         createdAt: true,
       },
       orderBy: { createdAt: "asc" },
@@ -47,9 +57,23 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
       take: 50,
     }),
+    prisma.accessRole.findMany({
+      where: { companyId },
+      include: { _count: { select: { users: true } } },
+      orderBy: { name: "asc" },
+    }),
   ]);
 
   return NextResponse.json({
+    permissionCatalog: PERMISSION_CATALOG,
+    roleTemplates: SYSTEM_ROLE_TEMPLATES,
+    accessRoles: accessRoles.map((r) => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      permissions: r.permissions,
+      userCount: r._count.users,
+    })),
     company,
     users,
     stages,
@@ -66,6 +90,10 @@ const updateCompanySchema = z.object({
     "RESET_PASSWORD",
     "RUN_BACKUP",
     "UPDATE_STAGES",
+    "CREATE_ROLE",
+    "UPDATE_ROLE",
+    "DELETE_ROLE",
+    "SET_USER_ACCESS",
   ]),
   name: z.string().optional(),
   tagline: z.string().optional(),
@@ -78,6 +106,22 @@ const updateCompanySchema = z.object({
   varianceTolerancePct: z.number().optional(),
   defaultGstPct: z.number().optional(),
   userId: z.string().optional(),
+  roleId: z.string().optional(),
+  roleData: z
+    .object({
+      name: z.string().trim().min(2).max(60),
+      description: z.string().trim().max(240).optional(),
+      permissions: z.array(z.string().max(80)).max(200),
+    })
+    .optional(),
+  userAccess: z
+    .object({
+      role: z.enum(["MANAGER", "SALESPERSON", "KARIGAR", "ACCOUNTANT"]).optional(),
+      customRoleId: z.string().nullable().optional(),
+      grantedPermissions: z.array(z.string().max(80)).max(200).optional(),
+      deniedPermissions: z.array(z.string().max(80)).max(200).optional(),
+    })
+    .optional(),
   newPassword: z.string().min(8).max(128).optional(),
   user: z
     .object({
@@ -115,9 +159,8 @@ const updateCompanySchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (session.user.role !== "OWNER") {
-    return NextResponse.json({ error: "Forbidden: Owner access required" }, { status: 403 });
-  }
+  const ownerDenied = requireSuperAdmin(session);
+  if (ownerDenied) return ownerDenied;
 
   const body = await req.json();
   const parsed = updateCompanySchema.safeParse(body);
@@ -197,6 +240,17 @@ export async function POST(req: Request) {
     if (target.id === session.user.id && d.userPatch.isActive === false) {
       return NextResponse.json({ error: "Owner cannot deactivate their own active account." }, { status: 400 });
     }
+    const losesOwnerAccess =
+      target.role === "OWNER" &&
+      ((d.userPatch.role !== undefined && d.userPatch.role !== "OWNER") || d.userPatch.isActive === false);
+    if (losesOwnerAccess) {
+      const otherOwners = await prisma.user.count({
+        where: { companyId, role: "OWNER", isActive: true, id: { not: target.id } },
+      });
+      if (otherOwners === 0) {
+        return NextResponse.json({ error: "At least one active owner is required." }, { status: 400 });
+      }
+    }
     const updated = await prisma.user.update({
       where: { id: target.id },
       data: {
@@ -216,6 +270,136 @@ export async function POST(req: Request) {
       entityType: "User",
       entityId: updated.id,
       summary: `Updated permissions/status for ${updated.email} (${updated.role}, active=${updated.isActive})`,
+    });
+    return NextResponse.json({ user: updated });
+  }
+
+  if (d.action === "CREATE_ROLE" || d.action === "UPDATE_ROLE") {
+    if (!d.roleData) return NextResponse.json({ error: "Role details are required" }, { status: 400 });
+    const requested = [...new Set(d.roleData.permissions)];
+    const permissions = sanitizePermissionList(requested);
+    if (permissions.length !== requested.length) {
+      return NextResponse.json({ error: "One or more permissions are not recognised" }, { status: 400 });
+    }
+    const clash = await prisma.accessRole.findFirst({
+      where: { companyId, name: { equals: d.roleData.name, mode: "insensitive" }, ...(d.roleId ? { id: { not: d.roleId } } : {}) },
+      select: { id: true },
+    });
+    if (clash) return NextResponse.json({ error: "A role with this name already exists." }, { status: 409 });
+
+    if (d.action === "CREATE_ROLE") {
+      const role = await prisma.accessRole.create({
+        data: { companyId, name: d.roleData.name, description: d.roleData.description ?? null, permissions },
+      });
+      await writeAuditLog(prisma, {
+        companyId,
+        userId: session.user.id,
+        action: "CREATE_ACCESS_ROLE",
+        entityType: "AccessRole",
+        entityId: role.id,
+        summary: `Created role "${role.name}" with ${permissions.length} permission(s)`,
+        metadata: { permissions },
+      });
+      return NextResponse.json({ role });
+    }
+
+    if (!d.roleId) return NextResponse.json({ error: "roleId is required" }, { status: 400 });
+    const existing = await prisma.accessRole.findFirst({ where: { id: d.roleId, companyId } });
+    if (!existing) return NextResponse.json({ error: "Role not found" }, { status: 404 });
+    const role = await prisma.accessRole.update({
+      where: { id: existing.id },
+      data: { name: d.roleData.name, description: d.roleData.description ?? null, permissions },
+    });
+    await writeAuditLog(prisma, {
+      companyId,
+      userId: session.user.id,
+      action: "UPDATE_ACCESS_ROLE",
+      entityType: "AccessRole",
+      entityId: role.id,
+      summary: `Updated role "${role.name}" (${existing.permissions.length} -> ${permissions.length} permissions)`,
+      metadata: { before: existing.permissions, after: permissions },
+    });
+    return NextResponse.json({ role });
+  }
+
+  if (d.action === "DELETE_ROLE" && d.roleId) {
+    const existing = await prisma.accessRole.findFirst({
+      where: { id: d.roleId, companyId },
+      include: { _count: { select: { users: true } } },
+    });
+    if (!existing) return NextResponse.json({ error: "Role not found" }, { status: 404 });
+    if (existing._count.users > 0) {
+      return NextResponse.json(
+        { error: `${existing._count.users} user(s) still use this role. Reassign them first.` },
+        { status: 409 },
+      );
+    }
+    await prisma.accessRole.delete({ where: { id: existing.id } });
+    await writeAuditLog(prisma, {
+      companyId,
+      userId: session.user.id,
+      action: "DELETE_ACCESS_ROLE",
+      entityType: "AccessRole",
+      entityId: existing.id,
+      summary: `Deleted role "${existing.name}"`,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (d.action === "SET_USER_ACCESS" && d.userId && d.userAccess) {
+    const target = await prisma.user.findFirst({ where: { id: d.userId, companyId } });
+    if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (target.role === "OWNER") {
+      return NextResponse.json(
+        { error: "The owner is a super admin with full access. Access cannot be restricted." },
+        { status: 400 },
+      );
+    }
+    const a = d.userAccess;
+    const granted = a.grantedPermissions ? sanitizePermissionList(a.grantedPermissions) : undefined;
+    const denied = a.deniedPermissions ? sanitizePermissionList(a.deniedPermissions) : undefined;
+    if (
+      (a.grantedPermissions && granted!.length !== new Set(a.grantedPermissions).size) ||
+      (a.deniedPermissions && denied!.length !== new Set(a.deniedPermissions).size)
+    ) {
+      return NextResponse.json({ error: "One or more permissions are not recognised" }, { status: 400 });
+    }
+    const nextRoleId = a.customRoleId !== undefined ? a.customRoleId : target.customRoleId;
+    const nextRole = nextRoleId
+      ? await prisma.accessRole.findFirst({ where: { id: nextRoleId, companyId }, select: { permissions: true } })
+      : null;
+    if (nextRoleId && !nextRole) return NextResponse.json({ error: "Role not found" }, { status: 404 });
+    // Permissions are the source of truth. The legacy per-user module switches follow them,
+    // so a user is never left with permissions that a stale switch silently cancels.
+    const effective = resolvePermissions({
+      role: a.role ?? target.role,
+      customRolePermissions: nextRole?.permissions ?? null,
+      grantedPermissions: granted ?? target.grantedPermissions,
+      deniedPermissions: denied ?? target.deniedPermissions,
+    });
+    const updated = await prisma.user.update({
+      where: { id: target.id },
+      data: {
+        canUseShowroom: hasAnyInModule(effective, "showroom") || hasAnyInModule(effective, "sales"),
+        canUseManufacturing: hasAnyInModule(effective, "workshop"),
+        ...(a.role !== undefined ? { role: a.role } : {}),
+        ...(a.customRoleId !== undefined ? { customRoleId: a.customRoleId } : {}),
+        ...(granted ? { grantedPermissions: granted } : {}),
+        ...(denied ? { deniedPermissions: denied } : {}),
+      },
+      select: { id: true, email: true, role: true, customRoleId: true, grantedPermissions: true, deniedPermissions: true },
+    });
+    await writeAuditLog(prisma, {
+      companyId,
+      userId: session.user.id,
+      action: "SET_USER_ACCESS",
+      entityType: "User",
+      entityId: updated.id,
+      summary: `Changed access for ${updated.email}`,
+      metadata: {
+        before: { role: target.role, customRoleId: target.customRoleId, granted: target.grantedPermissions, denied: target.deniedPermissions },
+        after: { role: updated.role, customRoleId: updated.customRoleId, granted: updated.grantedPermissions, denied: updated.deniedPermissions },
+      },
     });
     return NextResponse.json({ user: updated });
   }

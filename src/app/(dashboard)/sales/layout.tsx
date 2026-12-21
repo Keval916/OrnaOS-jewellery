@@ -1,0 +1,10 @@
+import { notFound, redirect } from "next/navigation";
+import { getActiveSession } from "@/lib/auth";
+import { hasAreaAccess } from "@/lib/access";
+
+export default async function SalesLayout({ children }: { children: React.ReactNode }) {
+  const session = await getActiveSession();
+  if (!session) redirect("/login");
+  if (!hasAreaAccess(session, "sales")) notFound();
+  return children;
+}

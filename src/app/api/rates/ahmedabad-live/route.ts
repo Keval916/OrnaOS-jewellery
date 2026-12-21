@@ -3,6 +3,7 @@ import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { fetchAhmedabadLiveRates } from "@/lib/rates/ahmedabad";
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/ledger";
+import { requireApiPermission } from "@/lib/access";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -11,6 +12,8 @@ export async function GET() {
   if (!hasModuleAccess(session.user, "CORE") && !hasModuleAccess(session.user, "SHOWROOM") && !hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Unauthorized module access" }, { status: 403 });
   }
+  const viewDenied = requireApiPermission(session, "rates.board.view");
+  if (viewDenied) return viewDenied;
 
   const live = await fetchAhmedabadLiveRates();
   return NextResponse.json(live);
@@ -19,15 +22,8 @@ export async function GET() {
 export async function POST() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const canSyncRates =
-    session.user.role === "OWNER" ||
-    session.user.role === "MANAGER" ||
-    hasModuleAccess(session.user, "SHOWROOM") ||
-    hasModuleAccess(session.user, "MANUFACTURING") ||
-    hasModuleAccess(session.user, "ACCOUNTS");
-  if (!canSyncRates) {
-    return NextResponse.json({ error: "You do not have permission to sync live metal rates" }, { status: 403 });
-  }
+  const syncDenied = requireApiPermission(session, "rates.board.update");
+  if (syncDenied) return syncDenied;
 
   const live = await fetchAhmedabadLiveRates();
   if (!live.ok) {

@@ -2,14 +2,16 @@ import { NextResponse } from "next/server";
 import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
+import { can } from "@/lib/permissions";
 
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const companyId = session.user.companyId;
-  const canUseShowroom = hasModuleAccess(session.user, "SHOWROOM");
-  const canUseManufacturing = hasModuleAccess(session.user, "MANUFACTURING");
+  const perms = session.permissions;
+  const canUseShowroom = hasModuleAccess(session.user, "SHOWROOM") && (can(perms, "sales.invoices.view") || can(perms, "sales.reports.view") || can(perms, "showroom.inventory.view"));
+  const canUseManufacturing = hasModuleAccess(session.user, "MANUFACTURING") && (can(perms, "workshop.job_cards.view") || can(perms, "workshop.karigars.view") || can(perms, "workshop.orders.view"));
   const canUseAutomation = hasModuleAccess(session.user, "AI_AUTOMATION") && hasAiFeatureAccess(session.user, "AI_AUTOMATION");
   const canUseAnalytics = hasModuleAccess(session.user, "AI_ASSISTANT") && hasAiFeatureAccess(session.user, "AI_ADVANCED_ANALYTICS");
   const alertEntities = [

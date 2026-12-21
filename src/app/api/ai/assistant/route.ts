@@ -4,6 +4,7 @@ import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/aut
 import { APPROVED_AI_TOOLS, type AiToolContext } from "@/lib/ai/tools";
 import { ollamaChat } from "@/lib/ai/ollama";
 import { inspectPromptSafety } from "@/lib/security";
+import { requireApiPermission } from "@/lib/access";
 
 const schema = z.object({
   message: z.string().min(1),
@@ -155,6 +156,8 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "AI_ASSISTANT") || !hasAiFeatureAccess(session.user, "AI_TEXT")) {
     return NextResponse.json({ error: "AI assistant is not included in this license" }, { status: 403 });
   }
+  const assistantDenied = requireApiPermission(session, "ai.assistant.use");
+  if (assistantDenied) return assistantDenied;
 
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: "Message required" }, { status: 400 });
@@ -215,6 +218,27 @@ Return JSON ONLY: { "toolName": string, "args": object }`;
       // Keep deterministic choice
     }
   }
+
+  // The assistant must never do more than the signed-in user could do by hand.
+  // Deny by default: a tool missing from this map cannot run.
+  const TOOL_PERMISSIONS: Record<string, string[]> = {
+    create_karigar: ["workshop.karigars.create"],
+    update_karigar: ["workshop.karigars.edit"],
+    delete_karigar: ["workshop.karigars.edit"],
+    find_free_karigars_and_assign: ["workshop.orders.create"],
+    audit_gold_loss_and_alert: ["workshop.gold_ledger.view"],
+    smart_price_autofill: ["showroom.catalogue.view", "sales.pos.view"],
+    sync_ahmedabad_live_rates: ["rates.board.update"],
+    get_todays_sales: ["sales.invoices.view"],
+    get_pending_production_orders: ["workshop.orders.view"],
+    get_karigar_gold_balance: ["workshop.karigars.view_ledger"],
+    search_products_under_budget: ["showroom.catalogue.view", "sales.pos.view"],
+    get_slow_moving_products: ["showroom.inventory.view"],
+    draft_manufacturing_order: ["workshop.orders.create"],
+    get_daily_business_report: ["sales.reports.view", "workshop.reports.view", "accounts.ledger.view"],
+  };
+  const toolDenied = requireApiPermission(session, ...(TOOL_PERMISSIONS[chosen.toolName] ?? []));
+  if (toolDenied) return toolDenied;
 
   const manufacturingTools = new Set([
     "create_karigar",

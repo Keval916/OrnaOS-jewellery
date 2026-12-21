@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
+import { hasAreaAccess } from "@/lib/access";
+import { can, canAny } from "@/lib/permissions";
 import { AppShell } from "@/components/layout/AppShell";
 import type { Lang } from "@/lib/i18n/dictionaries";
 
@@ -9,24 +11,34 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect("/login");
   }
 
+  const perms = session.permissions;
+  const user = session.user;
+
   return (
     <AppShell
       user={{
-        id: session.user.id,
-        name: session.user.name,
-        email: session.user.email,
-        companyName: session.user.companyName,
-        role: session.user.role,
-        preferredLanguage: (session.user.preferredLanguage as Lang) || "en",
-        aiEnabled: session.user.aiEnabled,
-        showShowroom: hasModuleAccess(session.user, "SHOWROOM"),
-        showManufacturing: hasModuleAccess(session.user, "MANUFACTURING"),
-        showReports: hasModuleAccess(session.user, "REPORTS"),
-        showAccounts: ["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role) && hasModuleAccess(session.user, "ACCOUNTS"),
-        showAiAssistant: session.user.aiEnabled && hasModuleAccess(session.user, "AI_ASSISTANT") && hasAiFeatureAccess(session.user, "AI_TEXT"),
-        showAiAutomation: session.user.aiEnabled && hasModuleAccess(session.user, "AI_AUTOMATION") && hasAiFeatureAccess(session.user, "AI_AUTOMATION"),
-        showVoice: session.user.aiEnabled && hasModuleAccess(session.user, "AI_VOICE") && hasAiFeatureAccess(session.user, "AI_VOICE_INPUT"),
-        showVision: session.user.aiEnabled && hasModuleAccess(session.user, "AI_VISION") && hasAiFeatureAccess(session.user, "AI_VISION"),
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        companyName: user.companyName,
+        role: user.role,
+        preferredLanguage: (user.preferredLanguage as Lang) || "en",
+        aiEnabled: user.aiEnabled,
+        isSuperAdmin: perms.isSuperAdmin,
+        permissions: [...perms.keys],
+        showShowroom: hasAreaAccess(session, "showroom"),
+        showSales: hasAreaAccess(session, "sales"),
+        showManufacturing: hasAreaAccess(session, "workshop"),
+        showReports: hasModuleAccess(user, "REPORTS"),
+        showAccounts: can(perms, "accounts.ledger.view") && hasModuleAccess(user, "ACCOUNTS"),
+        showAiAssistant: user.aiEnabled && can(perms, "ai.assistant.use") && hasModuleAccess(user, "AI_ASSISTANT") && hasAiFeatureAccess(user, "AI_TEXT"),
+        showAiAutomation: user.aiEnabled && can(perms, "ai.automation.view") && hasModuleAccess(user, "AI_AUTOMATION") && hasAiFeatureAccess(user, "AI_AUTOMATION"),
+        showVoice: user.aiEnabled && can(perms, "ai.voice.use") && hasModuleAccess(user, "AI_VOICE") && hasAiFeatureAccess(user, "AI_VOICE_INPUT"),
+        showVision:
+          user.aiEnabled &&
+          canAny(perms, ["ai.vision.use", "workshop.quality.view"]) &&
+          hasModuleAccess(user, "AI_VISION") &&
+          hasAiFeatureAccess(user, "AI_VISION"),
       }}
     >
       {children}
