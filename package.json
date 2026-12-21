@@ -1,8 +1,10 @@
 {
   "name": "ornaos",
+  "main": "electron/main.cjs",
+  "author": "Nexovio Digital Solutions",
   "version": "1.0.0",
   "private": true,
-  "description": "OrnaOS — AI-Powered Jewellery Management Software by Nexovio Digital Solutions",
+  "description": "OrnaOS \u2014 AI-Powered Jewellery Management Software by Nexovio Digital Solutions",
   "scripts": {
     "dev": "node scripts/ensure-local-postgres.mjs && next dev --turbopack",
     "build": "node -e \"require('fs').rmSync('.next-prod',{recursive:true,force:true})\" && next build --turbopack",
