@@ -12,6 +12,7 @@ export interface DiagnosticIssue {
     | "INVOICE_TOTAL_CHECK"
     | "PRODUCT_WEIGHT_CALC"
     | "OVERDUE_JOB_CARD"
+    | "FREE_KARIGAR_AVAILABLE"
     | "LOW_STOCK_ALERT";
   severity: DiagnosticSeverity;
   title: string;
@@ -51,10 +52,10 @@ export async function runAiIssueDiagnostics(companyId: string): Promise<Diagnost
   });
   const tolerancePct = D(company?.varianceTolerancePct ?? 1.5);
 
-  const [karigars, ledgerEntries, latest24k, jobCards, products, invoices] = await Promise.all([
+  const [karigars, ledgerEntries, latest24k, jobCards, products, invoices, pendingOrdersCount] = await Promise.all([
     prisma.karigar.findMany({
       where: { companyId, isActive: true },
-      select: { id: true, code: true, name: true, goldBalanceFineG: true },
+      select: { id: true, code: true, name: true, goldBalanceFineG: true, maxConcurrentJobs: true, specialty: true },
     }),
     prisma.metalLedgerEntry.findMany({
       where: { companyId, karigarId: { not: null } },
@@ -97,6 +98,9 @@ export async function runAiIssueDiagnostics(companyId: string): Promise<Diagnost
       },
       orderBy: { soldAt: "desc" },
       take: 100,
+    }),
+    prisma.productionOrder.count({
+      where: { companyId, status: { in: ["PLANNED", "IN_PROGRESS"] } },
     }),
   ]);
 
@@ -198,6 +202,37 @@ export async function runAiIssueDiagnostics(companyId: string): Promise<Diagnost
         actionUrl: "/manufacturing/board",
         autoFixable: false,
         recommendedFix: "Reassign to a free karigar or escalate stage follow-up on Production Board.",
+      });
+    }
+  }
+
+  // 2b. Free / Idle Karigar Notification Watchdog
+  const activeCountByKarigar = new Map<string, number>();
+  for (const j of jobCards) {
+    if (j.currentStage !== "COMPLETED" && j.karigarId) {
+      activeCountByKarigar.set(j.karigarId, (activeCountByKarigar.get(j.karigarId) ?? 0) + 1);
+    }
+  }
+  for (const k of karigars) {
+    const activeCount = activeCountByKarigar.get(k.id) ?? 0;
+    const freeSlots = Math.max(0, k.maxConcurrentJobs - activeCount);
+    if (activeCount === 0 || (pendingOrdersCount > 0 && freeSlots > 0)) {
+      issues.push({
+        id: `free-${k.id}`,
+        category: "FREE_KARIGAR_AVAILABLE",
+        severity: "INFO",
+        title: `Free Karigar Available: ${k.name} (${k.code})`,
+        summary: `${k.name} (${k.specialty}) has ${freeSlots} open slot(s) (${activeCount}/${k.maxConcurrentJobs} active jobs).${pendingOrdersCount > 0 ? ` ${pendingOrdersCount} production order(s) waiting.` : ""}`,
+        entityType: "Karigar",
+        entityId: k.id,
+        actionUrl: "/manufacturing/karigars",
+        autoFixable: false,
+        recommendedFix: "Assign a pending production order or ask Orna AI to assign work.",
+        metadata: {
+          activeJobs: activeCount,
+          freeSlots,
+          pendingOrders: pendingOrdersCount,
+        },
       });
     }
   }

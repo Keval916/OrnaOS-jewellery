@@ -94,11 +94,15 @@ export default function VisionStudioPage() {
 
   useEffect(() => {
     fetch("/api/ai/vision")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d) setStatus(d);
+      .then(async (r) => {
+        const d = await r.json().catch(() => null);
+        if (r.ok && d) {
+          setStatus(d);
+        } else if (d?.error) {
+          setWarnings([String(d.error)]);
+        }
       })
-      .catch(() => undefined);
+      .catch(() => setWarnings(["Unable to reach /api/ai/vision status endpoint."]));
 
     return () => {
       streamRef.current?.getTracks().forEach((t) => t.stop());

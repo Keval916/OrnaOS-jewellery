@@ -14,6 +14,9 @@ export async function GET() {
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
   }
+  if (!["OWNER", "MANAGER", "SUPERVISOR", "ACCOUNTANT"].includes(session.user.role)) {
+    return NextResponse.json({ orders: [], designs: [], karigars: [], restricted: true });
+  }
 
   const companyId = session.user.companyId;
   const [orders, designs, karigars] = await Promise.all([
@@ -75,6 +78,12 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+  }
+  if (!["OWNER", "MANAGER", "SUPERVISOR"].includes(session.user.role)) {
+    return NextResponse.json(
+      { error: "Forbidden: Only Owner, Manager, or Supervisor can add, edit, or delete production orders." },
+      { status: 403 }
+    );
   }
 
   const parsed = schema.safeParse(await req.json());

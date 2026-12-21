@@ -11,6 +11,20 @@ export async function GET() {
   }
 
   const companyId = session.user.companyId;
+
+  // High-security isolation: KARIGAR role cannot view other karigars' names, aging, or gold custody totals
+  if (session.user.role === "KARIGAR") {
+    return NextResponse.json({
+      referenceRate24kPerGram: "0.00",
+      totalPendingKarigarFineG: "0.0000",
+      totalExposureINR: "0.00",
+      scopeBreakdown: [],
+      karigars: [],
+      restricted: true,
+      disclaimer: "Gold reconciliation & company-wide karigar custody statements are visible only to authorized management.",
+    });
+  }
+
   const now = new Date();
 
   const [ledgerEntries, karigars, latest24k, activeJobs] = await Promise.all([

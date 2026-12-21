@@ -36,10 +36,15 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  ComposedChart,
+  Area,
+  Line,
   XAxis,
   YAxis,
   Tooltip,
   CartesianGrid,
+  Cell,
+  Legend,
 } from "recharts";
 
 interface DashboardData {
@@ -61,7 +66,17 @@ interface DashboardData {
     pendingConfirmations: number;
   };
   rates: Array<{ purityLabel: string; ratePerGram: string; metalType: string }>;
-  salesChart: Array<{ date: string; amount: number }>;
+  salesChart: Array<{ date: string; amount: number; invoices?: number; cumulative?: number }>;
+  karigarChart?: Array<{ name: string; fullName: string; issuedGoldG: number; ledgerFineG: number; activeJobs: number }>;
+  stageChart?: Array<{ stage: string; jobs: number; goldG: number }>;
+  aiMonitor?: {
+    healthScore: number;
+    totalIssues: number;
+    criticalCount: number;
+    autoFixableCount: number;
+    summary: string;
+    topIssues: Array<{ id: string; title: string; severity: string; category: string; actionUrl: string }>;
+  } | null;
   alerts: Array<{ id: string; title: string; severity: string; actionUrl: string | null }>;
   recommendations: Array<{ id: string; title: string; reason: string; actionUrl: string | null }>;
   recentJobs: Array<{
@@ -242,60 +257,155 @@ export default function ExecutiveDashboardPage() {
         </Card>
       </div>
 
-      {/* Charts + Alerts + AI Recommendations */}
+      {/* Charts + 24/7 AI Gold Monitor */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>7-Day Sales Trend (INR)</CardTitle>
-            <CardDescription>Actual recorded showroom invoices</CardDescription>
+            <CardTitle className="flex items-center justify-between">
+              <span>7-Day Sales Revenue &amp; Cumulative Trend (INR)</span>
+              <Badge variant="secondary" className="text-[10px]">Live DB Data</Badge>
+            </CardTitle>
+            <CardDescription>Daily showroom invoices (indigo area) vs cumulative trend (champagne gold line)</CardDescription>
           </CardHeader>
-          <CardContent className="h-64">
+          <CardContent className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.salesChart}>
+              <ComposedChart data={data.salesChart}>
+                <defs>
+                  <linearGradient id="ornaSalesGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#4F46E5" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                 <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Bar dataKey="amount" fill="#4F46E5" radius={[6, 6, 0, 0]} />
-              </BarChart>
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Area type="monotone" dataKey="amount" name="Daily Sales (₹)" stroke="#4F46E5" strokeWidth={2.5} fill="url(#ornaSalesGrad)" />
+                <Line type="monotone" dataKey="cumulative" name="Cumulative (₹)" stroke="#C9A35C" strokeWidth={2.5} dot={{ r: 3 }} />
+              </ComposedChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-1.5">
-              <Sparkles className="h-4 w-4 text-[#C9A35C]" />
-              AI Insights &amp; Alerts
+            <CardTitle className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="h-4 w-4 text-[#C9A35C]" />
+                24/7 AI Gold Monitor
+              </span>
+              {data.aiMonitor && (
+                <Badge variant={data.aiMonitor.healthScore >= 85 ? "success" : "warning"}>
+                  {data.aiMonitor.healthScore}/100
+                </Badge>
+              )}
             </CardTitle>
-            <CardDescription>Explainable links to business records</CardDescription>
+            <CardDescription>Continuous ledger, worker &amp; overdue checks</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            {data.alerts.slice(0, 3).map((a) => (
+            {data.aiMonitor && (
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+                <div className="rounded-lg bg-slate-50 border border-slate-200 py-1.5">
+                  <p className="text-slate-500">Issues</p>
+                  <p className="font-bold text-slate-900 tabular-nums">{data.aiMonitor.totalIssues}</p>
+                </div>
+                <div className="rounded-lg bg-emerald-50 border border-emerald-200 py-1.5">
+                  <p className="text-emerald-700">Auto-Fix</p>
+                  <p className="font-bold text-emerald-900 tabular-nums">{data.aiMonitor.autoFixableCount}</p>
+                </div>
+                <div className="rounded-lg bg-amber-50 border border-amber-200 py-1.5">
+                  <p className="text-amber-700">Critical</p>
+                  <p className="font-bold text-amber-900 tabular-nums">{data.aiMonitor.criticalCount}</p>
+                </div>
+              </div>
+            )}
+            {(data.aiMonitor?.topIssues ?? []).map((i) => (
               <Link
-                key={a.id}
-                href={a.actionUrl || "/ai-center"}
-                className="block rounded-lg border border-amber-200/80 bg-amber-50/50 p-2.5 text-xs hover:bg-amber-50"
+                key={i.id}
+                href={i.actionUrl || "/ai-center"}
+                className={`block rounded-lg border p-2.5 text-xs ${
+                  i.severity === "CRITICAL"
+                    ? "border-red-200 bg-red-50/60 hover:bg-red-50"
+                    : i.severity === "WARNING"
+                      ? "border-amber-200 bg-amber-50/60 hover:bg-amber-50"
+                      : "border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50"
+                }`}
               >
                 <div className="flex items-center justify-between font-medium text-slate-900">
-                  <span className="truncate">{a.title}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span className="truncate">{i.title}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-500" />
                 </div>
               </Link>
             ))}
-            {data.recommendations.slice(0, 2).map((r) => (
-              <Link
-                key={r.id}
-                href={r.actionUrl || "/ai-center"}
-                className="block rounded-lg border border-indigo-200/80 bg-indigo-50/40 p-2.5 text-xs hover:bg-indigo-50"
-              >
-                <p className="font-medium text-slate-900">{r.title}</p>
-                <p className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">{r.reason}</p>
-              </Link>
-            ))}
+            {(!data.aiMonitor || data.aiMonitor.topIssues.length === 0) &&
+              data.alerts.slice(0, 3).map((a) => (
+                <Link
+                  key={a.id}
+                  href={a.actionUrl || "/ai-center"}
+                  className="block rounded-lg border border-amber-200/80 bg-amber-50/50 p-2.5 text-xs hover:bg-amber-50"
+                >
+                  <div className="flex items-center justify-between font-medium text-slate-900">
+                    <span className="truncate">{a.title}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  </div>
+                </Link>
+              ))}
+            <Button asChild size="sm" variant="outline" className="w-full">
+              <Link href="/ai-center">Open AI Issue Resolver →</Link>
+            </Button>
           </CardContent>
         </Card>
       </div>
+
+      {/* Karigar Gold Distribution & Production Stage Charts */}
+      {data.company.enableManufacturing && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Karigar Gold Custody (Grams)</CardTitle>
+              <CardDescription>Real issued gold &amp; ledger exposure across active karigars</CardDescription>
+            </CardHeader>
+            <CardContent className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.karigarChart ?? []}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="issuedGoldG" name="Issued Gold (g)" fill="#C9A35C" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="ledgerFineG" name="Ledger Fine (g)" fill="#4F46E5" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Workshop Pipeline by Stage</CardTitle>
+              <CardDescription>Live active job cards &amp; gold weight moving between stages</CardDescription>
+            </CardHeader>
+            <CardContent className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.stageChart ?? []}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="stage" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="goldG" name="Gold in Stage (g)" radius={[6, 6, 0, 0]}>
+                    {(data.stageChart ?? []).map((_, idx) => (
+                      <Cell key={idx} fill={["#4F46E5", "#C9A35C", "#10B981", "#0EA5E9", "#F59E0B"][idx % 5]} />
+                    ))}
+                  </Bar>
+                  <Bar dataKey="jobs" name="Active Jobs" fill="#0F172A" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Active Job Cards Table */}
       {data.company.enableManufacturing && (

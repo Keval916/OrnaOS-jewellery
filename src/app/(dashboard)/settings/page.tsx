@@ -18,6 +18,7 @@ interface ManagedUser {
   role: string;
   canUseShowroom: boolean;
   canUseManufacturing: boolean;
+  canUseCadDesign: boolean;
   canApproveSensitive: boolean;
   isActive: boolean;
 }
@@ -57,6 +58,7 @@ export default function SettingsPage() {
   const [auditLogs, setAuditLogs] = useState<AuditRow[]>([]);
   const [msg, setMsg] = useState("");
   const [errMsg, setErrMsg] = useState("");
+  const [loadErr, setLoadErr] = useState("");
 
   const [newUser, setNewUser] = useState({
     name: "",
@@ -65,6 +67,7 @@ export default function SettingsPage() {
     role: "SALESPERSON",
     canUseShowroom: true,
     canUseManufacturing: false,
+    canUseCadDesign: false,
     canApproveSensitive: false,
   });
 
@@ -73,13 +76,20 @@ export default function SettingsPage() {
   const [resetPassword, setResetPassword] = useState("");
 
   async function load() {
-    const res = await fetch("/api/settings");
-    if (res.ok) {
-      const d = await res.json();
-      setCompany(d.company);
-      setUsers(d.users || []);
-      setBackups(d.backups || []);
-      setAuditLogs(d.auditLogs || []);
+    setLoadErr("");
+    try {
+      const res = await fetch("/api/settings");
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.company) {
+        setCompany(d.company);
+        setUsers(d.users || []);
+        setBackups(d.backups || []);
+        setAuditLogs(d.auditLogs || []);
+      } else {
+        setLoadErr(typeof d.error === "string" ? d.error : `Failed to load settings (HTTP ${res.status}).`);
+      }
+    } catch {
+      setLoadErr("Unable to reach /api/settings. Make sure the server is running.");
     }
   }
 
@@ -139,6 +149,7 @@ export default function SettingsPage() {
         role: "SALESPERSON",
         canUseShowroom: true,
         canUseManufacturing: false,
+        canUseCadDesign: false,
         canApproveSensitive: false,
       });
     }
@@ -156,6 +167,7 @@ export default function SettingsPage() {
           role: editUser.role,
           canUseShowroom: editUser.canUseShowroom,
           canUseManufacturing: editUser.canUseManufacturing,
+          canUseCadDesign: editUser.canUseCadDesign,
           canApproveSensitive: editUser.canApproveSensitive,
           isActive: editUser.isActive,
         },
@@ -182,6 +194,17 @@ export default function SettingsPage() {
     await postJson({ action: "RUN_BACKUP" }, "Local PostgreSQL backup saved in /backups.");
   }
 
+  if (loadErr) {
+    return (
+      <div className="p-6 max-w-lg space-y-3">
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>{loadErr}</span>
+        </div>
+        <Button size="sm" onClick={() => void load()}>Retry Loading Settings</Button>
+      </div>
+    );
+  }
   if (!company) return <div className="p-6 text-xs text-slate-500">Loading Owner Control Center...</div>;
 
   return (
@@ -240,7 +263,8 @@ export default function SettingsPage() {
                     <th className="py-2.5 pr-4">Staff Member</th>
                     <th className="py-2.5 pr-4">Role</th>
                     <th className="py-2.5 text-center">Showroom &amp; Sales Module</th>
-                    <th className="py-2.5 text-center">Workshop &amp; 3D CAD Module</th>
+                    <th className="py-2.5 text-center">Workshop Module</th>
+                    <th className="py-2.5 text-center">3D CAD Access</th>
                     <th className="py-2.5 text-center">Approve Sensitive / Auto-Fix</th>
                     <th className="py-2.5 text-center">Active</th>
                   </tr>
@@ -278,7 +302,19 @@ export default function SettingsPage() {
                             onCheckedChange={(v) =>
                               void postJson(
                                 { action: "UPDATE_USER", userId: u.id, userPatch: { canUseManufacturing: v } },
-                                `${v ? "Granted" : "Revoked"} Workshop/CAD access for ${u.name}.`
+                                `${v ? "Granted" : "Revoked"} Workshop access for ${u.name}.`
+                              )
+                            }
+                          />
+                        </td>
+                        <td className="py-3 text-center">
+                          <Switch
+                            checked={isOwner ? true : u.canUseCadDesign}
+                            disabled={isOwner}
+                            onCheckedChange={(v) =>
+                              void postJson(
+                                { action: "UPDATE_USER", userId: u.id, userPatch: { canUseCadDesign: v } },
+                                `${v ? "Granted" : "Revoked"} 3D CAD Design access for ${u.name}.`
                               )
                             }
                           />
@@ -335,6 +371,7 @@ export default function SettingsPage() {
                 <Input placeholder="Password (min 8 chars) *" type="password" minLength={8} value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} required />
                 <select className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
                   <option value="MANAGER">Manager</option>
+                  <option value="SUPERVISOR">Supervisor (Workshop)</option>
                   <option value="SALESPERSON">Salesperson</option>
                   <option value="KARIGAR">Karigar / Workshop</option>
                   <option value="ACCOUNTANT">Accountant</option>
@@ -346,7 +383,11 @@ export default function SettingsPage() {
                   </label>
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={newUser.canUseManufacturing} onChange={(e) => setNewUser({ ...newUser, canUseManufacturing: e.target.checked })} />
-                    Manufacturing / 3D CAD Access
+                    Manufacturing / Workshop Access
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={newUser.canUseCadDesign} onChange={(e) => setNewUser({ ...newUser, canUseCadDesign: e.target.checked })} />
+                    3D CAD Design Access
                   </label>
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={newUser.canApproveSensitive} onChange={(e) => setNewUser({ ...newUser, canApproveSensitive: e.target.checked })} />
@@ -368,7 +409,8 @@ export default function SettingsPage() {
                       <div className="flex flex-wrap gap-1 pt-0.5">
                         <Badge>{u.role}</Badge>
                         {u.canUseShowroom && <Badge variant="gold">Showroom</Badge>}
-                        {u.canUseManufacturing && <Badge variant="secondary">Workshop + CAD</Badge>}
+                        {u.canUseManufacturing && <Badge variant="secondary">Workshop</Badge>}
+                        {u.canUseCadDesign && <Badge variant="secondary">3D CAD</Badge>}
                         {u.canApproveSensitive && <Badge variant="success">Approver</Badge>}
                       </div>
                     </div>
@@ -379,6 +421,20 @@ export default function SettingsPage() {
                       <Button size="sm" variant="outline" onClick={() => { setResetTarget(u); setResetPassword(""); }}>
                         <Lock className="h-3.5 w-3.5" /> Reset Password
                       </Button>
+                      {u.role !== "OWNER" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-red-600 hover:bg-red-50"
+                          onClick={() => {
+                            if (window.confirm(`Delete or deactivate ${u.name} (${u.email})?`)) {
+                              void postJson({ action: "DELETE_USER", userId: u.id }, `Removed user ${u.email}.`);
+                            }
+                          }}
+                        >
+                          Delete
+                        </Button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -507,8 +563,9 @@ export default function SettingsPage() {
               <div>
                 <label className="text-slate-600">Role</label>
                 <select className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={editUser.role} onChange={(e) => setEditUser({ ...editUser, role: e.target.value })}>
-                  <option value="OWNER">Owner</option>
+                  <option value="OWNER">Owner (Super Admin)</option>
                   <option value="MANAGER">Manager</option>
+                  <option value="SUPERVISOR">Supervisor (Workshop)</option>
                   <option value="SALESPERSON">Salesperson</option>
                   <option value="KARIGAR">Karigar / Workshop</option>
                   <option value="ACCOUNTANT">Accountant</option>
@@ -521,7 +578,11 @@ export default function SettingsPage() {
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={editUser.canUseManufacturing} onChange={(e) => setEditUser({ ...editUser, canUseManufacturing: e.target.checked })} />
-                  Manufacturing / 3D CAD Access
+                  Manufacturing / Workshop Access
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={editUser.canUseCadDesign} onChange={(e) => setEditUser({ ...editUser, canUseCadDesign: e.target.checked })} />
+                  3D CAD Design Access
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={editUser.canApproveSensitive} onChange={(e) => setEditUser({ ...editUser, canApproveSensitive: e.target.checked })} />

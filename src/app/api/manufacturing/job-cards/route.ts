@@ -17,12 +17,17 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const code = (searchParams.get("code") || "").trim();
   const companyId = session.user.companyId;
+  const isKarigar = session.user.role === "KARIGAR";
+  const userName = (session.user.name || "").trim();
 
-  const [jobCards, stages] = await Promise.all([
+  const [rawJobCards, stages] = await Promise.all([
     prisma.jobCard.findMany({
       where: {
         companyId,
         ...(code ? { OR: [{ jobCardNo: code }, { barcodeValue: code }] } : {}),
+        ...(isKarigar
+          ? { karigar: { name: { equals: userName || "__NONE__", mode: "insensitive" } } }
+          : {}),
       },
       include: {
         productionOrder: true,
@@ -38,7 +43,31 @@ export async function GET(req: Request) {
     }),
   ]);
 
-  return NextResponse.json({ jobCards, stages });
+  // High-security redaction: KARIGAR role cannot see gold weights held, variance, or cost totals
+  const jobCards = isKarigar
+    ? rawJobCards.map((jc) => ({
+        ...jc,
+        issuedGoldG: "0",
+        issuedFineGoldG: "0",
+        returnedProductG: "0",
+        recoveredScrapG: "0",
+        remainingGoldG: "0",
+        varianceFineG: "0",
+        makingCost: "0",
+        stoneCost: "0",
+        karigar: jc.karigar
+          ? {
+              ...jc.karigar,
+              goldBalanceFineG: "0",
+              aadhaarNumber: null,
+              panNumber: null,
+              bankAccount: null,
+            }
+          : null,
+      }))
+    : rawJobCards;
+
+  return NextResponse.json({ jobCards, stages, restricted: isKarigar });
 }
 
 const advanceSchema = z.object({
@@ -59,6 +88,12 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+  }
+  if (!["OWNER", "MANAGER", "SUPERVISOR"].includes(session.user.role)) {
+    return NextResponse.json(
+      { error: "Forbidden: Karigar accounts cannot move, drag-and-drop, edit, or complete job card stages." },
+      { status: 403 }
+    );
   }
 
   const parsed = advanceSchema.safeParse(await req.json());

@@ -54,6 +54,7 @@ export interface ShellUser {
   aiEnabled: boolean;
   showShowroom: boolean;
   showManufacturing: boolean;
+  showCadDesign: boolean;
   showReports: boolean;
   showAccounts: boolean;
   showAiAssistant: boolean;
@@ -156,14 +157,30 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     router.refresh();
   }
 
+  const isKarigar = user.role === "KARIGAR";
   const showShowroom = user.showShowroom;
   const showManufacturing = user.showManufacturing;
+  const showCadDesign = user.showCadDesign;
   const showReports = user.showReports;
   const showAiAssistant = user.showAiAssistant;
   const showAiAutomation = user.showAiAutomation;
   const showVoice = user.showVoice;
 
-  const navSections = [
+  // Strict least-privilege navigation for KARIGAR accounts:
+  // Only show their own work items + optional 3D CAD if explicitly granted by Owner.
+  const navSections = isKarigar
+    ? [
+        {
+          title: "My Work",
+          items: [
+            { href: "/worker", label: "Smart Worker Mode", icon: QrCode },
+            { href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: ClipboardList },
+            { href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban },
+            ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
+          ],
+        },
+      ]
+    : [
     {
       title: "Core",
       items: [
@@ -204,7 +221,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             { href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale },
             { href: "/manufacturing/intelligence", label: "Gold & Profit Hub", icon: Calculator },
             { href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package },
-            { href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette },
+            ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
             ...(showReports ? [{ href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 }] : []),
           ],
         },

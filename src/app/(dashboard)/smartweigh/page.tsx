@@ -342,29 +342,29 @@ export default function SmartWeighTaggingPage() {
           <table className="w-full text-left">
             <thead className="border-b border-slate-200 text-slate-500">
               <tr>
-                <th className="py-2">Tag Code</th>
-                <th className="py-2">Item</th>
-                <th className="py-2">Purity</th>
-                <th className="py-2 text-right">Gross / Net / Fine</th>
-                <th className="py-2 text-right">Est. Value</th>
-                <th className="py-2">Source</th>
-                <th className="py-2 text-right">Action</th>
+                <th className="py-2 pr-3">Tag Code</th>
+                <th className="py-2 px-3">Item</th>
+                <th className="py-2 px-3">Purity</th>
+                <th className="py-2 px-3 text-right">Gross / Net / Fine</th>
+                <th className="py-2 px-3 text-right">Est. Value</th>
+                <th className="py-2 px-3">Source</th>
+                <th className="py-2 pl-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {tags.map((t) => (
                 <tr key={t.id}>
-                  <td className="py-2.5 font-mono font-semibold text-[#4F46E5]">{t.tagCode}</td>
-                  <td className="py-2.5">{t.itemName}</td>
-                  <td className="py-2.5">{t.purityLabel}</td>
-                  <td className="py-2.5 text-right tabular-nums">
+                  <td className="py-2.5 pr-3 font-mono font-semibold text-[#4F46E5]">{t.tagCode}</td>
+                  <td className="py-2.5 px-3">{t.itemName}</td>
+                  <td className="py-2.5 px-3">{t.purityLabel}</td>
+                  <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
                     {Number(t.grossWeightG).toFixed(3)} / {Number(t.netMetalWeightG).toFixed(3)} / {Number(t.fineGoldEqG).toFixed(3)} g
                   </td>
-                  <td className="py-2.5 text-right tabular-nums">₹{Math.round(Number(t.estimatedValue)).toLocaleString("en-IN")}</td>
-                  <td className="py-2.5">
+                  <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">₹{Math.round(Number(t.estimatedValue)).toLocaleString("en-IN")}</td>
+                  <td className="py-2.5 px-3">
                     <Badge variant={t.source === "SIMULATED_DEMO" ? "gold" : "secondary"}>{t.source}</Badge>
                   </td>
-                  <td className="py-2.5 text-right">
+                  <td className="py-2.5 pl-3 text-right">
                     <Button size="sm" variant="outline" onClick={() => void reprintTag(t.id)}>
                       <RefreshCw className="h-3 w-3" /> Reprint ({t.reprintCount})
                     </Button>

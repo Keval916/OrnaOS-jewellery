@@ -22,6 +22,7 @@ declare module "next-auth" {
       preferredLanguage: LanguageCode;
       canUseShowroom: boolean;
       canUseManufacturing: boolean;
+      canUseCadDesign?: boolean;
       canApproveSensitive: boolean;
       enableShowroom: boolean;
       enableManufacturing: boolean;
@@ -231,7 +232,14 @@ export async function getActiveSession() {
     }),
     prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { preferredLanguage: true },
+      select: {
+        preferredLanguage: true,
+        role: true,
+        canUseShowroom: true,
+        canUseManufacturing: true,
+        canUseCadDesign: true,
+        canApproveSensitive: true,
+      },
     }),
     prisma.licenseRecord.findUnique({ where: { companyId: session.user.companyId } }),
   ]);
@@ -249,6 +257,11 @@ export async function getActiveSession() {
     user: {
       ...session.user,
       preferredLanguage: dbUser?.preferredLanguage ?? session.user.preferredLanguage,
+      role: dbUser?.role ?? session.user.role,
+      canUseShowroom: dbUser?.canUseShowroom ?? session.user.canUseShowroom,
+      canUseManufacturing: dbUser?.canUseManufacturing ?? session.user.canUseManufacturing,
+      canUseCadDesign: dbUser?.canUseCadDesign ?? false,
+      canApproveSensitive: dbUser?.canApproveSensitive ?? session.user.canApproveSensitive,
       companyName: company.name,
       enableShowroom: company.enableShowroom,
       enableManufacturing: company.enableManufacturing,

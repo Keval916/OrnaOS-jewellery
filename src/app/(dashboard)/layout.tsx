@@ -9,6 +9,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect("/login");
   }
 
+  const isKarigar = session.user.role === "KARIGAR";
+  const isOwner = session.user.role === "OWNER";
+
   return (
     <AppShell
       user={{
@@ -19,14 +22,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
         role: session.user.role,
         preferredLanguage: (session.user.preferredLanguage as Lang) || "en",
         aiEnabled: session.user.aiEnabled,
-        showShowroom: hasModuleAccess(session.user, "SHOWROOM"),
+        showShowroom: !isKarigar && hasModuleAccess(session.user, "SHOWROOM"),
         showManufacturing: hasModuleAccess(session.user, "MANUFACTURING"),
-        showReports: hasModuleAccess(session.user, "REPORTS"),
+        showCadDesign: isOwner || Boolean(session.user.canUseCadDesign),
+        showReports: !isKarigar && hasModuleAccess(session.user, "REPORTS"),
         showAccounts: ["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role) && hasModuleAccess(session.user, "ACCOUNTS"),
-        showAiAssistant: session.user.aiEnabled && hasModuleAccess(session.user, "AI_ASSISTANT") && hasAiFeatureAccess(session.user, "AI_TEXT"),
-        showAiAutomation: session.user.aiEnabled && hasModuleAccess(session.user, "AI_AUTOMATION") && hasAiFeatureAccess(session.user, "AI_AUTOMATION"),
-        showVoice: session.user.aiEnabled && hasModuleAccess(session.user, "AI_VOICE") && hasAiFeatureAccess(session.user, "AI_VOICE_INPUT"),
-        showVision: session.user.aiEnabled && hasModuleAccess(session.user, "AI_VISION") && hasAiFeatureAccess(session.user, "AI_VISION"),
+        showAiAssistant: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_ASSISTANT") && hasAiFeatureAccess(session.user, "AI_TEXT"),
+        showAiAutomation: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_AUTOMATION") && hasAiFeatureAccess(session.user, "AI_AUTOMATION"),
+        showVoice: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_VOICE") && hasAiFeatureAccess(session.user, "AI_VOICE_INPUT"),
+        showVision: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_VISION") && hasAiFeatureAccess(session.user, "AI_VISION"),
       }}
     >
       {children}

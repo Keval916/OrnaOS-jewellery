@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ShoppingBag, Barcode, Trash2, Printer, RefreshCw, CheckCircle2 } from "lucide-react";
+import { ShoppingBag, Barcode, Trash2, Printer, RefreshCw, CheckCircle2, Camera, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +49,64 @@ export default function PosBillingPage() {
   const [lastInvoice, setLastInvoice] = useState<{ id: string; invoiceNo: string } | null>(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [camOpen, setCamOpen] = useState(false);
+  const [camNote, setCamNote] = useState("");
+  const camVideoRef = useRef<HTMLVideoElement | null>(null);
+  const camStreamRef = useRef<MediaStream | null>(null);
+
+  function stopCameraScan() {
+    camStreamRef.current?.getTracks().forEach((t) => t.stop());
+    camStreamRef.current = null;
+    setCamOpen(false);
+  }
+
+  async function startCameraScan() {
+    setError("");
+    setCamNote("Point camera at a jewellery barcode or QR tag...");
+    setCamOpen(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      camStreamRef.current = stream;
+      if (camVideoRef.current) {
+        camVideoRef.current.srcObject = stream;
+        await camVideoRef.current.play();
+      }
+      const BD = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> } }).BarcodeDetector;
+      if (!BD) {
+        setCamNote("Camera opened! Your browser doesn't support built-in BarcodeDetector — use a USB barcode scanner into the box above (press F2) or Chrome/Edge.");
+        return;
+      }
+      const detector = new BD({ formats: ["code_128", "qr_code", "ean_13", "ean_8"] });
+      const loop = async () => {
+        if (!camStreamRef.current || !camVideoRef.current) return;
+        try {
+          const hits = await detector.detect(camVideoRef.current);
+          if (hits.length > 0 && hits[0].rawValue) {
+            const code = hits[0].rawValue.trim();
+            setScanCode(code);
+            const match = products.find(
+              (p) => p.barcodeValue.toLowerCase() === code.toLowerCase() || p.code.toLowerCase() === code.toLowerCase()
+            );
+            if (match) {
+              addProductToCart(match);
+              setScanCode("");
+              stopCameraScan();
+              return;
+            }
+            setCamNote(`Scanned "${code}" — click Add or check stock.`);
+            stopCameraScan();
+            return;
+          }
+        } catch {
+          // continue scanning
+        }
+        requestAnimationFrame(() => void loop());
+      };
+      requestAnimationFrame(() => void loop());
+    } catch {
+      setCamNote("Camera permission denied or no camera found. Connect a USB barcode scanner or type SKU + Enter.");
+    }
+  }
 
   useEffect(() => {
     Promise.all([
@@ -241,7 +299,17 @@ export default function PosBillingPage() {
                   />
                 </div>
                 <Button type="submit">Add</Button>
+                <Button type="button" variant="outline" onClick={() => (camOpen ? stopCameraScan() : void startCameraScan())}>
+                  {camOpen ? <X className="h-4 w-4" /> : <Camera className="h-4 w-4 text-[#4F46E5]" />}
+                  {camOpen ? "Close" : "Camera Scan"}
+                </Button>
               </form>
+              {camOpen && (
+                <div className="mt-3 rounded-xl border border-slate-200 bg-slate-900 p-2 text-center">
+                  <video ref={camVideoRef} className="mx-auto max-h-52 rounded-lg" muted playsInline />
+                  <p className="mt-1.5 text-[11px] text-slate-200">{camNote}</p>
+                </div>
+              )}
             </CardContent>
           </Card>
 

@@ -26,6 +26,7 @@ export async function GET() {
         preferredLanguage: true,
         canUseShowroom: true,
         canUseManufacturing: true,
+        canUseCadDesign: true,
         canApproveSensitive: true,
         isActive: true,
         createdAt: true,
@@ -63,6 +64,7 @@ const updateCompanySchema = z.object({
     "UPDATE_COMPANY",
     "CREATE_USER",
     "UPDATE_USER",
+    "DELETE_USER",
     "RESET_PASSWORD",
     "RUN_BACKUP",
     "UPDATE_STAGES",
@@ -84,18 +86,20 @@ const updateCompanySchema = z.object({
       name: z.string().min(2),
       email: z.string().email(),
       password: z.string().min(8).max(128),
-      role: z.enum(["OWNER", "MANAGER", "SALESPERSON", "KARIGAR", "ACCOUNTANT"]),
+      role: z.enum(["OWNER", "MANAGER", "SUPERVISOR", "SALESPERSON", "KARIGAR", "ACCOUNTANT"]),
       canUseShowroom: z.boolean(),
       canUseManufacturing: z.boolean(),
+      canUseCadDesign: z.boolean().optional(),
       canApproveSensitive: z.boolean().optional(),
     })
     .optional(),
   userPatch: z
     .object({
       name: z.string().min(2).optional(),
-      role: z.enum(["OWNER", "MANAGER", "SALESPERSON", "KARIGAR", "ACCOUNTANT"]).optional(),
+      role: z.enum(["OWNER", "MANAGER", "SUPERVISOR", "SALESPERSON", "KARIGAR", "ACCOUNTANT"]).optional(),
       canUseShowroom: z.boolean().optional(),
       canUseManufacturing: z.boolean().optional(),
+      canUseCadDesign: z.boolean().optional(),
       canApproveSensitive: z.boolean().optional(),
       isActive: z.boolean().optional(),
     })
@@ -176,6 +180,7 @@ export async function POST(req: Request) {
         role: d.user.role,
         canUseShowroom: d.user.canUseShowroom,
         canUseManufacturing: d.user.canUseManufacturing,
+        canUseCadDesign: d.user.canUseCadDesign ?? (d.user.role === "OWNER" || d.user.role === "MANAGER"),
         canApproveSensitive: d.user.canApproveSensitive ?? (d.user.role === "OWNER" || d.user.role === "MANAGER"),
       },
       select: { id: true, name: true, email: true, role: true },
@@ -204,6 +209,7 @@ export async function POST(req: Request) {
         ...(d.userPatch.role !== undefined ? { role: d.userPatch.role } : {}),
         ...(d.userPatch.canUseShowroom !== undefined ? { canUseShowroom: d.userPatch.canUseShowroom } : {}),
         ...(d.userPatch.canUseManufacturing !== undefined ? { canUseManufacturing: d.userPatch.canUseManufacturing } : {}),
+        ...(d.userPatch.canUseCadDesign !== undefined ? { canUseCadDesign: d.userPatch.canUseCadDesign } : {}),
         ...(d.userPatch.canApproveSensitive !== undefined ? { canApproveSensitive: d.userPatch.canApproveSensitive } : {}),
         ...(d.userPatch.isActive !== undefined ? { isActive: d.userPatch.isActive } : {}),
       },
@@ -218,6 +224,29 @@ export async function POST(req: Request) {
       summary: `Updated permissions/status for ${updated.email} (${updated.role}, active=${updated.isActive})`,
     });
     return NextResponse.json({ user: updated });
+  }
+
+  if (d.action === "DELETE_USER" && d.userId) {
+    const target = await prisma.user.findFirst({ where: { id: d.userId, companyId } });
+    if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (target.id === session.user.id) {
+      return NextResponse.json({ error: "Owner cannot delete their own active account." }, { status: 400 });
+    }
+    try {
+      await prisma.user.delete({ where: { id: target.id } });
+    } catch {
+      // Fallback: preserve historical ledger/audit references by deactivating
+      await prisma.user.update({ where: { id: target.id }, data: { isActive: false } });
+    }
+    await writeAuditLog(prisma, {
+      companyId,
+      userId: session.user.id,
+      action: "DELETE_USER",
+      entityType: "User",
+      entityId: target.id,
+      summary: `Owner deleted/deactivated user ${target.email}`,
+    });
+    return NextResponse.json({ ok: true });
   }
 
   if (d.action === "RESET_PASSWORD" && d.userId && d.newPassword) {

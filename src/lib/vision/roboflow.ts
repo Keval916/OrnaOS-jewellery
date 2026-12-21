@@ -131,10 +131,16 @@ export async function runRoboflowInference(params: {
   try {
     const cleanBase64 = params.imageBase64.replace(/^data:image\/\w+;base64,/, "");
     const baseUrl = (process.env.ROBOFLOW_API_URL || "https://serverless.roboflow.com").replace(/\/+$/, "");
-    const endpoint = `${baseUrl}/${encodeURIComponent(modelId)}?api_key=${encodeURIComponent(apiKey)}&confidence=${Math.round(minConf * 100)}`;
+    // Map Roboflow serverless alias "rfdetr-base" to its canonical hosted endpoint "coco/36"
+    const resolvedModelId = modelId.trim() === "rfdetr-base" ? "coco/36" : modelId.trim();
+    const encodedPath = resolvedModelId.split("/").map(encodeURIComponent).join("/");
+    const endpoint = `${baseUrl}/${encodedPath}?confidence=${Math.round(minConf * 100)}`;
     const res = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
       body: cleanBase64,
       signal: AbortSignal.timeout(20_000),
     });
@@ -152,6 +158,8 @@ export async function runRoboflowInference(params: {
     }
 
     const json = (await res.json()) as {
+      top?: string;
+      confidence?: number;
       predictions?: Array<{
         class?: string;
         confidence?: number;
@@ -162,16 +170,26 @@ export async function runRoboflowInference(params: {
       }>;
     };
 
-    const predictions: VisionPrediction[] = (json.predictions ?? [])
-      .filter((p) => (p.confidence ?? 0) >= minConf)
-      .map((p) => ({
-        label: p.class || "Unknown",
-        confidence: Math.round((p.confidence ?? 0) * 1000) / 1000,
-        x: p.x,
-        y: p.y,
-        width: p.width,
-        height: p.height,
-      }));
+    let predictions: VisionPrediction[] = [];
+    if (Array.isArray(json.predictions) && json.predictions.length > 0) {
+      predictions = json.predictions
+        .filter((p) => (p.confidence ?? 0) >= minConf)
+        .map((p) => ({
+          label: p.class || "Unknown",
+          confidence: Math.round((p.confidence ?? 0) * 1000) / 1000,
+          x: p.x,
+          y: p.y,
+          width: p.width,
+          height: p.height,
+        }));
+    } else if (json.top) {
+      predictions = [
+        {
+          label: json.top,
+          confidence: Math.round((json.confidence ?? 0) * 1000) / 1000,
+        },
+      ];
+    }
 
     return {
       ok: true,

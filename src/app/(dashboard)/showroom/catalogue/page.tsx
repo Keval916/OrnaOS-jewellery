@@ -555,8 +555,8 @@ export default function CataloguePage() {
                   <span>
                     Net Wt: <b>{D(netWt).toFixed(3)}g</b> @ Live {form.purityLabel} Rate <b>₹{rate}/g</b>
                   </span>
-                  <span className="font-bold text-[#4F46E5]">
-                    Est. Selling Price (incl. 3% GST): ₹{Number(live.totalAmount).toLocaleString("en-IN")}
+                  <span className="font-bold text-[#4F46E5] tabular-nums">
+                    Est. Selling Price (incl. 3% GST): ₹{Number(live.totalAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
               );

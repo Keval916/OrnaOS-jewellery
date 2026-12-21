@@ -14,8 +14,50 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const karigarType = (searchParams.get("type") || "").trim();
-
   const companyId = session.user.companyId;
+
+  // High-security isolation: KARIGAR role cannot see other karigars, KYC, ledger, or gold held
+  if (session.user.role === "KARIGAR") {
+    const userName = (session.user.name || "").trim();
+    const own = userName
+      ? await prisma.karigar.findMany({
+          where: {
+            companyId,
+            isActive: true,
+            name: { equals: userName, mode: "insensitive" },
+          },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            phone: true,
+            karigarType: true,
+            specialty: true,
+            maxConcurrentJobs: true,
+            jobCards: {
+              where: { currentStage: { not: "COMPLETED" } },
+              select: { id: true },
+            },
+          },
+        })
+      : [];
+    const masked = own.map((k) => ({
+      ...k,
+      aadhaarNumber: null,
+      panNumber: null,
+      address: null,
+      city: null,
+      state: null,
+      pincode: null,
+      emergencyContact: null,
+      bankAccount: null,
+      notes: null,
+      wastageAllowancePct: "0",
+      goldBalanceFineG: "0",
+    }));
+    return NextResponse.json({ karigars: masked, ledger: [], restricted: true });
+  }
+
   const [karigars, ledger] = await Promise.all([
     prisma.karigar.findMany({
       where: {
@@ -85,6 +127,12 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
+  }
+  if (!["OWNER", "MANAGER", "SUPERVISOR"].includes(session.user.role)) {
+    return NextResponse.json(
+      { error: "Forbidden: Only Owner, Manager, or Supervisor can add, edit, delete karigars or post gold entries." },
+      { status: 403 }
+    );
   }
 
   const parsed = schema.safeParse(await req.json());

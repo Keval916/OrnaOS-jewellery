@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ClipboardList, Sparkles, Truck, Plus, Mic, Trash2 } from "lucide-react";
+import { ClipboardList, Sparkles, Truck, Plus, Mic, Trash2, Pencil } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +36,8 @@ interface PlanPreview {
 }
 
 export default function ProductionOrdersPage() {
-  const [orders, setOrders] = useState<Array<{ id: string; orderNo: string; title: string; category: string; purityLabel: string; quantity: number; totalGoldReqG: string; status: string; dueDate: string; jobCards: Array<{ jobCardNo: string; currentStage: string }> }>>([]);
+  const [orders, setOrders] = useState<Array<{ id: string; orderNo: string; title: string; category: string; purityLabel: string; quantity: number; totalGoldReqG: string; status: string; priority?: string; dueDate: string; jobCards: Array<{ jobCardNo: string; currentStage: string }> }>>([]);
+  const [editOrder, setEditOrder] = useState<{ id: string; orderNo: string; title: string; priority: string; status: string; dueDate: string } | null>(null);
   const [karigars, setKarigars] = useState<Array<{ id: string; name: string; specialty: string }>>([]);
   const [dispatches, setDispatches] = useState<Array<{ id: string; dispatchNo: string; recipientName: string; dispatchType: string; totalPieces: number; totalNetWeightG: string; dispatchedAt: string }>>([]);
   const [ratesMap, setRatesMap] = useState<Record<string, number>>({});
@@ -290,6 +292,24 @@ export default function ProductionOrdersPage() {
                           size="icon"
                           variant="ghost"
                           className="h-6 w-6"
+                          title="Edit Order"
+                          onClick={() =>
+                            setEditOrder({
+                              id: o.id,
+                              orderNo: o.orderNo,
+                              title: o.title,
+                              priority: o.priority || "NORMAL",
+                              status: o.status,
+                              dueDate: o.dueDate.slice(0, 10),
+                            })
+                          }
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-[#4F46E5]" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-6 w-6"
                           title="Delete Order"
                           onClick={async () => {
                             const r = await fetch("/api/manufacturing/orders", {
@@ -358,6 +378,72 @@ export default function ProductionOrdersPage() {
           </Card>
         </TabsContent>
       </Tabs>
+      <Dialog open={Boolean(editOrder)} onOpenChange={() => setEditOrder(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Production Order {editOrder?.orderNo}</DialogTitle>
+            <DialogDescription>Update title, priority, status or due date.</DialogDescription>
+          </DialogHeader>
+          {editOrder && (
+            <form
+              className="space-y-3 text-xs"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const r = await fetch("/api/manufacturing/orders", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "UPDATE_ORDER",
+                    orderId: editOrder.id,
+                    title: editOrder.title,
+                    priority: editOrder.priority,
+                    status: editOrder.status,
+                    dueDate: editOrder.dueDate,
+                  }),
+                });
+                if (r.ok) {
+                  setEditOrder(null);
+                  await load();
+                }
+              }}
+            >
+              <div>
+                <label className="text-slate-600">Title</label>
+                <Input value={editOrder.title} onChange={(e) => setEditOrder({ ...editOrder, title: e.target.value })} required />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-slate-600">Priority</label>
+                  <select className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={editOrder.priority} onChange={(e) => setEditOrder({ ...editOrder, priority: e.target.value })}>
+                    <option value="LOW">LOW</option>
+                    <option value="NORMAL">NORMAL</option>
+                    <option value="HIGH">HIGH</option>
+                    <option value="URGENT">URGENT</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-slate-600">Status</label>
+                  <select className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={editOrder.status} onChange={(e) => setEditOrder({ ...editOrder, status: e.target.value })}>
+                    <option value="PLANNED">PLANNED</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="DISPATCHED">DISPATCHED</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="text-slate-600">Due Date</label>
+                <Input type="date" value={editOrder.dueDate} onChange={(e) => setEditOrder({ ...editOrder, dueDate: e.target.value })} required />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button type="button" variant="outline" onClick={() => setEditOrder(null)}>Cancel</Button>
+                <Button type="submit">Save Order</Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <VoiceEntryModal
         open={voiceOpen}
         onOpenChange={setVoiceOpen}

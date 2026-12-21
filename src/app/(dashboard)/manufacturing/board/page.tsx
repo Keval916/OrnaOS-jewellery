@@ -29,6 +29,7 @@ export default function ProductionKanbanBoardPage() {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
   const [banner, setBanner] = useState("");
+  const [restricted, setRestricted] = useState(false);
 
   // Transfer / Quantity Split modal state
   const [transfer, setTransfer] = useState<{
@@ -51,6 +52,7 @@ export default function ProductionKanbanBoardPage() {
       const d = await res.json();
       setJobs(d.jobCards || []);
       setStages(d.stages || []);
+      setRestricted(Boolean(d.restricted));
     }
   }
 
@@ -146,6 +148,12 @@ export default function ProductionKanbanBoardPage() {
         </p>
       </div>
 
+      {restricted && (
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 px-3 py-2 text-xs text-slate-700">
+          Showing your assigned work progress.
+        </div>
+      )}
+
       {banner && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -170,6 +178,7 @@ export default function ProductionKanbanBoardPage() {
               onDrop={(e) => {
                 e.preventDefault();
                 setDragOverStage(null);
+                if (restricted) return;
                 const id = e.dataTransfer.getData("text/plain") || draggingId;
                 const jc = jobs.find((j) => j.id === id);
                 if (jc) openTransferModal(jc, st.stageKey);
@@ -192,8 +201,12 @@ export default function ProductionKanbanBoardPage() {
                   return (
                     <Card
                       key={jc.id}
-                      draggable
+                      draggable={!restricted}
                       onDragStart={(e) => {
+                        if (restricted) {
+                          e.preventDefault();
+                          return;
+                        }
                         setDraggingId(jc.id);
                         e.dataTransfer.setData("text/plain", jc.id);
                       }}
@@ -201,7 +214,7 @@ export default function ProductionKanbanBoardPage() {
                         setDraggingId(null);
                         setDragOverStage(null);
                       }}
-                      className={`cursor-grab active:cursor-grabbing hover:border-[#4F46E5] transition-colors ${
+                      className={`${restricted ? "cursor-default" : "cursor-grab active:cursor-grabbing"} hover:border-[#4F46E5] transition-colors ${
                         draggingId === jc.id ? "opacity-50" : ""
                       }`}
                     >
@@ -222,10 +235,10 @@ export default function ProductionKanbanBoardPage() {
                         <p className="font-medium text-slate-900 line-clamp-2 leading-snug">{jc.productionOrder.title}</p>
                         <p className="text-[11px] text-slate-500 truncate">{jc.karigar?.name ?? "Unassigned"}</p>
                         <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 pt-1.5 border-t border-slate-100 tabular-nums whitespace-nowrap">
-                          <span>{Number(jc.issuedGoldG).toFixed(2)}g • {shortPurity}</span>
+                          <span>{restricted ? shortPurity : `${Number(jc.issuedGoldG).toFixed(2)}g • ${shortPurity}`}</span>
                           <span>Due {jc.dueDate.slice(5, 10)}</span>
                         </div>
-                        {nextStage && st.stageKey !== "COMPLETED" && (
+                        {!restricted && nextStage && st.stageKey !== "COMPLETED" && (
                           <Button
                             type="button"
                             size="sm"

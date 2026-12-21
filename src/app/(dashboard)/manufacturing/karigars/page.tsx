@@ -81,6 +81,11 @@ export default function KarigarsPage() {
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"list" | "ledger">("list");
+  const [voiceAddOpen, setVoiceAddOpen] = useState(false);
+  const [voiceAddCmd, setVoiceAddCmd] = useState("");
+  const [voiceAddBusy, setVoiceAddBusy] = useState(false);
+  const [voiceAddReply, setVoiceAddReply] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   const [formOpen, setFormOpen] = useState(false);
@@ -223,9 +228,15 @@ export default function KarigarsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setVoiceOpen(true)} size="sm">
-            <Mic className="h-3.5 w-3.5 text-[#4F46E5]" /> AI Voice Gold Issue
-          </Button>
+          {activeTab === "list" ? (
+            <Button variant="outline" onClick={() => { setVoiceAddReply(""); setVoiceAddOpen(true); }} size="sm">
+              <Mic className="h-3.5 w-3.5 text-[#4F46E5]" /> AI Voice Add Karigar
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => setVoiceOpen(true)} size="sm">
+              <Mic className="h-3.5 w-3.5 text-[#4F46E5]" /> AI Voice Gold Issue
+            </Button>
+          )}
           <Button onClick={openAddModal} size="sm">
             <UserPlus className="h-3.5 w-3.5" /> Add Karigar
           </Button>
@@ -239,7 +250,7 @@ export default function KarigarsPage() {
         </div>
       )}
 
-      <Tabs defaultValue="list">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v === "ledger" ? "ledger" : "list")}>
         <TabsList>
           <TabsTrigger value="list">Karigar List ({filteredKarigars.length})</TabsTrigger>
           <TabsTrigger value="ledger">Issue / Return &amp; Metal Ledger ({ledger.length})</TabsTrigger>
@@ -651,6 +662,61 @@ export default function KarigarsPage() {
               Confirm Delete
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={voiceAddOpen} onOpenChange={setVoiceAddOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Mic className="h-4 w-4 text-[#4F46E5]" /> AI Voice Add Karigar
+            </DialogTitle>
+            <DialogDescription>
+              Speak or type in English, Gujarati, or Hindi — e.g. <i>&ldquo;Add karigar Sureshbhai Soni phone 9825099887 specialty Bangles&rdquo;</i>
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-3 text-xs"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!voiceAddCmd.trim()) return;
+              setVoiceAddBusy(true);
+              setVoiceAddReply("");
+              try {
+                const res = await fetch("/api/ai/assistant", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ message: voiceAddCmd }),
+                });
+                const d = await res.json();
+                setVoiceAddReply(d.reply || d.error || "Processed.");
+                if (res.ok) {
+                  await load();
+                  setVoiceAddCmd("");
+                }
+              } finally {
+                setVoiceAddBusy(false);
+              }
+            }}
+          >
+            <Textarea
+              rows={3}
+              placeholder="Add karigar Sureshbhai Soni phone 9825099887 specialty Bangles"
+              value={voiceAddCmd}
+              onChange={(e) => setVoiceAddCmd(e.target.value)}
+            />
+            {voiceAddReply && (
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-2.5 text-slate-800">
+                {voiceAddReply}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setVoiceAddOpen(false)}>Close</Button>
+              <Button type="submit" disabled={voiceAddBusy || !voiceAddCmd.trim()}>
+                {voiceAddBusy ? "Adding..." : "Run AI Add Karigar"}
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
 

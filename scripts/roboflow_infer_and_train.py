@@ -80,9 +80,9 @@ def main():
 
     p_upload = sub.add_parser("upload", help="Upload a labelled dataset folder to Roboflow")
     p_upload.add_argument("--workspace", default=None)
-    p_upload.add_argument("--project", required=True)
+    p_upload.add_argument("--project", default="ornaos-jewellery")
     p_upload.add_argument("--dataset", required=True)
-    p_upload.add_argument("--project-type", default="object-detection")
+    p_upload.add_argument("--project-type", default="classification")
     p_upload.set_defaults(func=cmd_upload)
 
     args = parser.parse_args()

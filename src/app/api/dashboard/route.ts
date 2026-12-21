@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
+import { runAiIssueDiagnostics } from "@/lib/ai/issue-resolver";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -79,16 +80,65 @@ export async function GET() {
   const karigarGold = karigars.reduce((acc, k) => acc.plus(D(k.goldBalanceFineG)), D(0));
   const lowStockCount = products.filter((p) => p.stockQty <= p.reorderLevel).length;
 
-  // Build 7-day sales chart buckets
-  const chartMap = new Map<string, number>();
+  // Build 7-day sales chart buckets (with real invoice count + cumulative trend)
+  const chartMap = new Map<string, { amount: number; invoices: number }>();
   for (let i = 6; i >= 0; i--) {
     const d = new Date(startOfDay.getTime() - i * 86400000);
-    chartMap.set(d.toISOString().slice(5, 10), 0);
+    chartMap.set(d.toISOString().slice(5, 10), { amount: 0, invoices: 0 });
   }
   for (const s of recentSales) {
     const key = s.soldAt.toISOString().slice(5, 10);
-    chartMap.set(key, (chartMap.get(key) ?? 0) + Number(s.grandTotal));
+    const prev = chartMap.get(key) ?? { amount: 0, invoices: 0 };
+    chartMap.set(key, { amount: prev.amount + Number(s.grandTotal), invoices: prev.invoices + 1 });
   }
+
+  let cumulative = 0;
+  const salesChart = Array.from(chartMap.entries()).map(([date, v]) => {
+    cumulative += Math.round(v.amount);
+    return {
+      date,
+      amount: Math.round(v.amount),
+      invoices: v.invoices,
+      cumulative,
+    };
+  });
+
+  // Real Karigar-to-Karigar gold & active job chart
+  const karigarGoldById = new Map<string, number>();
+  const karigarJobsById = new Map<string, number>();
+  for (const j of activeJobs) {
+    if (j.karigarId) {
+      karigarGoldById.set(j.karigarId, (karigarGoldById.get(j.karigarId) ?? 0) + Number(j.issuedGoldG));
+      karigarJobsById.set(j.karigarId, (karigarJobsById.get(j.karigarId) ?? 0) + 1);
+    }
+  }
+  const karigarChart = karigars.map((k) => ({
+    name: k.name.split(" ")[0],
+    fullName: k.name,
+    issuedGoldG: Number((karigarGoldById.get(k.id) ?? 0).toFixed(2)),
+    ledgerFineG: Number(Number(k.goldBalanceFineG).toFixed(2)),
+    activeJobs: karigarJobsById.get(k.id) ?? 0,
+  }));
+
+  // Real Production Stage Distribution chart
+  const stageMap = new Map<string, { jobs: number; goldG: number }>();
+  for (const j of activeJobs) {
+    const prev = stageMap.get(j.currentStage) ?? { jobs: 0, goldG: 0 };
+    stageMap.set(j.currentStage, {
+      jobs: prev.jobs + 1,
+      goldG: Number((prev.goldG + Number(j.issuedGoldG)).toFixed(2)),
+    });
+  }
+  const stageChart = Array.from(stageMap.entries()).map(([stage, v]) => ({
+    stage,
+    jobs: v.jobs,
+    goldG: v.goldG,
+  }));
+
+  // Live 24/7 AI Gold & Calculation Watchdog summary
+  const aiDiag = canUseManufacturing || canUseShowroom
+    ? await runAiIssueDiagnostics(companyId).catch(() => null)
+    : null;
 
   return NextResponse.json({
     company: {
@@ -109,7 +159,25 @@ export async function GET() {
       pendingConfirmations,
     },
     rates: Array.from(latestRatesMap.values()),
-    salesChart: Array.from(chartMap.entries()).map(([date, amount]) => ({ date, amount: Math.round(amount) })),
+    salesChart,
+    karigarChart,
+    stageChart,
+    aiMonitor: aiDiag
+      ? {
+          healthScore: aiDiag.healthScore,
+          totalIssues: aiDiag.totalIssues,
+          criticalCount: aiDiag.criticalCount,
+          autoFixableCount: aiDiag.autoFixableCount,
+          summary: aiDiag.summary,
+          topIssues: aiDiag.issues.slice(0, 4).map((i) => ({
+            id: i.id,
+            title: i.title,
+            severity: i.severity,
+            category: i.category,
+            actionUrl: i.actionUrl,
+          })),
+        }
+      : null,
     alerts,
     recommendations: recs,
     recentJobs: activeJobs.map((j) => ({
