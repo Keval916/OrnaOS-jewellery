@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { D } from "@/lib/decimal";
+import { appendFinancialLedger, writeAuditLog } from "@/lib/ledger";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -13,7 +16,7 @@ export async function GET() {
   }
 
   const companyId = session.user.companyId;
-  const [metalLedger, financialLedger, auditLogs] = await Promise.all([
+  const [metalLedger, financialLedger, allFinancial, allMetal, salesTotals, purchaseTotals, auditLogs] = await Promise.all([
     prisma.metalLedgerEntry.findMany({
       where: { companyId },
       include: { karigar: { select: { name: true } } },
@@ -25,6 +28,22 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
       take: 100,
     }),
+    prisma.financialLedgerEntry.findMany({
+      where: { companyId },
+      select: { accountName: true, direction: true, amount: true, referenceType: true },
+    }),
+    prisma.metalLedgerEntry.findMany({
+      where: { companyId },
+      select: { accountScope: true, direction: true, grossWeightG: true, fineWeightG: true },
+    }),
+    prisma.saleInvoice.findMany({
+      where: { companyId },
+      select: { grandTotal: true, gstAmount: true, paidAmount: true, balanceDue: true },
+    }),
+    prisma.purchaseEntry.findMany({
+      where: { companyId },
+      select: { totalAmount: true, paidAmount: true },
+    }),
     prisma.auditLog.findMany({
       where: { companyId },
       include: { user: { select: { name: true } } },
@@ -33,5 +52,119 @@ export async function GET() {
     }),
   ]);
 
-  return NextResponse.json({ metalLedger, financialLedger, auditLogs });
+  // Exact Decimal.js Account Balances (Trial Balance Summary)
+  const accountBalancesMap = new Map<string, ReturnType<typeof D>>();
+  let totalExpenses = D(0);
+  let totalReceiptsIn = D(0);
+  for (const row of allFinancial) {
+    const cur = accountBalancesMap.get(row.accountName) ?? D(0);
+    const amt = D(row.amount);
+    accountBalancesMap.set(row.accountName, row.direction === "IN" ? cur.plus(amt) : cur.minus(amt));
+    if (row.referenceType === "EXPENSE" && row.direction === "OUT") totalExpenses = totalExpenses.plus(amt);
+    if (row.referenceType === "RECEIPT" && row.direction === "IN") totalReceiptsIn = totalReceiptsIn.plus(amt);
+  }
+
+  const totalSalesRevenue = salesTotals.reduce((acc, s) => acc.plus(D(s.grandTotal)), D(0));
+  const totalGstCollected = salesTotals.reduce((acc, s) => acc.plus(D(s.gstAmount)), D(0));
+  const totalReceivables = salesTotals.reduce((acc, s) => acc.plus(D(s.balanceDue)), D(0));
+  const totalPurchases = purchaseTotals.reduce((acc, p) => acc.plus(D(p.totalAmount)), D(0));
+  const totalPayables = purchaseTotals.reduce((acc, p) => {
+    const due = D(p.totalAmount).minus(D(p.paidAmount));
+    return due.gt(0) ? acc.plus(due) : acc;
+  }, D(0));
+
+  const netRevenueExGst = totalSalesRevenue.minus(totalGstCollected);
+  const netContribution = netRevenueExGst.plus(totalReceiptsIn).minus(totalPurchases).minus(totalExpenses);
+
+  // Metal Position by Scope
+  const metalMap = new Map<string, { gross: ReturnType<typeof D>; fine: ReturnType<typeof D> }>();
+  for (const m of allMetal) {
+    const cur = metalMap.get(m.accountScope) ?? { gross: D(0), fine: D(0) };
+    const g = D(m.grossWeightG);
+    const f = D(m.fineWeightG);
+    metalMap.set(m.accountScope, {
+      gross: m.direction === "IN" ? cur.gross.plus(g) : cur.gross.minus(g),
+      fine: m.direction === "IN" ? cur.fine.plus(f) : cur.fine.minus(f),
+    });
+  }
+
+  const summary = {
+    totalSalesRevenue: totalSalesRevenue.toFixed(2),
+    totalGstCollected: totalGstCollected.toFixed(2),
+    cgstCollected: totalGstCollected.div(2).toDecimalPlaces(2).toFixed(2),
+    sgstCollected: totalGstCollected.minus(totalGstCollected.div(2).toDecimalPlaces(2)).toFixed(2),
+    totalPurchases: totalPurchases.toFixed(2),
+    totalExpenses: totalExpenses.toFixed(2),
+    totalReceivables: totalReceivables.toFixed(2),
+    totalPayables: totalPayables.toFixed(2),
+    netContribution: netContribution.toFixed(2),
+    invoiceCount: salesTotals.length,
+    accountBalances: Array.from(accountBalancesMap.entries()).map(([accountName, balance]) => ({
+      accountName,
+      balance: balance.toFixed(2),
+    })),
+    metalBalances: Array.from(metalMap.entries()).map(([accountScope, bal]) => ({
+      accountScope,
+      grossWeightG: bal.gross.toFixed(4),
+      fineWeightG: bal.fine.toFixed(4),
+    })),
+  };
+
+  return NextResponse.json({ summary, metalLedger, financialLedger, auditLogs });
+}
+
+const voucherSchema = z.object({
+  voucherType: z.enum(["EXPENSE", "RECEIPT", "PAYMENT"]),
+  accountName: z.enum(["CASH", "BANK", "UPI", "CARD", "EXPENSE", "RENT", "SALARY", "ELECTRICITY", "HALLMARKING", "MISC"]),
+  amount: z.number().positive(),
+  paymentMode: z.enum(["CASH", "UPI", "CARD", "BANK_TRANSFER"]).default("CASH"),
+  description: z.string().min(2).max(240),
+});
+
+export async function POST(req: Request) {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+    return NextResponse.json({ error: "Only Owner, Manager, or Accountant can post vouchers" }, { status: 403 });
+  }
+  if (!hasModuleAccess(session.user, "ACCOUNTS")) {
+    return NextResponse.json({ error: "Accounts module is not licensed for this installation" }, { status: 403 });
+  }
+
+  const parsed = voucherSchema.safeParse(await req.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const companyId = session.user.companyId;
+  const d = parsed.data;
+  const direction = d.voucherType === "RECEIPT" ? "IN" : "OUT";
+  const refId = `VCH-${Date.now().toString().slice(-6)}`;
+
+  const entry = await prisma.$transaction(async (tx) => {
+    const created = await appendFinancialLedger(tx, {
+      companyId,
+      accountName: d.accountName,
+      direction,
+      amount: d.amount,
+      paymentMode: d.paymentMode,
+      referenceType: d.voucherType,
+      referenceId: refId,
+      description: `${d.voucherType}: ${d.description}`,
+      idempotencyKey: `voucher-${companyId}-${refId}`,
+      createdBy: session.user.name || "Accountant",
+    });
+
+    await writeAuditLog(tx, {
+      companyId,
+      userId: session.user.id,
+      action: `ACCOUNT_VOUCHER_${d.voucherType}`,
+      entityType: "FinancialLedgerEntry",
+      entityId: created.id,
+      summary: `Posted ${d.voucherType} voucher (${refId}) ₹${D(d.amount).toFixed(2)} on ${d.accountName}`,
+    });
+    return created;
+  });
+
+  return NextResponse.json({ ok: true, entry }, { status: 201 });
 }
