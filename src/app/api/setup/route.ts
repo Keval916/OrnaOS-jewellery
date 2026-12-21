@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { ensureCompanyDefaults } from "@/lib/bootstrap";
 
 const setupSchema = z.object({
   companyName: z.string().trim().min(2).max(120),
@@ -108,6 +109,7 @@ export async function POST(req: Request) {
             summary: "Initial business owner account created during first-run setup",
           },
         });
+        await ensureCompanyDefaults(tx, company.id);
         return { companyName: company.name, owner };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

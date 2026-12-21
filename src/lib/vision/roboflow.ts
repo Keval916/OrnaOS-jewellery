@@ -134,7 +134,9 @@ export async function runRoboflowInference(params: {
     // Map Roboflow serverless alias "rfdetr-base" to its canonical hosted endpoint "coco/36"
     const resolvedModelId = modelId.trim() === "rfdetr-base" ? "coco/36" : modelId.trim();
     const encodedPath = resolvedModelId.split("/").map(encodeURIComponent).join("/");
-    const endpoint = `${baseUrl}/${encodedPath}?confidence=${Math.round(minConf * 100)}`;
+    // For classification models, request confidence=1 so Roboflow always returns the full Top-K probability ranking
+    const apiConf = params.task === "classification" ? 1 : Math.round(minConf * 100);
+    const endpoint = `${baseUrl}/${encodedPath}?confidence=${apiConf}`;
     const res = await fetch(endpoint, {
       method: "POST",
       headers: {
@@ -183,6 +185,36 @@ export async function runRoboflowInference(params: {
       warnings.push(
         "To get real jewellery QC & component inspection, train a dedicated object-detection model on real workshop photos at app.roboflow.com and set its model ID in .env.local. Use Offline QC Pre-Check or local human inspection meanwhile."
       );
+    } else if (params.task === "classification") {
+      // Softmax classification returns probabilities across all classes (e.g. 10 classes summing to 1.0).
+      // Always surface the Top-5 ranked guesses instead of silently hiding them below an arbitrary cutoff.
+      const rawList = Array.isArray(json.predictions) ? json.predictions : [];
+      const sorted = rawList
+        .map((p) => ({
+          label: p.class || "Unknown",
+          confidence: Math.round((p.confidence ?? 0) * 1000) / 1000,
+        }))
+        .sort((a, b) => b.confidence - a.confidence);
+
+      if (sorted.length > 0) {
+        predictions = sorted.slice(0, 5);
+      } else if (json.top && json.top.trim().length > 0) {
+        predictions = [
+          {
+            label: json.top,
+            confidence: Math.round((json.confidence ?? 0) * 1000) / 1000,
+          },
+        ];
+      }
+
+      const topConf = predictions[0]?.confidence ?? 0;
+      if (predictions.length > 0 && topConf < 0.35) {
+        warnings.push(
+          `Low-confidence ranking (top: ${predictions[0].label} at ${Math.round(topConf * 100)}%). Your custom model "${modelId}" has 10 classes trained on ~108 images — place the jewellery cleanly inside the center frame under bright light for best accuracy, and add more workshop photos to Roboflow to boost confidence.`
+        );
+      } else if (predictions.length === 0) {
+        warnings.push("Roboflow classification returned no predictions. Try retaking the photo with better lighting.");
+      }
     } else if (Array.isArray(json.predictions) && json.predictions.length > 0) {
       predictions = json.predictions
         .filter((p) => (p.confidence ?? 0) >= minConf)

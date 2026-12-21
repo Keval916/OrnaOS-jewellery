@@ -3,6 +3,7 @@ import { D, calculateJewelleryPrice, formatINR, formatWeight, inferPurityPercent
 import { computeInventoryAndSalesIntelligence, computeProductionPlan, evaluateJobCardVariance } from "@/lib/ai/intelligence";
 import { writeAuditLog } from "@/lib/ledger";
 import { fetchAhmedabadLiveRates } from "@/lib/rates/ahmedabad";
+import { extractCleanPersonName, transliterateIndicToEnglish } from "@/lib/i18n/transliterate";
 import { resolveAiIssues, runAiIssueDiagnostics } from "@/lib/ai/issue-resolver";
 
 export interface AiToolContext {
@@ -47,9 +48,15 @@ export const APPROVED_AI_TOOLS: Record<
     if (!ctx.enableManufacturing) {
       return { toolName: "create_karigar", summary: "Manufacturing module is disabled.", data: null };
     }
-    const name = String(args.name || "").trim();
+    const name = extractCleanPersonName(String(args.name || ""));
     const phone = String(args.phone || "").trim();
-    const specialty = String(args.specialty || "General Gold Craft").trim();
+    const specialty = transliterateIndicToEnglish(String(args.specialty || "General Gold Craft").trim()) || "General Gold Craft";
+    const karigarType = String(args.karigarType || "Making").trim();
+    const aadhaarNumber = args.aadhaarNumber ? String(args.aadhaarNumber).trim() : null;
+    const panNumber = args.panNumber ? String(args.panNumber).trim().toUpperCase() : null;
+    const city = args.city ? transliterateIndicToEnglish(String(args.city).trim()) : null;
+    const state = args.state ? transliterateIndicToEnglish(String(args.state).trim()) : null;
+    const pincode = args.pincode ? String(args.pincode).trim() : null;
     const wastageAllowancePct = Number(args.wastageAllowancePct ?? 1.5);
 
     if (!name || name.length < 2) {
@@ -80,7 +87,13 @@ export const APPROVED_AI_TOOLS: Record<
         code,
         name,
         phone: phone || "9800000000",
+        karigarType,
         specialty,
+        aadhaarNumber,
+        panNumber,
+        city,
+        state,
+        pincode,
         wastageAllowancePct: D(wastageAllowancePct).toFixed(4),
         maxConcurrentJobs: 5,
       },
@@ -92,12 +105,22 @@ export const APPROVED_AI_TOOLS: Record<
       action: "AI_CREATE_KARIGAR",
       entityType: "Karigar",
       entityId: karigar.id,
-      summary: `OrnaAI added new Karigar ${karigar.code} (${karigar.name}, ${karigar.specialty})`,
+      summary: `OrnaAI added new Karigar ${karigar.code} (${karigar.name}, ${karigar.karigarType}/${karigar.specialty}${phone ? `, phone ${phone}` : ""}${aadhaarNumber ? `, Aadhaar ${aadhaarNumber}` : ""}${city ? `, ${city}` : ""})`,
     });
+
+    const parts = [
+      `Added ${karigar.name} (${karigar.code})`,
+      `Type: ${karigar.karigarType}`,
+      `Phone: ${karigar.phone}`,
+      aadhaarNumber ? `Aadhaar: ${aadhaarNumber}` : null,
+      panNumber ? `PAN: ${panNumber}` : null,
+      city ? `City: ${city}` : null,
+      pincode ? `Pin: ${pincode}` : null,
+    ].filter(Boolean);
 
     return {
       toolName: "create_karigar",
-      summary: `Added new karigar ${karigar.name} (${karigar.code}) • Specialty: ${karigar.specialty} • Wastage Allowance: ${karigar.wastageAllowancePct}%.`,
+      summary: parts.join(" • ") + ".",
       data: karigar,
       links: [{ label: "Open Karigar Ledger", href: "/manufacturing/karigars" }],
     };

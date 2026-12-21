@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VoiceEntryModal } from "@/components/ai/VoiceEntryModal";
+import { VoiceCommandDialog } from "@/components/ai/VoiceCommandDialog";
 
 const KARIGAR_TYPES = [
   "Making",
@@ -83,9 +84,6 @@ export default function KarigarsPage() {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"list" | "ledger">("list");
   const [voiceAddOpen, setVoiceAddOpen] = useState(false);
-  const [voiceAddCmd, setVoiceAddCmd] = useState("");
-  const [voiceAddBusy, setVoiceAddBusy] = useState(false);
-  const [voiceAddReply, setVoiceAddReply] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   const [formOpen, setFormOpen] = useState(false);
@@ -228,15 +226,12 @@ export default function KarigarsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {activeTab === "list" ? (
-            <Button variant="outline" onClick={() => { setVoiceAddReply(""); setVoiceAddOpen(true); }} size="sm">
-              <Mic className="h-3.5 w-3.5 text-[#4F46E5]" /> AI Voice Add Karigar
-            </Button>
-          ) : (
-            <Button variant="outline" onClick={() => setVoiceOpen(true)} size="sm">
-              <Mic className="h-3.5 w-3.5 text-[#4F46E5]" /> AI Voice Gold Issue
-            </Button>
-          )}
+          <Button variant="outline" onClick={() => setVoiceAddOpen(true)} size="sm">
+            <Mic className="h-3.5 w-3.5 text-[#4F46E5]" /> AI Voice Add Karigar
+          </Button>
+          <Button variant="outline" onClick={() => setVoiceOpen(true)} size="sm" className="border-indigo-200 bg-indigo-50/50 text-[#4F46E5] hover:bg-indigo-50">
+            <Mic className="h-3.5 w-3.5" /> AI Voice Assign Work &amp; Gold
+          </Button>
           <Button onClick={openAddModal} size="sm">
             <UserPlus className="h-3.5 w-3.5" /> Add Karigar
           </Button>
@@ -665,60 +660,23 @@ export default function KarigarsPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={voiceAddOpen} onOpenChange={setVoiceAddOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Mic className="h-4 w-4 text-[#4F46E5]" /> AI Voice Add Karigar
-            </DialogTitle>
-            <DialogDescription>
-              Speak or type in English, Gujarati, or Hindi — e.g. <i>&ldquo;Add karigar Sureshbhai Soni phone 9825099887 specialty Bangles&rdquo;</i>
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="space-y-3 text-xs"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!voiceAddCmd.trim()) return;
-              setVoiceAddBusy(true);
-              setVoiceAddReply("");
-              try {
-                const res = await fetch("/api/ai/assistant", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ message: voiceAddCmd }),
-                });
-                const d = await res.json();
-                setVoiceAddReply(d.reply || d.error || "Processed.");
-                if (res.ok) {
-                  await load();
-                  setVoiceAddCmd("");
-                }
-              } finally {
-                setVoiceAddBusy(false);
-              }
-            }}
-          >
-            <Textarea
-              rows={3}
-              placeholder="Add karigar Sureshbhai Soni phone 9825099887 specialty Bangles"
-              value={voiceAddCmd}
-              onChange={(e) => setVoiceAddCmd(e.target.value)}
-            />
-            {voiceAddReply && (
-              <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-2.5 text-slate-800">
-                {voiceAddReply}
-              </div>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setVoiceAddOpen(false)}>Close</Button>
-              <Button type="submit" disabled={voiceAddBusy || !voiceAddCmd.trim()}>
-                {voiceAddBusy ? "Adding..." : "Run AI Add Karigar"}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <VoiceCommandDialog
+        open={voiceAddOpen}
+        onOpenChange={setVoiceAddOpen}
+        title="AI Voice Add Karigar"
+        description="Speak naturally in Gujarati, Hindi, or English (name, optional phone & specialty) — e.g. 'રમેશભાઈ સોની 9825011122' or 'Mahesh Patel casting'."
+        placeholder="e.g. Rameshbhai Soni 9825099887 Bangles  OR  નવો કારીગર રમેશભાઈ સોની 9825011122"
+        submitLabel="Add Karigar"
+        preferredTool="create_karigar"
+        examples={[
+          "Add karigar Sureshbhai Soni phone 9825099887 specialty Bangles",
+          "Maheshbhai Patel 9898012345 Casting",
+          "નવો કારીગર રમેશભાઈ સોની 9825011122",
+        ]}
+        onResult={async () => {
+          await load();
+        }}
+      />
 
       <VoiceEntryModal open={voiceOpen} onOpenChange={setVoiceOpen} onConfirmed={() => void load()} />
     </div>

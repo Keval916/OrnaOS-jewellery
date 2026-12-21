@@ -58,16 +58,31 @@ export async function POST(req: Request) {
     }
 
     const allKarigars = await prisma.karigar.findMany({ where: { companyId, isActive: true } });
-    let karigar = allKarigars.find(
-      (k) => d.karigarName && k.name.toLowerCase().includes(d.karigarName.toLowerCase().slice(0, 4))
-    );
+    const reqKarigar = (d.karigarName || "").trim().toLowerCase();
+    let karigar = reqKarigar
+      ? allKarigars.find((k) => {
+          const kName = k.name.toLowerCase();
+          const kFirst = kName.split(/\s+/)[0];
+          const rFirst = reqKarigar.split(/\s+/)[0];
+          return kName === reqKarigar || kName.includes(reqKarigar) || (rFirst.length >= 3 && kFirst === rFirst);
+        })
+      : undefined;
     if (!karigar && d.karigarName && /રમેશ|रमेश|ramesh/i.test(d.karigarName)) {
       karigar = allKarigars.find((k) => /ramesh/i.test(k.name));
     }
     if (!karigar && d.karigarName && /મહેશ|महेश|mahesh/i.test(d.karigarName)) {
       karigar = allKarigars.find((k) => /mahesh/i.test(k.name));
     }
-    if (!karigar && toKarigarG > 0) karigar = allKarigars[0];
+    if (toKarigarG > 0 && !karigar) {
+      return NextResponse.json(
+        {
+          error: reqKarigar
+            ? `Karigar "${d.karigarName}" not found in active workshop directory. Please add the karigar first or choose an existing karigar.`
+            : "Please specify which karigar should receive this gold before confirming.",
+        },
+        { status: reqKarigar ? 404 : 400 }
+      );
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       let orderNo: string | null = null;

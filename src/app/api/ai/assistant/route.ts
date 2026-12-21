@@ -4,10 +4,172 @@ import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/aut
 import { APPROVED_AI_TOOLS, type AiToolContext } from "@/lib/ai/tools";
 import { ollamaChat } from "@/lib/ai/ollama";
 import { inspectPromptSafety } from "@/lib/security";
+import { extractCleanPersonName, transliterateIndicToEnglish } from "@/lib/i18n/transliterate";
 
 const schema = z.object({
   message: z.string().min(1),
+  preferredTool: z.enum(["create_karigar"]).optional(),
 });
+
+function normalizeIndicDigits(text: string): string {
+  return text
+    .replace(/[\u0AE6-\u0AEF]/g, (ch) => String(ch.charCodeAt(0) - 0x0ae6))
+    .replace(/[\u0966-\u096F]/g, (ch) => String(ch.charCodeAt(0) - 0x0966));
+}
+
+function detectSpecialty(text: string): string | null {
+  const rules: Array<[RegExp, string]> = [
+    [/bangle|બંગડી|चूड़ी|कंगन/i, "Bangles"],
+    [/ring|વીંટી|રિંગ|अंगूठी/i, "Rings"],
+    [/necklace|choker|હાર|ચોકર|हार/i, "Necklace"],
+    [/earring|jhumka|ઝુમકા|બુટ્ટી|झुमका/i, "Earrings"],
+    [/chain|ચેન|चेन/i, "Chain"],
+    [/bracelet|બ્રેસલેટ|ब्रेसलेट/i, "Bracelet"],
+    [/pendant|પેન્ડન્ટ|पेंडेंट/i, "Pendant"],
+    [/casting|કાસ્ટિંગ|कास्टिंग/i, "Casting"],
+    [/polishing|polish|પોલિશ|पॉलिश/i, "Polishing"],
+    [/setting|સેટિંગ|सेटिंग/i, "Setting"],
+    [/filing|ફાઇલિંગ|फाइलिंग/i, "Filing"],
+    [/meenakari|મીનાકારી|मीनाकारी/i, "Meenakari"],
+    [/kundan|કુંદન|कुंदन/i, "Kundan"],
+    [/hallmark|qc|quality/i, "QC / Hallmark"],
+    [/making|મેકિંગ|मेकिंग/i, "Making"],
+  ];
+  for (const [rx, label] of rules) {
+    if (rx.test(text)) return label;
+  }
+  return null;
+}
+
+const GUJARAT_CITIES = new Set([
+  "Ahmedabad", "Rajkot", "Surat", "Vadodara", "Gandhinagar", "Bhavnagar",
+  "Jamnagar", "Junagadh", "Anand", "Mehsana", "Morbi",
+]);
+
+function detectCity(text: string): string | null {
+  const rules: Array<[RegExp, string]> = [
+    [/ahmedabad|amdavad|amadavad|અમદાવાદ|अहमदाबाद/i, "Ahmedabad"],
+    [/rajkot|રાજકોટ|राजकोट/i, "Rajkot"],
+    [/surat|સુરત|सूरत/i, "Surat"],
+    [/vadodara|baroda|વડોદરા|बड़ौदा|वडोदरा/i, "Vadodara"],
+    [/gandhinagar|ગાંધીનગર|गांधीनगर/i, "Gandhinagar"],
+    [/bhavnagar|ભાવનગર|भावनगर/i, "Bhavnagar"],
+    [/jamnagar|જામનગર|जामनगर/i, "Jamnagar"],
+    [/junagadh|જૂનાગઢ|जूनागढ़/i, "Junagadh"],
+    [/anand|આણંદ|आनंद/i, "Anand"],
+    [/mehsana|મહેસાણા|मेहसाणा/i, "Mehsana"],
+    [/morbi|મોરબી|मोरबी/i, "Morbi"],
+    [/mumbai|મુંબઈ|मुंबई/i, "Mumbai"],
+    [/jaipur|જયપુર|जयपुर/i, "Jaipur"],
+    [/delhi|દિલ્હી|दिल्ली/i, "Delhi"],
+  ];
+  for (const [rx, label] of rules) {
+    if (rx.test(text)) return label;
+  }
+  return null;
+}
+
+function detectKarigarType(specialty: string | null): string {
+  if (!specialty) return "Making";
+  const s = specialty.toLowerCase();
+  if (s.includes("setting")) return "Setting";
+  if (s.includes("casting")) return "Casting";
+  if (s.includes("filing")) return "Filing";
+  if (s.includes("polish")) return "Polishing";
+  if (s.includes("meenakari")) return "Meenakari";
+  if (s.includes("kundan")) return "Kundan";
+  if (s.includes("qc") || s.includes("hallmark")) return "QC / Hallmark";
+  return "Making";
+}
+
+function parseCreateKarigarCommand(rawQuery: string): {
+  name: string;
+  phone: string;
+  specialty: string;
+  karigarType: string;
+  aadhaarNumber?: string;
+  panNumber?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+} {
+  const normalized = normalizeIndicDigits(rawQuery).replace(/\s+/g, " ").trim();
+
+  // Merge spaced/dashed digit sequences so "98250 11122" or "1234 5678 9012" are captured intact
+  const digitRuns: Array<{ raw: string; digits: string; index: number }> = [];
+  const runRegex = /\d(?:[\d\s-]*\d)?/g;
+  let m: RegExpExecArray | null;
+  while ((m = runRegex.exec(normalized)) !== null) {
+    const digits = m[0].replace(/\D/g, "");
+    if (digits.length >= 6) {
+      digitRuns.push({ raw: m[0], digits, index: m.index });
+    }
+  }
+
+  let aadhaarNumber: string | undefined;
+  let phone = "";
+  let pincode: string | undefined;
+  let workingText = normalized;
+
+  // 1. Identify Aadhaar (12 digits, optionally preceded by aadhaar/adhar)
+  for (const run of digitRuns) {
+    const ctxBefore = normalized.slice(Math.max(0, run.index - 20), run.index).toLowerCase();
+    const isAadhaarHint = /aadhaar|aadhar|adhar|આધાર|आधार/.test(ctxBefore);
+    if (run.digits.length === 12 && (!aadhaarNumber || isAadhaarHint)) {
+      aadhaarNumber = `${run.digits.slice(0, 4)} ${run.digits.slice(4, 8)} ${run.digits.slice(8, 12)}`;
+      workingText = workingText.replace(run.raw, " ");
+      continue;
+    }
+    // 2. Identify Phone (10 digits, or 12 digits starting with 91)
+    if (run.digits.length === 12 && run.digits.startsWith("91") && !isAadhaarHint && !phone) {
+      phone = run.digits.slice(2);
+      workingText = workingText.replace(run.raw, " ");
+      continue;
+    }
+    if (run.digits.length === 10 && !phone) {
+      phone = run.digits;
+      workingText = workingText.replace(run.raw, " ");
+      continue;
+    }
+    // 3. Identify Pincode (6 digits)
+    if (run.digits.length === 6 && !pincode) {
+      pincode = run.digits;
+      workingText = workingText.replace(run.raw, " ");
+    }
+  }
+
+  // 4. Identify PAN (e.g. ABCDE1234F)
+  const panMatch = normalized.match(/\b([A-Za-z]{5}\d{4}[A-Za-z])\b/);
+  const panNumber = panMatch ? panMatch[1].toUpperCase() : undefined;
+  if (panMatch) workingText = workingText.replace(panMatch[0], " ");
+
+  // 5. Detect specialty, type, city & state
+  const explicitSpec = workingText.match(
+    /(?:specialty|speciality|specialist|work|craft|type)\s+(?:is\s+)?([A-Za-z\u0A80-\u0AFF\u0900-\u097F &]+?)(?:\s+phone|\s+mobile|\s+no|\s+number|\s+aadhaar|\s+pan|\s+city|\s+\d|$)/i
+  );
+  const detectedSpec = detectSpecialty(workingText);
+  const rawSpecialty = explicitSpec?.[1]?.trim() || detectedSpec || "General Gold Craft";
+  const englishSpecialty = transliterateIndicToEnglish(rawSpecialty) || "General Gold Craft";
+  const karigarType = detectKarigarType(detectedSpec || englishSpecialty);
+
+  const city = detectCity(workingText) ?? undefined;
+  const state = city && GUJARAT_CITIES.has(city) ? "Gujarat" : undefined;
+
+  // 6. Extract ONLY the clean English human name from remaining text
+  const name = extractCleanPersonName(workingText);
+
+  return {
+    name,
+    phone,
+    specialty: englishSpecialty,
+    karigarType,
+    ...(aadhaarNumber ? { aadhaarNumber } : {}),
+    ...(panNumber ? { panNumber } : {}),
+    ...(city ? { city } : {}),
+    ...(state ? { state } : {}),
+    ...(pincode ? { pincode } : {}),
+  };
+}
 
 function extractCategory(q: string): string {
   if (/bangle|બંગડી|चूड़ी|कंगन/i.test(q)) return "Bangle";
@@ -30,17 +192,10 @@ function extractPurity(q: string): string {
 function detectToolDeterministic(query: string): { toolName: string; args: Record<string, unknown> } {
   const q = query.toLowerCase();
 
-  if (/(?:add|create|new)\s+karigar|નવો\s*કારીગર|नया\s*कारीगर/i.test(q)) {
-    const phoneMatch = query.match(/(\d{10})/);
-    const specMatch = query.match(/(?:specialty|for|work)\s+([A-Za-z &]+)$/i);
-    const nameMatch = query.match(/karigar\s+([A-Za-z\u0A80-\u0AFF\u0900-\u097F ]+?)(?:\s+phone|\s+mobile|\s+specialty|\s+\d|$)/i);
+  if (/(?:add|create|new|register)\s+karigar|karigar\s+(?:add|create|new)|નવો\s*કારીગર|નવા\s*કારીગર|કારીગર\s*(?:ઉમેરો|એડ|નાખો|બનાવો)|नया\s*कारीगर|कारीगर\s*(?:जोड़|ऐड|बना)/i.test(q)) {
     return {
       toolName: "create_karigar",
-      args: {
-        name: nameMatch ? nameMatch[1].trim() : "",
-        phone: phoneMatch ? phoneMatch[1] : "",
-        specialty: specMatch ? specMatch[1].trim() : "General Gold Craft",
-      },
+      args: parseCreateKarigarCommand(query),
     };
   }
 
@@ -179,7 +334,10 @@ export async function POST(req: Request) {
     enableManufacturing: hasModuleAccess(session.user, "MANUFACTURING"),
   };
 
-  let chosen = detectToolDeterministic(query);
+  let chosen =
+    parsed.data.preferredTool === "create_karigar"
+      ? { toolName: "create_karigar", args: parseCreateKarigarCommand(query) }
+      : detectToolDeterministic(query);
   const routerPrompt = `Choose ONE approved OrnaOS tool for the user's request (English, Gujarati, or Hindi).
 Tools:
 - create_karigar { "name": string, "phone": string, "specialty": string }

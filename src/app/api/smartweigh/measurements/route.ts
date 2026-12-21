@@ -26,7 +26,7 @@ const createMeasurementSchema = z.object({
   deviceId: z.string().optional(),
   stationId: z.string().optional(),
   idempotencyKey: z.string().min(4).max(120).optional(),
-  source: z.enum(["HARDWARE_SCALE", "MANUAL_ENTRY", "SIMULATED_DEMO"]).default("MANUAL_ENTRY"),
+  source: z.enum(["HARDWARE_SCALE", "MANUAL_ENTRY"]).default("MANUAL_ENTRY"),
   moduleScope: z.enum(["SHOWROOM", "MANUFACTURING"]).default("SHOWROOM"),
   workflowType: z.string().min(2).max(60).default("TAGGING"),
   referenceType: z.string().max(60).optional(),

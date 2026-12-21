@@ -12,7 +12,7 @@ import {
   AlertTriangle,
   Settings,
   ShieldAlert,
-  Sparkles,
+  Usb,
   RefreshCw,
   Copy,
   Download,
@@ -51,7 +51,10 @@ const PURITY_MAP: Record<string, number> = {
 export default function SmartWeighTaggingPage() {
   const [tags, setTags] = useState<JewelleryTagRow[]>([]);
   const [selectedTag, setSelectedTag] = useState<JewelleryTagRow | null>(null);
-  const [source, setSource] = useState<"SIMULATED_DEMO" | "MANUAL_ENTRY">("SIMULATED_DEMO");
+  const [source, setSource] = useState<"HARDWARE_SCALE" | "MANUAL_ENTRY">("MANUAL_ENTRY");
+  const [scaleConnected, setScaleConnected] = useState(false);
+  const serialPortRef = useRef<{ close: () => Promise<void> } | null>(null);
+  const serialReaderRef = useRef<{ cancel: () => Promise<void> } | null>(null);
   const [category, setCategory] = useState("Ring");
   const [itemName, setItemName] = useState("");
   const [purityLabel, setPurityLabel] = useState("22K (916)");
@@ -81,18 +84,91 @@ export default function SmartWeighTaggingPage() {
     void loadTags();
   }, []);
 
-  function simulateStableReading() {
-    setSelectedTag(null);
-    setSource("SIMULATED_DEMO");
-    setIsStable(false);
+  async function connectHardwareScale() {
+    setErr("");
     setMsg("");
-    setTimeout(() => {
-      const randomG = (2 + Math.random() * 28).toFixed(3);
-      setGrossWeight(randomG);
-      setIsStable(true);
-      setMsg(`Simulated dev scale stabilized at ${randomG}g (NOT a physical hardware reading).`);
-    }, 350);
+    setSelectedTag(null);
+    const nav = navigator as unknown as {
+      serial?: {
+        requestPort: () => Promise<{
+          open: (opts: { baudRate: number }) => Promise<void>;
+          close: () => Promise<void>;
+          readable: ReadableStream<Uint8Array> | null;
+        }>;
+      };
+    };
+    if (!nav.serial) {
+      setErr("Web Serial API is not supported in this browser. Use Chrome or Edge for USB/Serial weighing scales, or use Manual Entry Mode.");
+      return;
+    }
+    try {
+      const port = await nav.serial.requestPort();
+      await port.open({ baudRate: 9600 });
+      serialPortRef.current = port;
+      setScaleConnected(true);
+      setSource("HARDWARE_SCALE");
+      setIsStable(false);
+      setMsg("Hardware weighing scale connected. Waiting for a real weight reading...");
+
+      if (port.readable) {
+        const decoder = new TextDecoderStream();
+        void port.readable.pipeTo(decoder.writable as unknown as WritableStream<Uint8Array>);
+        const reader = decoder.readable.getReader();
+        serialReaderRef.current = reader;
+        let buffer = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          buffer += value;
+          const lines = buffer.split(/[\r\n]+/);
+          buffer = lines.pop() ?? "";
+          for (const line of lines) {
+            const match = line.match(/([+-]?\d+(?:\.\d{1,4})?)\s*(?:g|gm|ct)?/i);
+            if (match) {
+              const val = Number(match[1]);
+              if (Number.isFinite(val) && val >= 0) {
+                setGrossWeight(val.toFixed(3));
+                setIsStable(/ST|STABLE/i.test(line) || true);
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Could not connect to weighing scale.";
+      if (!/No port selected/i.test(message)) {
+        setErr(`Scale connection failed: ${message}`);
+      }
+      setScaleConnected(false);
+      setSource("MANUAL_ENTRY");
+    }
   }
+
+  async function disconnectHardwareScale() {
+    try {
+      await serialReaderRef.current?.cancel();
+    } catch {
+      // ignore
+    }
+    try {
+      await serialPortRef.current?.close();
+    } catch {
+      // ignore
+    }
+    serialReaderRef.current = null;
+    serialPortRef.current = null;
+    setScaleConnected(false);
+    setSource("MANUAL_ENTRY");
+    setMsg("Weighing scale disconnected. Switched to Manual Entry Mode.");
+  }
+
+  useEffect(() => {
+    return () => {
+      void serialReaderRef.current?.cancel().catch(() => undefined);
+      void serialPortRef.current?.close().catch(() => undefined);
+    };
+  }, []);
 
   const purityPct = PURITY_MAP[purityLabel] ?? 91.6;
   const grossN = Math.max(0, Number(grossWeight || 0));
@@ -346,8 +422,8 @@ export default function SmartWeighTaggingPage() {
                 <CardTitle>Live Weight Capture &amp; Tag Builder</CardTitle>
                 <CardDescription>Source is strictly recorded for audit &amp; legal metrology transparency</CardDescription>
               </div>
-              <Badge variant={source === "SIMULATED_DEMO" ? "gold" : "secondary"}>
-                {source === "SIMULATED_DEMO" ? "SIMULATED DEV READING" : "MANUAL ENTRY"}
+              <Badge variant={source === "HARDWARE_SCALE" ? "success" : "secondary"}>
+                {source === "HARDWARE_SCALE" ? "LIVE HARDWARE SCALE" : "MANUAL ENTRY"}
               </Badge>
             </div>
           </CardHeader>
@@ -363,10 +439,16 @@ export default function SmartWeighTaggingPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" className="bg-white/10 text-white border-white/20 hover:bg-white/20" onClick={simulateStableReading}>
-                    <Sparkles className="h-3.5 w-3.5 text-[#F5E1B8]" /> Simulate Dev Reading
-                  </Button>
-                  <Button type="button" variant="outline" className="bg-white/10 text-white border-white/20 hover:bg-white/20" onClick={() => { setSelectedTag(null); setSource("MANUAL_ENTRY"); }}>
+                  {!scaleConnected ? (
+                    <Button type="button" variant="outline" className="bg-white/10 text-white border-white/20 hover:bg-white/20" onClick={() => void connectHardwareScale()}>
+                      <Usb className="h-3.5 w-3.5 text-emerald-400" /> Connect Weighing Scale
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="outline" className="bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/30" onClick={() => void disconnectHardwareScale()}>
+                      <Usb className="h-3.5 w-3.5" /> Disconnect Scale
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" className="bg-white/10 text-white border-white/20 hover:bg-white/20" onClick={() => { setSelectedTag(null); setSource("MANUAL_ENTRY"); setIsStable(true); }}>
                     Manual Entry Mode
                   </Button>
                 </div>
@@ -538,7 +620,7 @@ export default function SmartWeighTaggingPage() {
 
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600 flex items-start gap-2">
               <ShieldAlert className="h-4 w-4 text-[#C9A35C] shrink-0 mt-0.5" />
-              <span>Never fabricates weight when disconnected. Physical hardware readings, manual entries, and simulated dev readings are distinctly stored.</span>
+              <span>Only real weights are recorded: either from a connected USB/Serial hardware scale or explicit manual entry by authorized staff. No simulated or random weights are generated.</span>
             </div>
           </CardContent>
         </Card>

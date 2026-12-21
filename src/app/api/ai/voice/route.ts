@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
+import { fetchAhmedabadLiveRates } from "@/lib/rates/ahmedabad";
 import { extractStructuredVoiceEntry, transcribeAudioWithWhisper } from "@/lib/ai/whisper";
 import {
   geminiTranscribeAudio,
@@ -312,28 +313,54 @@ export async function POST(req: Request) {
     }
 
     // 1.5. Instant Live Gold Rate voice query (available across ALL modules!)
+    // Falls back cleanly to live Ahmedabad bullion feed if company rates table is empty.
     if (/gold\s*rate|silver\s*rate|live\s*rate|bhav|સોનાનો\s*ભાવ|આજનો\s*ભાવ|सोने\s*का\s*भाव|आज\s*का\s*रेट/i.test(transcript)) {
       const latestRates = await prisma.metalRate.findMany({
         where: { companyId },
         orderBy: { effectiveAt: "desc" },
         take: 25,
       });
-      const r24 = latestRates.find((r) => r.purityLabel.includes("24K"));
-      const r22 = latestRates.find((r) => r.purityLabel.includes("22K"));
-      const r18 = latestRates.find((r) => r.purityLabel.includes("18K"));
-      const reply =
-        fallbackLang === "Gujarati"
-          ? `હાલના સોનાના ભાવ — 24K: ₹${r24 ? Number(r24.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 22K: ₹${r22 ? Number(r22.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 18K: ₹${r18 ? Number(r18.ratePerGram).toLocaleString("en-IN") : "N/A"}/g.`
-          : fallbackLang === "Hindi"
-          ? `अभी के सोने के भाव — 24K: ₹${r24 ? Number(r24.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 22K: ₹${r22 ? Number(r22.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 18K: ₹${r18 ? Number(r18.ratePerGram).toLocaleString("en-IN") : "N/A"}/g.`
-          : `Current configured gold rates — 24K: ₹${r24 ? Number(r24.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 22K: ₹${r22 ? Number(r22.ratePerGram).toLocaleString("en-IN") : "N/A"}/g, 18K: ₹${r18 ? Number(r18.ratePerGram).toLocaleString("en-IN") : "N/A"}/g. Open /rates to sync live Ahmedabad bullion.`;
+      let r24 = latestRates.find((r) => r.purityLabel.includes("24K")) ? Number(latestRates.find((r) => r.purityLabel.includes("24K"))!.ratePerGram) : null;
+      let r22 = latestRates.find((r) => r.purityLabel.includes("22K")) ? Number(latestRates.find((r) => r.purityLabel.includes("22K"))!.ratePerGram) : null;
+      let r18 = latestRates.find((r) => r.purityLabel.includes("18K")) ? Number(latestRates.find((r) => r.purityLabel.includes("18K"))!.ratePerGram) : null;
+      let sourceNote = "";
+
+      if (!r24 && !r22) {
+        const live = await fetchAhmedabadLiveRates();
+        if (live.ok) {
+          r24 = live.gold24kPerGram;
+          r22 = live.gold22kPerGram;
+          r18 = live.gold18kPerGram;
+          sourceNote = fallbackLang === "Gujarati" ? " (અમદાવાદ લાઇવ)" : fallbackLang === "Hindi" ? " (अहमदाबाद लाइव)" : " (Ahmedabad live)";
+        }
+      }
+
+      let reply: string;
+      if (!r24 && !r22 && !r18) {
+        reply =
+          fallbackLang === "Gujarati"
+            ? "હજુ સુધી તમારા સ્ટોરમાં સોનાના ભાવ સેટ નથી અને લાઇવ ફીડ પણ બંધ છે. કૃપા કરીને Gold & Silver Rates પેજ પર ભાવ અપડેટ કરો."
+            : fallbackLang === "Hindi"
+            ? "अभी आपके स्टोर में सोने के भाव सेट नहीं हैं और लाइव फीड उपलब्ध नहीं है। कृपया Gold & Silver Rates पेज पर भाव अपडेट करें।"
+            : "No store gold rates are configured yet and the live feed is unreachable. Please open /rates to set today's rate.";
+      } else {
+        const f = (n: number | null) => (n ? `₹${Math.round(n).toLocaleString("en-IN")}` : "સેટ નથી");
+        const fEn = (n: number | null) => (n ? `₹${Math.round(n).toLocaleString("en-IN")}` : "not set");
+        reply =
+          fallbackLang === "Gujarati"
+            ? `હાલના સોનાના ભાવ${sourceNote} — 24 કેરેટ: ${f(r24)} પ્રતિ ગ્રામ, 22 કેરેટ: ${f(r22)} પ્રતિ ગ્રામ, 18 કેરેટ: ${f(r18)} પ્રતિ ગ્રામ.`
+            : fallbackLang === "Hindi"
+            ? `अभी के सोने के भाव${sourceNote} — 24K: ${fEn(r24)}/g, 22K: ${fEn(r22)}/g, 18K: ${fEn(r18)}/g.`
+            : `Current gold rates${sourceNote} — 24K: ${fEn(r24)}/g, 22K: ${fEn(r22)}/g, 18K: ${fEn(r18)}/g.`;
+      }
+
       return NextResponse.json({
         transcript,
         intent: "QUERY",
         languageDetected: fallbackLang,
         reply,
         parsed: null,
-        engineUsed: "deterministic-rates",
+        engineUsed: sourceNote ? "ahmedabad-live" : "store-rates",
       });
     }
 

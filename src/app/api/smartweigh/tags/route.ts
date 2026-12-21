@@ -40,7 +40,7 @@ const tagActionSchema = z.discriminatedUnion("action", [
     makingChargeVal: z.number().min(0).default(650),
     makingChargeType: z.enum(["PER_GRAM", "FIXED", "PERCENTAGE"]).default("PER_GRAM"),
     huid: z.string().max(40).optional(),
-    source: z.enum(["HARDWARE_SCALE", "MANUAL_ENTRY", "SIMULATED_DEMO"]).default("MANUAL_ENTRY"),
+    source: z.enum(["HARDWARE_SCALE", "MANUAL_ENTRY"]).default("MANUAL_ENTRY"),
     templateFormat: z.enum(["ZPL", "TSPL", "HTML_PDF"]).default("ZPL"),
   }),
   z.object({

@@ -231,8 +231,36 @@ export async function geminiSynthesizeSpeech(
   const voiceToUse = matchedVoice || (ALLOWED_GEMINI_VOICES.find((v) => v.toLowerCase() === defaultVoice.toLowerCase()) ?? "Aoede");
 
   const modelsToTry = Array.from(
-    new Set([ttsModel, "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"])
+    new Set([ttsModel, "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"])
   );
+
+  // Normalize mixed English jewellery terms & units for pure, natural Gujarati pronunciation
+  const isGujarati = /[\u0A80-\u0AFF]/.test(text);
+  const spokenText = isGujarati
+    ? text
+        .replace(/₹\s*([\d,]+(?:\.\d+)?)/g, "$1 રૂપિયા")
+        .replace(/(\d+(?:\.\d+)?)\s*(?:gm|g)\b/gi, "$1 ગ્રામ")
+        .replace(/\bpcs\b/gi, "પીસ")
+        .replace(/\b22K\b/gi, "22 કેરેટ")
+        .replace(/\b24K\b/gi, "24 કેરેટ")
+        .replace(/\b18K\b/gi, "18 કેરેટ")
+        .replace(/\b14K\b/gi, "14 કેરેટ")
+        .replace(/\bJob\s*Card\b/gi, "જોબ કાર્ડ")
+        .replace(/\bKarigar\b/gi, "કારીગર")
+        .replace(/\bGold\b/gi, "સોનું")
+        .replace(/\bConfirm\b/gi, "કન્ફર્મ")
+        .replace(/\bAccount\b/gi, "ખાતું")
+        .replace(/\bYes\b/gi, "હા")
+        .replace(/\bFree\b/gi, "ફ્રી")
+        .replace(/\bBusy\b/gi, "વ્યસ્ત")
+        .replace(/\bActive\b/gi, "ચાલુ")
+        .replace(/\(916\)|\(999\)|\(750\)|\(585\)/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    : text;
+
+  // Send pure normalized Gujarati text directly (NEVER prepend an English instruction that TTS reads aloud)
+  const ttsPrompt = spokenText;
 
   let lastError = "TTS failed";
   for (const model of modelsToTry) {
@@ -243,7 +271,7 @@ export async function geminiSynthesizeSpeech(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{ parts: [{ text }] }],
+          contents: [{ parts: [{ text: ttsPrompt }] }],
           generationConfig: {
             responseModalities: ["AUDIO"],
             speechConfig: {
@@ -412,30 +440,44 @@ Return ONLY valid JSON:
   } | null
 }`;
 
-  try {
-    const res = await fetch(`${GEMINI_BASE}/${textModel}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.15,
-        },
-      }),
-      signal: controller.signal,
-    });
+  const modelsToTry = Array.from(new Set([textModel, "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-3-flash-preview"]));
+  let lastError = "Gemini agent error";
+  for (const model of modelsToTry) {
+    const attemptController = new AbortController();
+    const attemptTimer = setTimeout(() => attemptController.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${GEMINI_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.15,
+          },
+        }),
+        signal: attemptController.signal,
+      });
 
-    if (!res.ok) return { ok: false, error: `Gemini HTTP ${res.status}` };
-    const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) return { ok: false, error: "Empty Gemini response" };
-    return { ok: true, data: JSON.parse(rawText) as VoiceAgentTurnResult };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Gemini agent error" };
-  } finally {
-    clearTimeout(timer);
+      if (!res.ok) {
+        lastError = `${model} HTTP ${res.status}`;
+        continue;
+      }
+      const json = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) {
+        lastError = `${model} empty response`;
+        continue;
+      }
+      return { ok: true, data: JSON.parse(rawText) as VoiceAgentTurnResult };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : `${model} error`;
+    } finally {
+      clearTimeout(attemptTimer);
+    }
   }
+  clearTimeout(timer);
+  return { ok: false, error: lastError };
 }

@@ -65,7 +65,7 @@ const ROBOFLOW_PROJECTS = [
 
 export default function VisionStudioPage() {
   const [status, setStatus] = useState<VisionStatus | null>(null);
-  const [task, setTask] = useState<VisionTask>("quality_inspection");
+  const [task, setTask] = useState<VisionTask>("classification");
   const [imageDataUrl, setImageDataUrl] = useState<string>("");
   const [running, setRunning] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
@@ -132,44 +132,88 @@ export default function VisionStudioPage() {
     reader.readAsDataURL(file);
   }
 
+  useEffect(() => {
+    if (cameraActive && videoRef.current && streamRef.current) {
+      if (videoRef.current.srcObject !== streamRef.current) {
+        videoRef.current.srcObject = streamRef.current;
+      }
+      void videoRef.current.play().catch(() => undefined);
+    }
+  }, [cameraActive]);
+
   async function startCamera() {
     setWarnings([]);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
       streamRef.current = stream;
+      setCameraActive(true);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+        await videoRef.current.play().catch(() => undefined);
       }
-      setCameraActive(true);
     } catch {
-      setWarnings(["Camera permission denied or no camera available. Upload an image instead."]);
+      try {
+        const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        streamRef.current = fallbackStream;
+        setCameraActive(true);
+        if (videoRef.current) {
+          videoRef.current.srcObject = fallbackStream;
+          await videoRef.current.play().catch(() => undefined);
+        }
+      } catch {
+        setWarnings(["Camera permission denied or no camera available. Upload an image instead."]);
+      }
     }
   }
 
   function stopCamera() {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
     setCameraActive(false);
   }
 
-  function captureSnapshot() {
+  function captureSnapshot(centerCrop = false) {
     if (!videoRef.current) return;
+    const vw = videoRef.current.videoWidth || 640;
+    const vh = videoRef.current.videoHeight || 480;
     const canvas = document.createElement("canvas");
-    canvas.width = videoRef.current.videoWidth || 640;
-    canvas.height = videoRef.current.videoHeight || 480;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+
+    if (centerCrop) {
+      // Crop the middle 50% square to focus tightly on the jewellery item (removes background clutter)
+      const side = Math.min(vw, vh) * 0.55;
+      const sx = (vw - side) / 2;
+      const sy = (vh - side) / 2;
+      canvas.width = 512;
+      canvas.height = 512;
+      ctx.drawImage(videoRef.current, sx, sy, side, side, 0, 0, 512, 512);
+    } else {
+      canvas.width = vw;
+      canvas.height = vh;
+      ctx.drawImage(videoRef.current, 0, 0, vw, vh);
+    }
+
     setImageDataUrl(canvas.toDataURL("image/jpeg", 0.92));
     stopCamera();
     setPredictions([]);
     setPieceCount(null);
-    setResultMsg("Captured frame from camera. Ready to run inspection or tagging.");
+    setResultMsg(
+      centerCrop
+        ? "Captured zoomed center crop of jewellery. Ready to detect!"
+        : "Captured full camera frame. Ready to detect!"
+    );
   }
 
-  async function runRoboflow() {
+  async function runRoboflow(overrideTask?: VisionTask) {
     if (!imageDataUrl) return;
+    const activeTask = overrideTask ?? task;
     setRunning(true);
     setWarnings([]);
     setResultMsg("");
@@ -177,7 +221,7 @@ export default function VisionStudioPage() {
       const res = await fetch("/api/ai/vision", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task, imageBase64: imageDataUrl, minConfidence: 0.4 }),
+        body: JSON.stringify({ task: activeTask, imageBase64: imageDataUrl, minConfidence: 0.35 }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -189,7 +233,7 @@ export default function VisionStudioPage() {
       setWarnings(data.warnings || []);
       setResultMsg(
         data.ok
-          ? `Detected ${(data.predictions || []).length} result(s) using ${data.provider} (${data.modelVersion}).`
+          ? `Detected ${(data.predictions || []).length} jewellery result(s) using ${data.modelVersion}.`
           : data.provider === "disabled"
             ? "Roboflow cloud is disabled. No external images were uploaded."
             : `Checked via ${data.provider} (${data.modelVersion}) — no confident jewellery predictions returned.`
@@ -389,20 +433,30 @@ if __name__ == "__main__":
               </CardHeader>
               <CardContent className="space-y-4 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {ROBOFLOW_PROJECTS.map((p) => (
-                    <button
-                      key={p.task}
-                      type="button"
-                      onClick={() => setTask(p.task)}
-                      className={`rounded-lg border p-2.5 text-left transition cursor-pointer ${task === p.task
-                          ? "border-[#4F46E5] bg-indigo-50 text-[#4F46E5]"
-                          : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
-                        }`}
-                    >
-                      <p className="font-semibold text-[11px]">{p.title}</p>
-                      <p className="text-[10px] opacity-75 mt-0.5 line-clamp-2">{p.purpose}</p>
-                    </button>
-                  ))}
+                  {ROBOFLOW_PROJECTS.map((p) => {
+                    const modelId = status?.projects?.[p.task];
+                    const isTrainedCustom = Boolean(modelId && modelId !== "rfdetr-base" && modelId !== "coco/36");
+                    return (
+                      <button
+                        key={p.task}
+                        type="button"
+                        onClick={() => setTask(p.task)}
+                        className={`rounded-lg border p-2.5 text-left transition cursor-pointer ${task === p.task
+                            ? "border-[#4F46E5] bg-indigo-50 text-[#4F46E5]"
+                            : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                          }`}
+                      >
+                        <p className="font-semibold text-[11px]">{p.title}</p>
+                        <Badge
+                          variant={isTrainedCustom ? "success" : "warning"}
+                          className="text-[9px] px-1.5 py-0 my-1"
+                        >
+                          {isTrainedCustom ? "Custom Trained" : "Needs Dataset"}
+                        </Badge>
+                        <p className="text-[10px] opacity-75 line-clamp-2">{p.purpose}</p>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -417,8 +471,11 @@ if __name__ == "__main__":
                     </Button>
                   ) : (
                     <>
-                      <Button size="sm" onClick={captureSnapshot}>
-                        <ScanLine className="h-3.5 w-3.5" /> Capture Frame
+                      <Button size="sm" onClick={() => captureSnapshot(true)}>
+                        <ScanLine className="h-3.5 w-3.5" /> Capture Jewellery (Center Crop)
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => captureSnapshot(false)}>
+                        Full Frame
                       </Button>
                       <Button size="sm" variant="ghost" onClick={stopCamera}>
                         <VideoOff className="h-3.5 w-3.5" /> Stop
@@ -427,24 +484,50 @@ if __name__ == "__main__":
                   )}
                 </div>
 
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 min-h-[280px] flex items-center justify-center overflow-hidden relative">
-                  {cameraActive ? (
-                    <video ref={videoRef} className="max-h-[360px] w-full object-contain" muted playsInline />
-                  ) : imageDataUrl ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-900/5 min-h-[280px] flex items-center justify-center overflow-hidden relative">
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    className={`max-h-[360px] w-full object-contain bg-black rounded-lg ${cameraActive ? "block" : "hidden"}`}
+                  />
+                  {cameraActive && (
+                    <>
+                      <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full bg-red-600/90 px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                        <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                        Live Camera
+                      </span>
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <div className="h-44 w-44 rounded-xl border-2 border-dashed border-[#C9A35C] bg-transparent shadow-[0_0_0_9999px_rgba(0,0,0,0.35)] flex items-end justify-center pb-1.5">
+                          <span className="rounded bg-black/70 px-2 py-0.5 text-[10px] font-medium text-[#F5E1B8]">
+                            Center jewellery here
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  {!cameraActive && imageDataUrl ? (
                     <img src={imageDataUrl} alt="Inspection preview" className="max-h-[360px] w-full object-contain" />
-                  ) : (
+                  ) : !cameraActive ? (
                     <div className="text-center p-6 text-slate-400 space-y-1">
                       <Layers className="h-8 w-8 mx-auto opacity-50" />
                       <p>Upload a jewellery photo or start webcam capture</p>
                     </div>
-                  )}
+                  ) : null}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => void runRoboflow()} disabled={running || !imageDataUrl}>
                     <ScanLine className="h-3.5 w-3.5" />
-                    {running ? "Analyzing..." : "Run Roboflow Vision Check"}
+                    {running ? "Analyzing..." : task === "classification" ? "Detect Jewellery Type" : "Run Roboflow Vision Check"}
                   </Button>
+                  {task !== "classification" && (
+                    <Button variant="outline" onClick={() => void runRoboflow("classification")} disabled={running || !imageDataUrl}>
+                      <Sparkles className="h-3.5 w-3.5 text-[#4F46E5]" />
+                      Detect Jewellery Type Instead
+                    </Button>
+                  )}
                   <Button variant="outline" onClick={() => void runLocalPhotoToProduct()} disabled={running || !imageDataUrl}>
                     <Sparkles className="h-3.5 w-3.5 text-[#C9A35C]" />
                     Photo-to-Product Local Tags
@@ -485,11 +568,37 @@ if __name__ == "__main__":
                 )}
 
                 {predictions.length > 0 && (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
+                    {task === "classification" && (
+                      <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-2.5 flex items-center justify-between">
+                        <div>
+                          <p className="text-[10px] uppercase tracking-wide text-indigo-700 font-semibold">Top Prediction</p>
+                          <p className="text-sm font-bold text-slate-900">{predictions[0].label}</p>
+                        </div>
+                        <Badge variant={predictions[0].confidence >= 0.35 ? "success" : "gold"} className="text-xs">
+                          {(predictions[0].confidence * 100).toFixed(1)}%
+                        </Badge>
+                      </div>
+                    )}
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      {task === "classification" ? "Top Ranked Matches" : "Detected Regions"}
+                    </p>
                     {predictions.map((p, idx) => (
-                      <div key={idx} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2">
-                        <span className="font-medium text-slate-800">{p.label}</span>
-                        <Badge variant="gold">{Math.round(p.confidence * 100)}%</Badge>
+                      <div key={idx} className="space-y-1 rounded-lg border border-slate-200 px-3 py-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium text-slate-800">
+                            {idx + 1}. {p.label}
+                          </span>
+                          <span className="text-[11px] font-semibold tabular-nums text-slate-700">
+                            {(p.confidence * 100).toFixed(1)}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${idx === 0 ? "bg-[#4F46E5]" : "bg-[#C9A35C]/80"}`}
+                            style={{ width: `${Math.min(100, Math.max(4, p.confidence * 100))}%` }}
+                          />
+                        </div>
                       </div>
                     ))}
                   </div>

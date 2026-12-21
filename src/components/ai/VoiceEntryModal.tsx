@@ -159,7 +159,19 @@ export function VoiceEntryModal({
 }: VoiceEntryModalProps) {
   const [speechMode, setSpeechMode] = useState<SpeechMode>("gu-IN");
   const [voiceName, setVoiceName] = useState("Aoede");
+  const [activeVoiceStatus, setActiveVoiceStatus] = useState("");
   const [ttsEnabled, setTtsEnabled] = useState(true);
+
+  useEffect(() => {
+    try {
+      const savedVoice = window.localStorage.getItem("ornaos_gemini_voice");
+      if (savedVoice && GEMINI_VOICES.some((v) => v.id === savedVoice)) {
+        setVoiceName(savedVoice);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [speaking, setSpeaking] = useState(false);
   const [recording, setRecording] = useState(false);
   const [transcript, setTranscript] = useState("");
@@ -213,20 +225,24 @@ export function VoiceEntryModal({
     setMessages((prev) => [...prev, { ...msg, id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}` }]);
   }
 
-  async function speakAgentReply(text: string, language: string, forceSpeak = false) {
+  async function speakAgentReply(text: string, language: string, forceSpeak = false, overrideVoice?: string) {
     if ((!ttsEnabled && !forceSpeak) || !text?.trim()) return;
     stopSpeaking();
     setSpeaking(true);
+    const chosenVoice = overrideVoice || voiceName;
 
     try {
       const res = await fetch("/api/ai/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voiceName }),
+        body: JSON.stringify({ text, voiceName: chosenVoice }),
       });
 
       const ct = res.headers.get("content-type") || "";
       if (res.ok && ct.includes("audio/")) {
+        const usedVoice = res.headers.get("X-TTS-Voice") || chosenVoice;
+        const usedModel = res.headers.get("X-TTS-Model") || "gemini";
+        setActiveVoiceStatus(`Playing ${usedVoice} (${usedModel})`);
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
         activeAudioUrlRef.current = url;
@@ -247,6 +263,13 @@ export function VoiceEntryModal({
           setMessage("Voice reply ready — click the speaker icon next to the message to play.");
         });
         return;
+      }
+
+      if (res.ok && ct.includes("application/json")) {
+        const j = (await res.json().catch(() => ({}))) as { reason?: string };
+        if (j.reason) {
+          setErrorMsg(`Google AI Studio voice unavailable (${j.reason}) — using browser fallback voice.`);
+        }
       }
     } catch {
       // Fall back to browser speechSynthesis
@@ -586,7 +609,21 @@ export function VoiceEntryModal({
 
             <select
               value={voiceName}
-              onChange={(e) => setVoiceName(e.target.value)}
+              onChange={(e) => {
+                const nextVoice = e.target.value;
+                setVoiceName(nextVoice);
+                try {
+                  window.localStorage.setItem("ornaos_gemini_voice", nextVoice);
+                } catch {
+                  // ignore storage errors
+                }
+                void speakAgentReply(
+                  `નમસ્તે! હું ${nextVoice} અવાજમાં બોલી રહ્યો છું.`,
+                  "Gujarati",
+                  true,
+                  nextVoice
+                );
+              }}
               className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800"
             >
               {GEMINI_VOICES.map((v) => (
@@ -595,6 +632,30 @@ export function VoiceEntryModal({
                 </option>
               ))}
             </select>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-[11px]"
+              onClick={() =>
+                void speakAgentReply(
+                  `નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હાલમાં ${voiceName} અવાજ ચાલુ છે.`,
+                  "Gujarati",
+                  true,
+                  voiceName
+                )
+              }
+              title="Preview selected Gujarati voice"
+            >
+              <Volume2 className="h-3.5 w-3.5 text-[#4F46E5]" /> Test Voice
+            </Button>
+
+            {activeVoiceStatus && (
+              <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
+                {activeVoiceStatus}
+              </span>
+            )}
 
             {!recording ? (
               <Button type="button" onClick={startRecording} size="sm" disabled={parsing || posting}>
@@ -626,11 +687,18 @@ export function VoiceEntryModal({
               variant="outline"
               size="sm"
               className="h-7 text-[11px]"
-              onClick={() =>
-                setTranscript("રમેશભાઈ માટે આપણી પાસે કામ છે જો એ ફ્રી હોય ને તો મને કહો ને જરાક ચેક કરીને કન્ફર્મ કરો કે એની પાસે કેટલું કામ છે")
-              }
+              onClick={() => setTranscript("કયા કારીગર ફ્રી છે અને તેમની પાસે કેટલું કામ છે?")}
             >
-              Check Rameshbhai Free?
+              Check Free Karigar?
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-[11px]"
+              onClick={() => setTranscript("Assign 2 ladies rings and 5 gram gold to Salman")}
+            >
+              Assign 2 Rings + 5g Gold
             </Button>
             <Button
               type="button"
@@ -638,19 +706,10 @@ export function VoiceEntryModal({
               size="sm"
               className="h-7 text-[11px]"
               onClick={() =>
-                setTranscript("i have 7 gram gold and given 3 grams to rameshbhai and 4 gram credit to our account")
+                setTranscript("i have 7 gram gold and given 3 grams to Salman and 4 gram credit to our account")
               }
             >
               Split 7g (3g + 4g Account)
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 text-[11px]"
-              onClick={() => setTranscript("હા મહેશભાઈ ને 7 ગ્રામ સોનું અસાઇન કરી દો 2 વીંટી બનાવવા માટે")}
-            >
-              Assign 7g Maheshbhai
             </Button>
             <Button
               type="button"
