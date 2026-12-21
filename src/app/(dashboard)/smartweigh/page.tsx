@@ -527,9 +527,14 @@ export default function SmartWeighTaggingPage() {
               </Button>
             </div>
 
-            <pre className="rounded-lg bg-slate-900 text-slate-100 p-2.5 text-[10px] font-mono overflow-x-auto max-h-[120px] whitespace-pre-wrap">
-              {livePrinterPayload}
-            </pre>
+            <details className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
+              <summary className="cursor-pointer text-[11px] font-medium text-slate-600 select-none">
+                Advanced: Thermal Printer Code ({templateFormat} for Zebra / TSC)
+              </summary>
+              <pre className="mt-2 rounded-lg bg-slate-900 text-slate-100 p-2.5 text-[10px] font-mono overflow-x-auto max-h-[140px] whitespace-pre-wrap">
+                {livePrinterPayload}
+              </pre>
+            </details>
 
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600 flex items-start gap-2">
               <ShieldAlert className="h-4 w-4 text-[#C9A35C] shrink-0 mt-0.5" />
