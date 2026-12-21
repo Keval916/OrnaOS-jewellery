@@ -77,15 +77,21 @@ jobs:
       - name: Install PostgreSQL for the app test
         shell: pwsh
         run: |
-          choco install postgresql17 --params '/Password:ornaos_ci' -y --no-progress
-          $psql = "C:\Program Files\PostgreSQL\17\bin\psql.exe"
-          $env:PGPASSWORD = "ornaos_ci"
-          & $psql -h localhost -U postgres -c "CREATE DATABASE ornaos;"
-          & $psql -h localhost -U postgres -d ornaos -v ON_ERROR_STOP=1 -q -f .next-prod/setup/schema.sql
+          choco install postgresql17 -y --no-progress
+          $pgRoot = "C:\\Program Files\\PostgreSQL\\17"
+          $hba = Join-Path $pgRoot "data\\pg_hba.conf"
+          # Test-only database on this runner: allow local connections without a password.
+          (Get-Content $hba) -replace 'scram-sha-256|md5', 'trust' | Set-Content $hba
+          $svc = Get-Service | Where-Object { $_.Name -like "postgresql*" } | Select-Object -First 1
+          Restart-Service $svc.Name
+          Start-Sleep -Seconds 5
+          $psql = Join-Path $pgRoot "bin\\psql.exe"
+          & $psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE ornaos;"
+          & $psql -h 127.0.0.1 -U postgres -d ornaos -v ON_ERROR_STOP=1 -q -f .next-prod/setup/schema.sql
       - name: Launch the packaged app and check the server answers
         shell: pwsh
         env:
-          DATABASE_URL: postgresql://postgres:ornaos_ci@localhost:5432/ornaos?schema=public
+          DATABASE_URL: postgresql://postgres:ornaos_ci@127.0.0.1:5432/ornaos?schema=public
           AUTH_SECRET: ci-only-secret-0123456789-abcdefghijklmnop
           AUTH_TRUST_HOST: "true"
           NEXTAUTH_URL: http://localhost:3000
