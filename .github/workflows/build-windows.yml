@@ -96,7 +96,7 @@ jobs:
         shell: pwsh
         run: |
           $src = ".next-prod/standalone"
-          $dst = "release/win-unpacked/resources/server"
+          $dst = "release/win-unpacked/resources/server/standalone"
           "build node_modules entries: " + (Get-ChildItem "$src/node_modules" -ErrorAction SilentlyContinue | Measure-Object).Count
           "packaged node_modules entries: " + (Get-ChildItem "$dst/node_modules" -ErrorAction SilentlyContinue | Measure-Object).Count
           "next in build: " + (Test-Path "$src/node_modules/next/package.json")

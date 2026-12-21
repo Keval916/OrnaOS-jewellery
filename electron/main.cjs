@@ -139,7 +139,7 @@ function registerSafeIpcHandlers() {
 
 function serverDir() {
   return app.isPackaged
-    ? path.join(process.resourcesPath, "server")
+    ? path.join(process.resourcesPath, "server", "standalone")
     : path.join(__dirname, "..", ".next-prod", "standalone");
 }
 

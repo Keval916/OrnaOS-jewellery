@@ -8,11 +8,13 @@ files:
   - electron/**/*
   - package.json
 # The web server is bundled as a standalone Next.js app with its own node_modules and Prisma engine.
+# electron-builder drops a top-level node_modules folder from the copied source, so the
+# standalone folder is copied one level down (server/standalone) to keep its dependencies.
 extraResources:
-  - from: .next-prod/standalone
+  - from: .next-prod
     to: server
     filter:
-      - "**/*"
+      - "standalone/**/*"
   # Setup script and database schema, used once on each PC.
   - from: .next-prod/setup
     to: setup
