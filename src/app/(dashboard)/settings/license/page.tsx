@@ -101,6 +101,7 @@ export default function LicensePage() {
           <div><span className="text-slate-500">Edition</span><p className="font-medium">{overview.license?.edition || "Unlicensed"}</p></div>
           <div><span className="text-slate-500">License ID</span><p className="font-mono">{overview.license?.licenseId || "Not installed"}</p></div>
           <div><span className="text-slate-500">Users / branches</span><p className="font-medium">{overview.maxUsers ?? "-"} / {overview.maxBranches ?? "-"}</p></div>
+          <div className="sm:col-span-2"><span className="text-slate-500">Company ID</span><p className="break-all font-mono">{overview.companyId}</p></div>
           <div className="sm:col-span-2"><span className="text-slate-500">Installation ID</span><p className="break-all font-mono">{overview.installationId}</p></div>
           <div className="sm:col-span-2"><span className="text-slate-500">Licensed modules</span><p>{overview.modules.length ? overview.modules.join(", ") : "None"}</p></div>
           <div className="sm:col-span-2"><span className="text-slate-500">AI features</span><p>{overview.aiFeatures.length ? overview.aiFeatures.join(", ") : "None"}</p></div>
