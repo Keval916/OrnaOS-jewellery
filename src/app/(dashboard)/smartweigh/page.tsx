@@ -12,6 +12,7 @@ import {
   ShieldAlert,
   Sparkles,
   RefreshCw,
+  Copy,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -318,13 +319,77 @@ export default function SmartWeighTaggingPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-1.5"><Printer className="h-4 w-4 text-[#4F46E5]" /> Label Payload Preview</CardTitle>
-            <CardDescription>{templateFormat} ready for thermal printer</CardDescription>
+            <CardTitle className="flex items-center gap-1.5"><Printer className="h-4 w-4 text-[#4F46E5]" /> Visual Jewellery Tag Preview</CardTitle>
+            <CardDescription>Live preview updates as you weigh &amp; enter details ({templateFormat})</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <pre className="rounded-lg bg-slate-900 text-slate-100 p-3 text-[10px] font-mono overflow-x-auto min-h-[180px] whitespace-pre-wrap">
-              {labelPreview || "Generate or reprint a tag to inspect its ZPL / TSPL printer command payload."}
+          <CardContent className="space-y-3 text-xs">
+            {/* Live Visual Jewellery Tag Card */}
+            <div className="rounded-xl border-2 border-dashed border-[#C9A35C]/70 bg-gradient-to-br from-amber-50/60 via-white to-slate-50 p-3.5 shadow-2xs">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                <span className="font-mono font-bold text-[#4F46E5] text-[12px]">
+                  {`JW-${category.slice(0, 3).toUpperCase()}-NEW`}
+                </span>
+                <Badge variant="gold" className="text-[10px]">{purityLabel}</Badge>
+              </div>
+              <p className="mt-1.5 font-semibold text-slate-900 truncate">
+                {itemName.trim() || `${purityLabel} ${category}`}
+              </p>
+              <div className="mt-2 grid grid-cols-3 gap-1.5 text-[10px] text-slate-700 tabular-nums">
+                <div className="rounded bg-white border border-slate-200 px-1.5 py-1 text-center">
+                  <span className="block text-slate-400">Gross</span>
+                  <b>{grossN.toFixed(3)}g</b>
+                </div>
+                <div className="rounded bg-white border border-slate-200 px-1.5 py-1 text-center">
+                  <span className="block text-slate-400">Stone</span>
+                  <b>{stoneN.toFixed(3)}g</b>
+                </div>
+                <div className="rounded bg-white border border-slate-200 px-1.5 py-1 text-center">
+                  <span className="block text-slate-400">Net</span>
+                  <b>{netN.toFixed(3)}g</b>
+                </div>
+              </div>
+              <div className="mt-2 flex items-center justify-between text-[10px] text-slate-600 tabular-nums">
+                <span>Fine: <b>{fineEqN.toFixed(3)}g</b></span>
+                <span>{huid.trim() ? `HUID: ${huid.trim()}` : "HUID: —"}</span>
+                <span className="font-bold text-emerald-700">₹{Math.round(estValN).toLocaleString("en-IN")}</span>
+              </div>
+              {/* Stylized barcode strip preview */}
+              <div className="mt-2.5 flex h-8 items-end justify-center gap-[2px] rounded bg-white border border-slate-200 px-2 py-1">
+                {[3,1,2,1,3,2,1,1,3,1,2,2,1,3,1,2,1,3,2,1,2,1,3,1,2,1,3,2,1,1,2,3].map((w, i) => (
+                  <span
+                    key={i}
+                    className="h-full bg-slate-900"
+                    style={{ width: `${w}px` }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" className="flex-1" onClick={() => window.print()}>
+                <Printer className="h-3.5 w-3.5" /> Print Label
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="flex-1"
+                disabled={!labelPreview}
+                onClick={() => {
+                  if (labelPreview) {
+                    void navigator.clipboard.writeText(labelPreview);
+                    setMsg(`Copied raw ${templateFormat} command to clipboard for thermal printer.`);
+                  }
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" /> Copy {templateFormat}
+              </Button>
+            </div>
+
+            <pre className="rounded-lg bg-slate-900 text-slate-100 p-2.5 text-[10px] font-mono overflow-x-auto max-h-[120px] whitespace-pre-wrap">
+              {labelPreview || `Raw ${templateFormat} printer code appears here after you click "Save Measurement & Generate Jewellery Tag" or "Reprint".`}
             </pre>
+
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600 flex items-start gap-2">
               <ShieldAlert className="h-4 w-4 text-[#C9A35C] shrink-0 mt-0.5" />
               <span>Never fabricates weight when disconnected. Physical hardware readings, manual entries, and simulated dev readings are distinctly stored.</span>
