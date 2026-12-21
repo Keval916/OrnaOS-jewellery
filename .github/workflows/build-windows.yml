@@ -1,0 +1,29 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/windows-installer]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # Build-time placeholder only. The real database URL is set on each PC.
+      DATABASE_URL: postgresql://build:build@localhost:5432/ornaos_build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run build
+      - name: Package Windows installer
+        run: npx electron-builder --win --x64 --publish never --config electron/electron-builder.yml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OrnaOS-Windows-installer
+          path: release/*.exe
+          if-no-files-found: error

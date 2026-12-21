@@ -2,7 +2,7 @@
   "name": "ornaos",
   "version": "1.0.0",
   "private": true,
-  "description": "OrnaOS \u2014 AI-Powered Jewellery Management Software by Nexovio Digital Solutions",
+  "description": "OrnaOS — AI-Powered Jewellery Management Software by Nexovio Digital Solutions",
   "scripts": {
     "dev": "node scripts/ensure-local-postgres.mjs && next dev --turbopack",
     "build": "node -e \"require('fs').rmSync('.next-prod',{recursive:true,force:true})\" && next build --turbopack",
@@ -59,6 +59,8 @@
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "tailwindcss": "^4.1.4",
     "tsx": "^4.19.3",
     "typescript": "^5.8.3"
