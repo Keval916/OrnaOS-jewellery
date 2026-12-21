@@ -168,6 +168,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       title: "Core",
       items: [
         { href: "/", label: t(lang, "dashboard"), icon: LayoutDashboard },
+        { href: "/features", label: "Powerful Features", icon: Sparkles },
         { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
         ...(showShowroom || showManufacturing ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
         ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),

@@ -81,6 +81,13 @@ export default function VisionStudioPage() {
     tags: string[];
     possibleDuplicate: { code: string; name: string } | null;
   } | null>(null);
+  const [localQcMetrics, setLocalQcMetrics] = useState<{
+    brightness: number;
+    contrast: number;
+    sharpness: number;
+    verdict: "PASS" | "REVIEW";
+    notes: string[];
+  } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -208,6 +215,117 @@ export default function VisionStudioPage() {
     }
   }
 
+  function runOfflineVisualPreCheck() {
+    if (!imageDataUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const maxDim = 256;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      canvas.width = Math.max(16, Math.round(img.width * scale));
+      canvas.height = Math.max(16, Math.round(img.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+      const lum: number[] = [];
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const y = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        lum.push(y);
+        sum += y;
+      }
+      const mean = sum / lum.length;
+      let varSum = 0;
+      for (const y of lum) varSum += (y - mean) ** 2;
+      const contrast = Math.sqrt(varSum / lum.length);
+
+      let edgeSum = 0;
+      let edgeCount = 0;
+      for (let r = 1; r < height - 1; r++) {
+        for (let c = 1; c < width - 1; c++) {
+          const idx = r * width + c;
+          const lap = Math.abs(4 * lum[idx] - lum[idx - 1] - lum[idx + 1] - lum[idx - width] - lum[idx + width]);
+          edgeSum += lap;
+          edgeCount += 1;
+        }
+      }
+      const sharpness = edgeCount > 0 ? edgeSum / edgeCount : 0;
+
+      const notes: string[] = [];
+      if (mean < 55) notes.push("Image appears too dark — add diffused white lighting before QC.");
+      if (mean > 225) notes.push("Image appears overexposed — reduce glare/reflections on metal surfaces.");
+      if (contrast < 22) notes.push("Low contrast — use a matte dark/neutral velvet tray background.");
+      if (sharpness < 7) notes.push("Image may be soft/blurry — refocus camera before defect inspection.");
+      if (notes.length === 0) notes.push("Lighting, contrast & focus look suitable for inspection and Roboflow dataset capture.");
+
+      const verdict: "PASS" | "REVIEW" =
+        mean >= 55 && mean <= 225 && contrast >= 22 && sharpness >= 7 ? "PASS" : "REVIEW";
+      setLocalQcMetrics({
+        brightness: Math.round(mean),
+        contrast: Math.round(contrast),
+        sharpness: Math.round(sharpness * 10) / 10,
+        verdict,
+        notes,
+      });
+      setResultMsg(`Offline visual pre-check completed: ${verdict} (no data left this device).`);
+    };
+    img.src = imageDataUrl;
+  }
+
+  function downloadRoboflowTrainScript() {
+    const script = `"""
+OrnaOS — Roboflow.com Training & Dataset Upload Helper
+Usage:
+  pip install roboflow
+  set ROBOFLOW_API_KEY=your_private_api_key
+  python train_roboflow.py --workspace YOUR_WORKSPACE --project ornaos-qc --dataset ./dataset
+"""
+import argparse
+import os
+from roboflow import Roboflow
+
+def main():
+    parser = argparse.ArgumentParser(description="Upload & version OrnaOS jewellery dataset on Roboflow")
+    parser.add_argument("--workspace", required=True, help="Roboflow workspace slug")
+    parser.add_argument("--project", default="ornaos-jewellery-qc", help="Roboflow project slug")
+    parser.add_argument("--dataset", default="./dataset", help="Local dataset folder with images/annotations")
+    parser.add_argument("--version", type=int, default=1, help="Dataset version to train/export")
+    args = parser.parse_args()
+
+    api_key = os.environ.get("ROBOFLOW_API_KEY")
+    if not api_key:
+        raise SystemExit("ERROR: Set ROBOFLOW_API_KEY environment variable first.")
+
+    rf = Roboflow(api_key=api_key)
+    workspace = rf.workspace(args.workspace)
+    print(f"Connected to Roboflow workspace: {args.workspace}")
+    print(f"Open https://app.roboflow.com/{args.workspace}/{args.project} to annotate & train RF-DETR.")
+    if os.path.isdir(args.dataset):
+        workspace.upload_dataset(
+            dataset_path=args.dataset,
+            project_name=args.project,
+            num_workers=4,
+            project_license="private",
+            project_type="object-detection",
+        )
+        print("Dataset upload complete!")
+    else:
+        print(f"Dataset path {args.dataset} not found yet. Export images & re-run.")
+
+if __name__ == "__main__":
+    main()
+`;
+    const blob = new Blob([script], { type: "text/x-python" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "train_roboflow.py";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   function downloadRoboflowSchema() {
     const schema = {
       platform: "Roboflow.com",
@@ -241,6 +359,9 @@ export default function VisionStudioPage() {
           <Badge variant={status?.cloudEnabled ? "success" : "secondary"}>
             Roboflow Cloud: {status?.cloudEnabled ? "Authorized" : "Disabled (Privacy-First)"}
           </Badge>
+          <Button size="sm" variant="outline" onClick={downloadRoboflowTrainScript}>
+            <Download className="h-3.5 w-3.5" /> Download train_roboflow.py
+          </Button>
           <Button size="sm" variant="outline" onClick={downloadRoboflowSchema}>
             <Download className="h-3.5 w-3.5" /> Export Dataset Schema
           </Button>
@@ -323,6 +444,10 @@ export default function VisionStudioPage() {
                     <Sparkles className="h-3.5 w-3.5 text-[#C9A35C]" />
                     Photo-to-Product Local Tags
                   </Button>
+                  <Button variant="outline" onClick={runOfflineVisualPreCheck} disabled={!imageDataUrl}>
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                    Offline QC Pre-Check
+                  </Button>
                 </div>
 
                 {resultMsg && (
@@ -384,7 +509,37 @@ export default function VisionStudioPage() {
                   </div>
                 )}
 
-                {predictions.length === 0 && !tagSuggestion && pieceCount === null && (
+                {localQcMetrics && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-900">Offline QC Capture Check</span>
+                      <Badge variant={localQcMetrics.verdict === "PASS" ? "success" : "warning"}>
+                        {localQcMetrics.verdict}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 text-center">
+                      <div className="rounded bg-white border border-slate-200 py-1.5">
+                        <p className="text-[10px] text-slate-500">Brightness</p>
+                        <p className="font-semibold tabular-nums">{localQcMetrics.brightness}</p>
+                      </div>
+                      <div className="rounded bg-white border border-slate-200 py-1.5">
+                        <p className="text-[10px] text-slate-500">Contrast</p>
+                        <p className="font-semibold tabular-nums">{localQcMetrics.contrast}</p>
+                      </div>
+                      <div className="rounded bg-white border border-slate-200 py-1.5">
+                        <p className="text-[10px] text-slate-500">Sharpness</p>
+                        <p className="font-semibold tabular-nums">{localQcMetrics.sharpness}</p>
+                      </div>
+                    </div>
+                    <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-700">
+                      {localQcMetrics.notes.map((n, idx) => (
+                        <li key={idx}>{n}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {predictions.length === 0 && !tagSuggestion && pieceCount === null && !localQcMetrics && (
                   <p className="text-slate-400 text-center py-8">No predictions yet. Run a check on an uploaded or captured photo.</p>
                 )}
 
@@ -439,6 +594,15 @@ export default function VisionStudioPage() {
                 <li>Either set server-side `.env` variables (`ORNAOS_ROBOFLOW_ENABLED=1`, `ROBOFLOW_API_KEY`, `ROBOFLOW_QC_MODEL`, etc.) OR export weights for local ONNX inference.</li>
                 <li><b>Never</b> put `ROBOFLOW_API_KEY` inside frontend React code. Keep human sign-off mandatory for final QC &amp; dispatch.</li>
               </ol>
+              <div className="mt-3 rounded-lg border border-slate-200 bg-slate-900 p-3 font-mono text-[11px] text-slate-100 overflow-x-auto">
+                <div># .env (server-only — never commit keys)</div>
+                <div>ORNAOS_ROBOFLOW_ENABLED=1</div>
+                <div>ROBOFLOW_API_KEY=your_private_roboflow_api_key</div>
+                <div>ROBOFLOW_CLASSIFICATION_MODEL=workspace/ornaos-classification/1</div>
+                <div>ROBOFLOW_COMPONENT_MODEL=workspace/ornaos-components/1</div>
+                <div>ROBOFLOW_QC_MODEL=workspace/ornaos-qc/1</div>
+                <div>ROBOFLOW_COUNT_MODEL=workspace/ornaos-tray-count/1</div>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>

@@ -216,10 +216,110 @@ export default function SettingsPage() {
       <Tabs defaultValue="users">
         <TabsList>
           <TabsTrigger value="users">Users &amp; Passwords ({users.length})</TabsTrigger>
+          <TabsTrigger value="matrix">Super Admin Module Access Matrix</TabsTrigger>
           <TabsTrigger value="company">Company &amp; Modules</TabsTrigger>
           <TabsTrigger value="backups">Backups ({backups.length})</TabsTrigger>
           <TabsTrigger value="audit">Audit Log ({auditLogs.length})</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="matrix">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-[#4F46E5]" /> Super Admin (Owner) Module Access Matrix
+              </CardTitle>
+              <CardDescription>
+                Manage access across all 3 core modules — Showroom, Workshop / Manufacturing, and Sales &amp; Billing —
+                for every role (Owner, Manager, Salesperson, Karigar, Accountant). Owner always retains full Super Admin authority.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="overflow-x-auto text-xs">
+              <table className="w-full text-left">
+                <thead className="border-b border-slate-200 text-slate-500">
+                  <tr>
+                    <th className="py-2.5 pr-4">Staff Member</th>
+                    <th className="py-2.5 pr-4">Role</th>
+                    <th className="py-2.5 text-center">Showroom &amp; Sales Module</th>
+                    <th className="py-2.5 text-center">Workshop &amp; 3D CAD Module</th>
+                    <th className="py-2.5 text-center">Approve Sensitive / Auto-Fix</th>
+                    <th className="py-2.5 text-center">Active</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {users.map((u) => {
+                    const isOwner = u.role === "OWNER";
+                    return (
+                      <tr key={u.id} className="hover:bg-slate-50/60">
+                        <td className="py-3 pr-4">
+                          <p className="font-semibold text-slate-900">{u.name}</p>
+                          <p className="text-[11px] text-slate-500">{u.email}</p>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <Badge variant={isOwner ? "gold" : "secondary"}>
+                            {isOwner ? "SUPER ADMIN (OWNER)" : u.role}
+                          </Badge>
+                        </td>
+                        <td className="py-3 text-center">
+                          <Switch
+                            checked={isOwner ? true : u.canUseShowroom}
+                            disabled={isOwner}
+                            onCheckedChange={(v) =>
+                              void postJson(
+                                { action: "UPDATE_USER", userId: u.id, userPatch: { canUseShowroom: v } },
+                                `${v ? "Granted" : "Revoked"} Showroom/Sales access for ${u.name}.`
+                              )
+                            }
+                          />
+                        </td>
+                        <td className="py-3 text-center">
+                          <Switch
+                            checked={isOwner ? true : u.canUseManufacturing}
+                            disabled={isOwner}
+                            onCheckedChange={(v) =>
+                              void postJson(
+                                { action: "UPDATE_USER", userId: u.id, userPatch: { canUseManufacturing: v } },
+                                `${v ? "Granted" : "Revoked"} Workshop/CAD access for ${u.name}.`
+                              )
+                            }
+                          />
+                        </td>
+                        <td className="py-3 text-center">
+                          <Switch
+                            checked={isOwner ? true : u.canApproveSensitive}
+                            disabled={isOwner}
+                            onCheckedChange={(v) =>
+                              void postJson(
+                                { action: "UPDATE_USER", userId: u.id, userPatch: { canApproveSensitive: v } },
+                                `${v ? "Granted" : "Revoked"} Sensitive Approval rights for ${u.name}.`
+                              )
+                            }
+                          />
+                        </td>
+                        <td className="py-3 text-center">
+                          <Switch
+                            checked={u.isActive}
+                            disabled={isOwner}
+                            onCheckedChange={(v) =>
+                              void postJson(
+                                { action: "UPDATE_USER", userId: u.id, userPatch: { isActive: v } },
+                                `${v ? "Activated" : "Deactivated"} account for ${u.name}.`
+                              )
+                            }
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <div className="mt-4 rounded-lg border border-indigo-200/70 bg-indigo-50/40 p-3 text-[11px] text-slate-700">
+                <b>Note:</b> Showroom &amp; Sales access grants POS billing, catalogue, customers/suppliers, exchanges &amp; reports.
+                Workshop &amp; 3D CAD access grants manufacturing orders, job cards, karigar metal ledger, raw materials, wastage recovery &amp; 3D CAD studio.
+                All changes take effect immediately and are recorded in the Audit Log.
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         <TabsContent value="users">
           <Card>

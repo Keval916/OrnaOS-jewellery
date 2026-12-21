@@ -74,15 +74,19 @@ export function getVisionStatus() {
   const cloudEnabled =
     process.env.ORNAOS_ROBOFLOW_ENABLED === "1" && Boolean(process.env.ROBOFLOW_API_KEY);
   const localModelDir = process.env.ORNAOS_LOCAL_VISION_MODEL_DIR || null;
+  const apiUrl = (process.env.ROBOFLOW_API_URL || "https://serverless.roboflow.com").replace(/\/+$/, "");
+  const workspaceId = process.env.ROBOFLOW_WORKSPACE_ID || null;
   return {
     cloudEnabled,
     localModelConfigured: Boolean(localModelDir),
+    apiUrl,
+    workspaceId,
     disclaimer: STANDARD_DISCLAIMER,
     projects: {
-      classification: process.env.ROBOFLOW_CLASSIFICATION_MODEL || null,
-      component_detection: process.env.ROBOFLOW_COMPONENT_MODEL || null,
-      quality_inspection: process.env.ROBOFLOW_QC_MODEL || null,
-      tray_counting: process.env.ROBOFLOW_COUNT_MODEL || null,
+      classification: process.env.ROBOFLOW_CLASSIFICATION_MODEL || "rfdetr-base",
+      component_detection: process.env.ROBOFLOW_COMPONENT_MODEL || "rfdetr-base",
+      quality_inspection: process.env.ROBOFLOW_QC_MODEL || "rfdetr-base",
+      tray_counting: process.env.ROBOFLOW_COUNT_MODEL || "rfdetr-base",
     },
   };
 }
@@ -125,13 +129,14 @@ export async function runRoboflowInference(params: {
   }
 
   try {
-    const endpoint = `https://detect.roboflow.com/${encodeURIComponent(modelId)}?api_key=${encodeURIComponent(apiKey)}&confidence=${Math.round(minConf * 100)}`;
     const cleanBase64 = params.imageBase64.replace(/^data:image\/\w+;base64,/, "");
+    const baseUrl = (process.env.ROBOFLOW_API_URL || "https://serverless.roboflow.com").replace(/\/+$/, "");
+    const endpoint = `${baseUrl}/${encodeURIComponent(modelId)}?api_key=${encodeURIComponent(apiKey)}&confidence=${Math.round(minConf * 100)}`;
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: cleanBase64,
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(20_000),
     });
 
     if (!res.ok) {

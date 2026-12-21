@@ -15,7 +15,20 @@ import {
   Palette,
   Camera,
   Calculator,
+  Box,
+  ImagePlus,
+  Hammer,
+  ClipboardList,
+  Recycle,
+  Mic,
+  Users,
+  BarChart3,
+  ShieldCheck,
+  Monitor,
+  DatabaseBackup,
+  Crown,
 } from "lucide-react";
+import { POWERFUL_FEATURES, type OrnaFeatureItem } from "@/lib/features/catalog";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -336,6 +349,73 @@ export default function ExecutiveDashboardPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* Powerful Features — Clean Two-Column Layout */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#4F46E5]" />
+              Powerful Features
+            </CardTitle>
+            <CardDescription>
+              All 18 AI-automated &amp; manual modules across Showroom, Workshop, Sales, Vision QC &amp; Owner Control
+            </CardDescription>
+          </div>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/features">
+              Explore All <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {POWERFUL_FEATURES.map((f) => {
+              const iconMap: Record<OrnaFeatureItem["iconName"], React.ComponentType<{ className?: string }>> = {
+                Box,
+                ImagePlus,
+                Factory,
+                ShoppingBag,
+                Scale,
+                Hammer,
+                QrCode,
+                ClipboardList,
+                Recycle,
+                Mic,
+                Sparkles,
+                Camera,
+                Users,
+                BarChart3,
+                ShieldCheck,
+                Monitor,
+                DatabaseBackup,
+                Crown,
+              };
+              const Icon = iconMap[f.iconName];
+              return (
+                <Link
+                  key={f.id}
+                  href={f.href}
+                  className="group flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/40 px-4 py-3 transition-all hover:border-[#4F46E5]/40 hover:bg-white hover:shadow-xs"
+                >
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${f.accent} text-white shadow-2xs`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-slate-900 truncate group-hover:text-[#4F46E5]">
+                      {f.title}
+                    </p>
+                    <p className="text-[11px] text-slate-500 truncate">{f.module} • {f.modeLabel}</p>
+                  </div>
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 group-hover:text-[#4F46E5]" />
+                </Link>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

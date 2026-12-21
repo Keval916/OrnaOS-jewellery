@@ -88,10 +88,62 @@ interface ControlCenterData {
   };
 }
 
+interface DiagnosticIssue {
+  id: string;
+  category: string;
+  severity: "CRITICAL" | "WARNING" | "INFO";
+  title: string;
+  summary: string;
+  actionUrl: string;
+  autoFixable: boolean;
+  recommendedFix: string;
+}
+
+interface DiagnosticReport {
+  scannedAt: string;
+  healthScore: number;
+  totalIssues: number;
+  autoFixableCount: number;
+  criticalCount: number;
+  issues: DiagnosticIssue[];
+  summary: string;
+}
+
 export default function AiControlCenterPage() {
   const [data, setData] = useState<ControlCenterData | null>(null);
   const [running, setRunning] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+  const [diagReport, setDiagReport] = useState<DiagnosticReport | null>(null);
+  const [resolving, setResolving] = useState(false);
+
+  async function loadDiagnostics() {
+    const res = await fetch("/api/ai/issue-resolver");
+    if (res.ok) setDiagReport(await res.json());
+  }
+
+  async function runAutoResolve(issueIds?: string[]) {
+    setResolving(true);
+    setStatusMsg("");
+    try {
+      const res = await fetch("/api/ai/issue-resolver", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ issueIds, createAlertsForManual: true }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setDiagReport(json.reportAfter);
+        setStatusMsg(
+          `AI Issue Resolver: auto-fixed ${json.resolvedCount} issue(s), queued ${json.alertedCount} manual-review alert(s). Health score: ${json.reportAfter.healthScore}/100.`
+        );
+        await load();
+      } else {
+        setStatusMsg(json.error || "Unable to run AI Issue Resolver.");
+      }
+    } finally {
+      setResolving(false);
+    }
+  }
 
   async function load() {
     const res = await fetch("/api/ai/control-center");
@@ -100,6 +152,7 @@ export default function AiControlCenterPage() {
 
   useEffect(() => {
     void load();
+    void loadDiagnostics();
   }, []);
 
   async function postAction(body: Record<string, unknown>) {
@@ -213,8 +266,11 @@ export default function AiControlCenterPage() {
         </Card>
       </div>
 
-      <Tabs defaultValue="overview">
+      <Tabs defaultValue="resolver">
         <TabsList>
+          <TabsTrigger value="resolver">
+            AI Issue Resolver {diagReport ? `(${diagReport.totalIssues})` : ""}
+          </TabsTrigger>
           <TabsTrigger value="overview">
             Pending &amp; Alerts ({data.pendingConfirmations.length + data.alerts.length})
           </TabsTrigger>
@@ -222,6 +278,91 @@ export default function AiControlCenterPage() {
           <TabsTrigger value="automations">Automation Settings (11)</TabsTrigger>
           <TabsTrigger value="logs">Execution Logs ({data.automationLogs.length})</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="resolver" className="space-y-4">
+          <Card>
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-[#4F46E5]" />
+                  AI Gold &amp; Calculation Issue Resolver
+                </CardTitle>
+                <CardDescription>
+                  Continuously scans Karigar ledger balances, job card gold formulas, invoice GST arithmetic, weight consistency, overdue jobs &amp; low stock.
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="outline" disabled={resolving} onClick={() => void loadDiagnostics()}>
+                  Scan Now
+                </Button>
+                <Button size="sm" disabled={resolving || !diagReport?.totalIssues} onClick={() => void runAutoResolve()}>
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {resolving ? "Resolving..." : "Auto-Resolve All Safe Issues"}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4 text-xs">
+              {diagReport && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-[11px] text-slate-500">System Health Score</p>
+                    <p className="text-2xl font-bold text-slate-900 tabular-nums">{diagReport.healthScore}/100</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-[11px] text-slate-500">Total Issues Found</p>
+                    <p className="text-2xl font-bold text-slate-900 tabular-nums">{diagReport.totalIssues}</p>
+                  </div>
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
+                    <p className="text-[11px] text-emerald-700">Auto-Fixable Sync/Math</p>
+                    <p className="text-2xl font-bold text-emerald-900 tabular-nums">{diagReport.autoFixableCount}</p>
+                  </div>
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+                    <p className="text-[11px] text-amber-700">Critical Attention</p>
+                    <p className="text-2xl font-bold text-amber-900 tabular-nums">{diagReport.criticalCount}</p>
+                  </div>
+                </div>
+              )}
+
+              {diagReport && diagReport.issues.length > 0 ? (
+                <div className="space-y-2.5">
+                  {diagReport.issues.map((issue) => (
+                    <div
+                      key={issue.id}
+                      className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-slate-900">{issue.title}</span>
+                          <Badge variant={issue.severity === "CRITICAL" ? "destructive" : issue.severity === "WARNING" ? "warning" : "secondary"}>
+                            {issue.severity}
+                          </Badge>
+                          {issue.autoFixable && <Badge variant="success">Auto-Fixable</Badge>}
+                        </div>
+                        <p className="text-slate-600">{issue.summary}</p>
+                        <p className="text-[11px] text-slate-500">Recommended: {issue.recommendedFix}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={issue.actionUrl}>Open</Link>
+                        </Button>
+                        {issue.autoFixable && (
+                          <Button size="sm" disabled={resolving} onClick={() => void runAutoResolve([issue.id])}>
+                            Fix Now
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-6 text-center text-emerald-800">
+                  <CheckCircle2 className="h-6 w-6 mx-auto mb-1 text-emerald-600" />
+                  <p className="font-semibold">All scanned gold balances, formulas &amp; calculations look healthy!</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         <TabsContent value="overview" className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

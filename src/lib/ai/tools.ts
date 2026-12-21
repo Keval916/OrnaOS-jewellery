@@ -3,6 +3,7 @@ import { D, calculateJewelleryPrice, formatINR, formatWeight, inferPurityPercent
 import { computeInventoryAndSalesIntelligence, computeProductionPlan, evaluateJobCardVariance } from "@/lib/ai/intelligence";
 import { writeAuditLog } from "@/lib/ledger";
 import { fetchAhmedabadLiveRates } from "@/lib/rates/ahmedabad";
+import { resolveAiIssues, runAiIssueDiagnostics } from "@/lib/ai/issue-resolver";
 
 export interface AiToolContext {
   companyId: string;
@@ -735,6 +736,38 @@ export const APPROVED_AI_TOOLS: Record<
         openAlerts,
       },
       links: [{ label: "Showroom Reports", href: "/showroom/reports" }],
+    };
+  },
+
+  async resolve_business_issues(ctx, args) {
+    const autoFix = Boolean(args.autoFix);
+    if (autoFix) {
+      const result = await resolveAiIssues({
+        companyId: ctx.companyId,
+        userId: ctx.userId,
+        userName: ctx.userName,
+        createAlertsForManual: true,
+      });
+      return {
+        toolName: "resolve_business_issues",
+        summary: `AI Issue Resolver completed: auto-fixed ${result.resolvedCount} sync/formula issue(s), queued ${result.alertedCount} manual-review alert(s). Current health score: ${result.reportAfter.healthScore}/100.`,
+        data: result,
+        links: [
+          { label: "AI Control Center", href: "/ai-center" },
+          { label: "Gold & Profit Hub", href: "/manufacturing/intelligence" },
+        ],
+      };
+    }
+
+    const report = await runAiIssueDiagnostics(ctx.companyId);
+    return {
+      toolName: "resolve_business_issues",
+      summary: report.summary,
+      data: report,
+      links: [
+        { label: "AI Control Center", href: "/ai-center" },
+        { label: "Gold & Profit Hub", href: "/manufacturing/intelligence" },
+      ],
     };
   },
 };

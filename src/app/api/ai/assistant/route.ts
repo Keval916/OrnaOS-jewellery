@@ -87,6 +87,13 @@ function detectToolDeterministic(query: string): { toolName: string; args: Recor
     return { toolName: "audit_gold_loss_and_alert", args: {} };
   }
 
+  if (/resolve\s*(?:all\s*)?(?:issue|problem|error|gold|calc)|fix\s*(?:gold|calc|balance|issue|error)|diagnose|health\s*check|auto.?fix|ઇશ્યુ|સમસ્યા\s*ઉકેલો|सही\s*करो|ठीक\s*करो/i.test(q)) {
+    return {
+      toolName: "resolve_business_issues",
+      args: { autoFix: /resolve|fix|auto.?fix|ઉકેલો|ठीक\s*करो/i.test(q) },
+    };
+  }
+
   if (/ahmedabad.*rate|live.*gold\s*rate|live\s*rate|આજનો\s*ભાવ|અમદાવાદ.*ભાવ|लाइव\s*रेट/i.test(q)) {
     return { toolName: "sync_ahmedabad_live_rates", args: {} };
   }
@@ -180,6 +187,7 @@ Tools:
 - delete_karigar { "karigarName": string }
 - find_free_karigars_and_assign { "category": string, "quantity": number, "purityLabel": string, "assignPending": boolean }
 - audit_gold_loss_and_alert {}
+- resolve_business_issues { "autoFix": boolean }
 - smart_price_autofill { "category": string, "weightGrams": number, "purityLabel": string }
 - sync_ahmedabad_live_rates {}
 - get_todays_sales {}
