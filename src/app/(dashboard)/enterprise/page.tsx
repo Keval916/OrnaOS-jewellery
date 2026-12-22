@@ -614,9 +614,30 @@ export default function EnterpriseHubPage() {
                     <tr><th className="py-2">Customer</th><th>Phone</th><th className="text-right">Points</th></tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(loyaltyData?.customers || []).map((c: any) => (
-                      <tr key={c.id}><td className="py-2 font-medium">{c.name}</td><td>{c.phone}</td><td className="text-right font-bold text-[#4F46E5]">{c.loyaltyPoints} pts</td></tr>
-                    ))}
+                    {(loyaltyData?.customers || []).map((c: any) => {
+                      const statement = `Loyalty Statement — ${c.name}\nCurrent Points Balance: ${c.loyaltyPoints} pts\nPhone: ${c.phone}\nThank you for shopping with us!`;
+                      const waStmt = whatsAppLink(c.phone, statement);
+                      const smsStmt = c.phone ? `sms:${c.phone.replace(/[^\d+]/g, "")}?body=${encodeURIComponent(statement)}` : "";
+                      return (
+                        <tr key={c.id}>
+                          <td className="py-2 font-medium">{c.name}</td>
+                          <td>{c.phone}</td>
+                          <td className="text-right font-bold text-[#4F46E5]">{c.loyaltyPoints} pts</td>
+                          <td className="text-right space-x-1 whitespace-nowrap">
+                            {waStmt && (
+                              <Button size="sm" variant="outline" className="h-7 w-7 p-0 border-emerald-200 hover:bg-emerald-50" asChild>
+                                <a href={waStmt} target="_blank" rel="noreferrer" title="Send Loyalty Statement on WhatsApp"><WhatsAppIcon className="h-3.5 w-3.5" /></a>
+                              </Button>
+                            )}
+                            {smsStmt && (
+                              <Button size="sm" variant="outline" className="h-7 px-2 text-[10px]" asChild>
+                                <a href={smsStmt} title="Send Loyalty Statement via SMS">SMS</a>
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </CardContent>

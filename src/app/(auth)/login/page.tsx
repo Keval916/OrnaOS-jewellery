@@ -63,7 +63,9 @@ export default function LoginPage() {
     });
     setLoading(false);
     if (res?.error) {
-      setError("Invalid email or password.");
+      setError(
+        "Invalid email or password. For security, accounts temporarily lock for 15 minutes after 5 consecutive failed attempts."
+      );
       return;
     }
     router.push("/");

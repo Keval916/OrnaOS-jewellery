@@ -41,23 +41,23 @@ export async function GET(req: Request) {
 }
 
 const createProductSchema = z.object({
-  name: z.string().min(2),
-  category: z.string().min(2),
+  name: z.string().min(2).max(160),
+  category: z.string().min(2).max(64),
   metalType: z.enum(["GOLD", "SILVER", "PLATINUM"]).default("GOLD"),
-  purityLabel: z.string().min(2),
+  purityLabel: z.string().min(2).max(32),
   grossWeightG: z.number().positive(),
   stoneWeightG: z.number().min(0).default(0),
   makingChargeType: z.enum(["PER_GRAM", "FIXED", "PERCENTAGE"]).default("PER_GRAM"),
   makingChargeVal: z.number().min(0).default(550),
   stoneCharges: z.number().min(0).default(0),
   wastagePct: z.number().min(0).default(0),
-  huidCode: z.string().optional(),
-  locationTray: z.string().optional(),
+  huidCode: z.string().max(16).optional(),
+  locationTray: z.string().max(64).optional(),
   stockQty: z.number().int().min(1).default(1),
   reorderLevel: z.number().int().min(0).default(1),
-  description: z.string().optional(),
-  aiTags: z.array(z.string()).default([]),
-  aiDesignStyle: z.string().optional(),
+  description: z.string().max(1000).optional(),
+  aiTags: z.array(z.string().max(48)).max(20).default([]),
+  aiDesignStyle: z.string().max(120).optional(),
   imageBase64: z.string().optional(),
   imageName: z.string().optional(),
 });
@@ -181,20 +181,20 @@ export async function POST(req: Request) {
 
 const updateProductSchema = z.object({
   id: z.string(),
-  name: z.string().min(2),
-  category: z.string().min(2),
-  purityLabel: z.string().min(2),
+  name: z.string().min(2).max(160),
+  category: z.string().min(2).max(64),
+  purityLabel: z.string().min(2).max(32),
   grossWeightG: z.number().positive(),
   stoneWeightG: z.number().min(0).default(0),
   makingChargeType: z.enum(["PER_GRAM", "FIXED", "PERCENTAGE"]),
   makingChargeVal: z.number().min(0),
   stoneCharges: z.number().min(0).default(0),
   wastagePct: z.number().min(0).default(0),
-  huidCode: z.string().optional().nullable(),
-  locationTray: z.string().optional().nullable(),
+  huidCode: z.string().max(16).optional().nullable(),
+  locationTray: z.string().max(64).optional().nullable(),
   stockQty: z.number().int().min(0),
   reorderLevel: z.number().int().min(0),
-  description: z.string().optional().nullable(),
+  description: z.string().max(1000).optional().nullable(),
 });
 
 export async function PATCH(req: Request) {

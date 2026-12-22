@@ -9,6 +9,9 @@ import { appendFinancialLedger, appendMetalLedger, writeAuditLog } from "@/lib/l
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session.user.role === "KARIGAR") {
+    return NextResponse.json({ error: "Forbidden: Karigar accounts cannot access sales invoices" }, { status: 403 });
+  }
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
@@ -73,6 +76,9 @@ const createSaleSchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session.user.role === "KARIGAR") {
+    return NextResponse.json({ error: "Forbidden: Karigar accounts cannot access sales invoices" }, { status: 403 });
+  }
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
@@ -84,6 +90,36 @@ export async function POST(req: Request) {
   const d = parsed.data;
 
   if (d.action === "CREATE_RETURN" && d.returnData) {
+    const canApprove =
+      ["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role) || session.user.canApproveSensitive;
+    if (!canApprove) {
+      const comp = await prisma.company.findUnique({
+        where: { id: companyId },
+        select: { maxReturnWithoutApproval: true },
+      });
+      const limit = D(comp?.maxReturnWithoutApproval ?? 10000);
+      if (D(d.returnData.refundAmount).gt(limit)) {
+        const reqRow = await prisma.approvalRequest.create({
+          data: {
+            companyId,
+            requestType: "RETURN",
+            entityId: d.returnData.saleInvoiceId,
+            referenceLabel: `Return ₹${D(d.returnData.refundAmount).toFixed(2)}`,
+            requestedAmount: D(d.returnData.refundAmount).toFixed(2),
+            reason: d.returnData.reason,
+            requestedById: session.user.id,
+            requestedByName: session.user.name || "Staff",
+          },
+        });
+        return NextResponse.json(
+          {
+            error: `Refund ₹${D(d.returnData.refundAmount).toFixed(2)} exceeds your approval limit (₹${limit.toFixed(2)}). Approval request #${reqRow.id.slice(-5)} sent to Manager/Owner.`,
+            approvalRequired: true,
+          },
+          { status: 403 }
+        );
+      }
+    }
     const rData = d.returnData;
     const invoice = await prisma.saleInvoice.findFirst({
       where: { id: rData.saleInvoiceId, companyId },
@@ -147,6 +183,39 @@ export async function POST(req: Request) {
       return sr;
     });
     return NextResponse.json({ salesReturn: result });
+  }
+
+  // Enforce Manager/Owner approval for large discounts above configured threshold
+  if (d.discountAmount > 0) {
+    const canApprove =
+      ["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role) || session.user.canApproveSensitive;
+    if (!canApprove) {
+      const comp = await prisma.company.findUnique({
+        where: { id: companyId },
+        select: { maxDiscountWithoutApproval: true },
+      });
+      const limit = D(comp?.maxDiscountWithoutApproval ?? 5000);
+      if (D(d.discountAmount).gt(limit)) {
+        const reqRow = await prisma.approvalRequest.create({
+          data: {
+            companyId,
+            requestType: "DISCOUNT",
+            referenceLabel: `POS Discount ₹${D(d.discountAmount).toFixed(2)}`,
+            requestedAmount: D(d.discountAmount).toFixed(2),
+            reason: d.notes || "Discount exceeds salesperson limit",
+            requestedById: session.user.id,
+            requestedByName: session.user.name || "Staff",
+          },
+        });
+        return NextResponse.json(
+          {
+            error: `Discount ₹${D(d.discountAmount).toFixed(2)} exceeds your limit (₹${limit.toFixed(2)}). Sent for Manager/Owner approval (#${reqRow.id.slice(-5)}).`,
+            approvalRequired: true,
+          },
+          { status: 403 }
+        );
+      }
+    }
   }
 
   if (!d.items || d.items.length === 0) {

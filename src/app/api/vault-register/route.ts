@@ -33,6 +33,7 @@ export async function POST(req: Request) {
 
   const d = parsed.data;
   const variance = D(d.closingGoldG).minus(D(d.openingGoldG));
+  const cashMismatch = D(d.closingCashINR).minus(D(d.openingCashINR));
   const entry = await prisma.vaultRegisterEntry.create({
     data: {
       companyId: session.user.companyId,
@@ -47,5 +48,24 @@ export async function POST(req: Request) {
       notes: d.notes || null,
     },
   });
-  return NextResponse.json({ entry });
+
+  // Automatically raise a real AlertRecord when gold or cash variance is detected at vault close
+  let mismatchAlertCreated = false;
+  if (variance.abs().gt(0.01) || cashMismatch.abs().gt(100)) {
+    await prisma.alertRecord.create({
+      data: {
+        companyId: session.user.companyId,
+        alertType: "VAULT_MISMATCH",
+        severity: variance.abs().gt(1) ? "CRITICAL" : "WARNING",
+        title: `Vault Close Mismatch (${d.entryDate})`,
+        message: `Gold variance: ${variance.toFixed(4)}g (open ${D(d.openingGoldG).toFixed(3)}g → close ${D(d.closingGoldG).toFixed(3)}g). Cash delta: ₹${cashMismatch.toFixed(2)}.`,
+        entityType: "VaultRegisterEntry",
+        entityId: entry.id,
+        actionUrl: "/showroom/schemes",
+      },
+    });
+    mismatchAlertCreated = true;
+  }
+
+  return NextResponse.json({ entry, mismatchAlertCreated });
 }

@@ -91,6 +91,9 @@ const updateCompanySchema = z.object({
   aiEnabled: z.boolean().optional(),
   varianceTolerancePct: z.number().optional(),
   defaultGstPct: z.number().optional(),
+  maxDiscountWithoutApproval: z.number().min(0).optional(),
+  maxReturnWithoutApproval: z.number().min(0).optional(),
+  rateLockAlertDaysBefore: z.number().int().min(1).max(60).optional(),
   userId: z.string().optional(),
   newPassword: z.string().min(8).max(128).optional(),
   user: z
@@ -180,6 +183,9 @@ export async function POST(req: Request) {
         ...(isSuper && d.aiEnabled !== undefined ? { aiEnabled: d.aiEnabled } : {}),
         ...(d.varianceTolerancePct !== undefined ? { varianceTolerancePct: d.varianceTolerancePct.toFixed(4) } : {}),
         ...(d.defaultGstPct !== undefined ? { defaultGstPct: d.defaultGstPct.toFixed(4) } : {}),
+        ...(d.maxDiscountWithoutApproval !== undefined ? { maxDiscountWithoutApproval: d.maxDiscountWithoutApproval.toFixed(2) } : {}),
+        ...(d.maxReturnWithoutApproval !== undefined ? { maxReturnWithoutApproval: d.maxReturnWithoutApproval.toFixed(2) } : {}),
+        ...(d.rateLockAlertDaysBefore !== undefined ? { rateLockAlertDaysBefore: d.rateLockAlertDaysBefore } : {}),
       },
     });
     await writeAuditLog(prisma, {
@@ -343,6 +349,12 @@ export async function POST(req: Request) {
   if (d.action === "RESET_PASSWORD" && d.userId && d.newPassword) {
     const target = await prisma.user.findFirst({ where: { id: d.userId, companyId } });
     if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (target.role === "SUPERADMIN" && session.user.role !== "SUPERADMIN") {
+      return NextResponse.json(
+        { error: "Forbidden: Cannot reset the Platform Superadmin password." },
+        { status: 403 }
+      );
+    }
     const passwordHash = await bcrypt.hash(d.newPassword, 12);
     await prisma.user.update({
       where: { id: target.id },

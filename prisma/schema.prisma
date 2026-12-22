@@ -48,6 +48,9 @@ model Company {
   aiEnabled           Boolean  @default(true)
   varianceTolerancePct Decimal @default(1.5000) @db.Decimal(8, 4)
   defaultGstPct       Decimal  @default(3.0000) @db.Decimal(8, 4)
+  maxDiscountWithoutApproval Decimal @default(5000.00) @db.Decimal(14, 2)
+  maxReturnWithoutApproval   Decimal @default(10000.00) @db.Decimal(14, 2)
+  rateLockAlertDaysBefore    Int     @default(3)
   isDemo              Boolean  @default(false)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -105,6 +108,7 @@ model Company {
   branches            Branch[]
   stockTransfers      StockTransfer[]
   rfidTags            RfidTag[]
+  approvalRequests    ApprovalRequest[]
 }
 
 model User {
@@ -123,6 +127,7 @@ model User {
   allowedTabs         String[]     @default([])
   passwordOtpHash     String?
   passwordOtpExpiresAt DateTime?
+  tokenVersion        Int          @default(0)
   isActive            Boolean      @default(true)
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
@@ -1505,5 +1510,27 @@ model RfidTag {
 
   @@unique([companyId, epcCode])
   @@index([companyId, status, counterZone])
+}
+
+model ApprovalRequest {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  requestType     String   // DISCOUNT, RETURN, EARLY_SCHEME_REDEMPTION
+  entityId        String?
+  referenceLabel  String
+  requestedAmount Decimal  @db.Decimal(14, 2)
+  bonusForfeited  Decimal  @default(0) @db.Decimal(14, 2)
+  reason          String
+  requestedById   String
+  requestedByName String
+  status          String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  decidedById     String?
+  decidedByName   String?
+  decidedAt       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([companyId, status, createdAt])
 }
 

@@ -113,6 +113,31 @@ export async function POST(req: Request) {
   if (d.action === "REDEEM_SCHEME") {
     const s = await prisma.goldScheme.findFirst({ where: { id: d.schemeId, companyId } });
     if (!s) return NextResponse.json({ error: "Scheme not found" }, { status: 404 });
+    const isMature = s.paidInstallments >= s.durationMonths || s.status === "MATURED";
+    if (!isMature) {
+      // Create approval request for early redemption with explicit bonus forfeiture
+      const pending = await prisma.approvalRequest.create({
+        data: {
+          companyId,
+          requestType: "EARLY_SCHEME_REDEMPTION",
+          entityId: s.id,
+          referenceLabel: `${s.schemeCode} — ${s.customerName}`,
+          requestedAmount: D(s.totalPaidAmount).toFixed(2),
+          bonusForfeited: D(s.bonusAmount).toFixed(2),
+          reason: `Early redemption at ${s.paidInstallments}/${s.durationMonths} months. Bonus ₹${D(s.bonusAmount).toFixed(2)} will be forfeited upon approval.`,
+          requestedById: session.user.id,
+          requestedByName: actor,
+          status: "PENDING",
+        },
+      });
+      return NextResponse.json(
+        {
+          error: `Scheme ${s.schemeCode} is not mature (${s.paidInstallments}/${s.durationMonths} months paid). Early redemption request sent for Manager/Owner approval (bonus ₹${D(s.bonusAmount).toFixed(2)} will be forfeited).`,
+          approvalRequest: pending,
+        },
+        { status: 202 }
+      );
+    }
     const updated = await prisma.goldScheme.update({
       where: { id: s.id },
       data: { status: "REDEEMED" },

@@ -616,6 +616,39 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
 
+          {/* Active Sessions & "Sign Out All Devices" */}
+          <Card className="mt-4 max-w-2xl border-indigo-200 bg-indigo-50/20">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-1.5 text-sm">
+                <ShieldCheck className="h-4 w-4 text-[#4F46E5]" /> Active Sessions &amp; Sign Out All Devices
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Instantly revoke every login session across all phones, browsers, and desktop `.exe` apps for your account.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <p className="font-semibold text-slate-900">Your Account Session Protection</p>
+                <p className="text-[11px] text-slate-500">Uses DB-verified `tokenVersion` — clicking below signs out every old device immediately.</p>
+              </div>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={async () => {
+                  if (!window.confirm("Sign out all active devices for your account? You will need to log in again.")) return;
+                  const res = await fetch("/api/account/sessions", { method: "POST" });
+                  if (res.ok) {
+                    setMsg("Signed out all devices! Please sign in again.");
+                    setTimeout(() => { window.location.href = "/login"; }, 1200);
+                  }
+                }}
+              >
+                Sign Out All Devices
+              </Button>
+            </CardContent>
+          </Card>
+
           {/* Self-Service Private Password Change with 6-Digit OTP */}
           <Card className="mt-4 max-w-2xl border-emerald-200 bg-emerald-50/20">
             <CardHeader>

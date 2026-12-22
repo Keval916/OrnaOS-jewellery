@@ -33,6 +33,7 @@ declare module "next-auth" {
       licenseStatus?: LicenseStatus;
       licenseMaxUsers?: number | null;
       licenseMaxBranches?: number | null;
+      tokenVersion?: number;
     } & DefaultSession["user"];
   }
 }
@@ -234,6 +235,8 @@ export async function getActiveSession() {
     prisma.user.findUnique({
       where: { id: session.user.id },
       select: {
+        isActive: true,
+        tokenVersion: true,
         preferredLanguage: true,
         role: true,
         canUseShowroom: true,
@@ -245,7 +248,10 @@ export async function getActiveSession() {
     }),
     prisma.licenseRecord.findUnique({ where: { companyId: session.user.companyId } }),
   ]);
-  if (!company) return null;
+  if (!company || !dbUser || !dbUser.isActive) return null;
+  // Enforce "Sign out all devices": reject stale tokens whose version < DB tokenVersion
+  const sessionTokenVersion = (session.user as { tokenVersion?: number }).tokenVersion ?? 0;
+  if (sessionTokenVersion < dbUser.tokenVersion) return null;
   const licenseEnvelope = licenseRecord
     ? { keyId: licenseRecord.keyId, payload: licenseRecord.payload, signature: licenseRecord.signature }
     : null;

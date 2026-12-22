@@ -8,16 +8,28 @@ export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const now = new Date();
-  const rows = await prisma.rateLockBooking.findMany({
-    where: { companyId: session.user.companyId },
-    orderBy: { createdAt: "desc" },
+  const [rows, company] = await Promise.all([
+    prisma.rateLockBooking.findMany({
+      where: { companyId: session.user.companyId },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.company.findUnique({
+      where: { id: session.user.companyId },
+      select: { rateLockAlertDaysBefore: true },
+    }),
+  ]);
+  const alertWindowDays = company?.rateLockAlertDaysBefore ?? 3;
+  const bookings = rows.map((b) => {
+    const daysRemaining = Math.ceil((b.expiresAt.getTime() - now.getTime()) / 86_400_000);
+    const effectiveStatus = b.status === "ACTIVE" && b.expiresAt < now ? "EXPIRED" : b.status;
+    const expiringSoon = effectiveStatus === "ACTIVE" && daysRemaining >= 0 && daysRemaining <= alertWindowDays;
+    return { ...b, effectiveStatus, daysRemaining, expiringSoon };
   });
-  // Auto-mark expired status cleanly for display
-  const bookings = rows.map((b) => ({
-    ...b,
-    effectiveStatus: b.status === "ACTIVE" && b.expiresAt < now ? "EXPIRED" : b.status,
-  }));
-  return NextResponse.json({ bookings });
+  return NextResponse.json({
+    bookings,
+    alertWindowDays,
+    expiringSoonCount: bookings.filter((b) => b.expiringSoon).length,
+  });
 }
 
 const schema = z.discriminatedUnion("action", [
@@ -36,6 +48,9 @@ const schema = z.discriminatedUnion("action", [
     action: z.literal("UPDATE_STATUS"),
     bookingId: z.string().min(1),
     status: z.enum(["REDEEMED", "CANCELLED", "EXPIRED"]),
+  }),
+  z.object({
+    action: z.literal("CHECK_EXPIRY_ALERTS"),
   }),
 ]);
 
@@ -72,6 +87,38 @@ export async function POST(req: Request) {
       },
     });
     return NextResponse.json({ booking });
+  }
+
+  if (d.action === "CHECK_EXPIRY_ALERTS") {
+    const company = await prisma.company.findUnique({
+      where: { id: companyId },
+      select: { rateLockAlertDaysBefore: true },
+    });
+    const days = company?.rateLockAlertDaysBefore ?? 3;
+    const cutoff = new Date(Date.now() + days * 86_400_000);
+    const soon = await prisma.rateLockBooking.findMany({
+      where: { companyId, status: "ACTIVE", expiresAt: { lte: cutoff, gte: new Date() } },
+    });
+    for (const b of soon) {
+      const exists = await prisma.alertRecord.findFirst({
+        where: { companyId, entityId: b.id, isResolved: false, alertType: "RATE_LOCK_EXPIRING" },
+      });
+      if (!exists) {
+        await prisma.alertRecord.create({
+          data: {
+            companyId,
+            alertType: "RATE_LOCK_EXPIRING",
+            severity: "WARNING",
+            title: `Rate Lock Expiring Soon: ${b.bookingNo}`,
+            message: `${b.customerName}'s ${b.purityLabel} rate lock (${b.bookedWeightG}g @ ₹${b.lockedRatePerG}/g) expires on ${b.expiresAt.toISOString().slice(0, 10)}. Follow up before expiry.`,
+            entityType: "RateLockBooking",
+            entityId: b.id,
+            actionUrl: "/showroom/schemes",
+          },
+        });
+      }
+    }
+    return NextResponse.json({ createdOrChecked: soon.length });
   }
 
   const existing = await prisma.rateLockBooking.findFirst({ where: { id: d.bookingId, companyId } });
