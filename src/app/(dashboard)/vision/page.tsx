@@ -517,8 +517,8 @@ if __name__ == "__main__":
                         type="button"
                         onClick={() => setTask(p.task)}
                         className={`rounded-lg border p-2.5 text-left transition cursor-pointer ${task === p.task
-                            ? "border-[#4F46E5] bg-indigo-50 text-[#4F46E5]"
-                            : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                          ? "border-[#4F46E5] bg-indigo-50 text-[#4F46E5]"
+                          : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
                           }`}
                       >
                         <p className="font-semibold text-[11px]">{p.title}</p>

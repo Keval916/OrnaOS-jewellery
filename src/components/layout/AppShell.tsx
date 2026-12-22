@@ -45,6 +45,7 @@ import { Badge } from "@/components/ui/badge";
 import { AiAssistantDrawer } from "@/components/ai/AiAssistantDrawer";
 import { VoiceEntryModal } from "@/components/ai/VoiceEntryModal";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
+import { WelcomeSplash } from "@/components/layout/WelcomeSplash";
 import { ALL_APP_TABS, DEFAULT_KARIGAR_TABS } from "@/lib/permissions/tabs";
 
 export interface ShellUser {
@@ -397,6 +398,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
 
   return (
     <div className="min-h-screen flex bg-[#F8FAFC]">
+      <WelcomeSplash companyName={user.companyName} userName={user.name} />
       {/* Desktop Sidebar */}
       <aside className={`hidden lg:block shrink-0 transition-all duration-150 ${collapsed ? "w-16" : "w-60"}`}>
         <div className="sticky top-0 h-screen">{SidebarContent}</div>

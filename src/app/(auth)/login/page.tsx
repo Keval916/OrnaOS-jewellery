@@ -68,6 +68,11 @@ export default function LoginPage() {
       );
       return;
     }
+    try {
+      window.sessionStorage.setItem("ornaos_welcome_pending", "1");
+    } catch {
+      // Ignore storage errors
+    }
     router.push("/");
     router.refresh();
   }

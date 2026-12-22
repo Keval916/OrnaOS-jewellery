@@ -45,10 +45,10 @@ export default function EnterpriseHubPage() {
     taxableValue: "",
     cgstAmount: "",
     sgstAmount: "",
-    igstAmount: "0",
+    igstAmount: "",
     transporterName: "",
     vehicleNo: "",
-    distanceKm: "0",
+    distanceKm: "",
     irnNumber: "",
     ackNumber: "",
     ewayBillNo: "",
@@ -63,9 +63,9 @@ export default function EnterpriseHubPage() {
     periodStart: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10),
     periodEnd: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).toISOString().slice(0, 10),
     targetAmountINR: "500000",
-    commissionPct: "1.0",
-    flatPerInvoiceINR: "0",
-    bonusAmountINR: "5000",
+    commissionPct: "",
+    flatPerInvoiceINR: "",
+    bonusAmountINR: "",
   });
 
   // Loyalty state
@@ -82,9 +82,9 @@ export default function EnterpriseHubPage() {
     itemDescription: "",
     purityLabel: "22K (916)",
     weightSentG: "",
-    ratePerG: "0",
-    flatChargeINR: "500",
-    dueDays: "5",
+    ratePerG: "",
+    flatChargeINR: "",
+    dueDays: "",
   });
 
   // Branch Transfers state
@@ -789,14 +789,59 @@ export default function EnterpriseHubPage() {
 
         {/* 6. RFID TAGGING & AUDIT */}
         <TabsContent value="rfid" className="space-y-4">
+          {/* Plain-English 3-Step Visual Guide */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 flex items-start gap-2.5">
+              <span className="h-6 w-6 shrink-0 rounded-full bg-[#4F46E5] text-white font-bold flex items-center justify-center text-[11px]">1</span>
+              <div>
+                <p className="font-semibold text-slate-900">Assign RFID Tag to Item</p>
+                <p className="text-slate-600 text-[11px]">Pick a jewellery item below &amp; attach a unique EPC code (auto-generated or scanned from tag sticker).</p>
+              </div>
+            </div>
+            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 flex items-start gap-2.5">
+              <span className="h-6 w-6 shrink-0 rounded-full bg-[#C9A35C] text-white font-bold flex items-center justify-center text-[11px]">2</span>
+              <div>
+                <p className="font-semibold text-slate-900">Scan Entire Tray / Counter</p>
+                <p className="text-slate-600 text-[11px]">Wave a USB/Bluetooth UHF RFID reader — it types EPC codes straight into the audit box below.</p>
+              </div>
+            </div>
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 flex items-start gap-2.5">
+              <span className="h-6 w-6 shrink-0 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-[11px]">3</span>
+              <div>
+                <p className="font-semibold text-slate-900">Spot Missing &amp; Extra Items</p>
+                <p className="text-slate-600 text-[11px]">Click <strong>Run Counter Audit</strong> to instantly list exact Found, Missing &amp; Unknown EPC tags.</p>
+              </div>
+            </div>
+          </div>
+
           <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
             {rfidData?.hardwareNote || "Works with any USB/Bluetooth HID keyboard-wedge UHF RFID reader or manual EPC entry."}
           </div>
+
+          {/* KPI Strip */}
+          <div className="grid grid-cols-3 gap-3 text-xs">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 px-3 py-2">
+              <p className="text-emerald-800 text-[11px]">Active RFID Tags</p>
+              <p className="text-lg font-bold text-emerald-700">{(rfidData?.tags || []).filter((t: any) => t.status === "ACTIVE").length}</p>
+            </div>
+            <div className="rounded-lg border border-red-200 bg-red-50/40 px-3 py-2">
+              <p className="text-red-800 text-[11px]">Marked Missing</p>
+              <p className="text-lg font-bold text-red-600">{(rfidData?.tags || []).filter((t: any) => t.status === "MISSING").length}</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+              <p className="text-slate-600 text-[11px]">Sold / Retired</p>
+              <p className="text-lg font-bold text-slate-700">{(rfidData?.tags || []).filter((t: any) => t.status === "SOLD" || t.status === "RETIRED").length}</p>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <Card>
-              <CardHeader><CardTitle className="text-sm">Register RFID EPC Tag</CardTitle></CardHeader>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Step 1: Register RFID EPC Tag</CardTitle>
+                <CardDescription className="text-xs">Leave EPC blank to auto-generate a unique hex code</CardDescription>
+              </CardHeader>
               <CardContent className="space-y-4 text-xs">
-                <form onSubmit={submitRfid} className="space-y-2 border-b pb-3">
+                <form onSubmit={submitRfid} className="space-y-2 border-b pb-4">
                   <select
                     className="w-full h-8 rounded-md border px-2 bg-white"
                     onChange={(e) => {
@@ -816,18 +861,32 @@ export default function EnterpriseHubPage() {
                       <option key={p.id} value={p.id}>{p.code} — {p.name} ({Number(p.grossWeightG).toFixed(3)}g)</option>
                     ))}
                   </select>
-                  <Input placeholder="EPC Hex (leave blank to auto-generate)" value={rfidForm.epcCode} onChange={(e) => setRfidForm({ ...rfidForm, epcCode: e.target.value })} />
-                  <Input placeholder="Product Code *" required value={rfidForm.productCode} onChange={(e) => setRfidForm({ ...rfidForm, productCode: e.target.value })} />
-                  <Input placeholder="Item Name *" required value={rfidForm.itemName} onChange={(e) => setRfidForm({ ...rfidForm, itemName: e.target.value })} />
+                  <Input placeholder="EPC Hex (blank = auto-generate)" value={rfidForm.epcCode} onChange={(e) => setRfidForm({ ...rfidForm, epcCode: e.target.value })} />
+                  <Input placeholder="Product Code (e.g. ORN-RNG-0001) *" required value={rfidForm.productCode} onChange={(e) => setRfidForm({ ...rfidForm, productCode: e.target.value })} />
+                  <Input placeholder="Item Name (e.g. 22K Bridal Ring) *" required value={rfidForm.itemName} onChange={(e) => setRfidForm({ ...rfidForm, itemName: e.target.value })} />
                   <div className="grid grid-cols-2 gap-2">
                     <Input placeholder="Gross Wt (g)" type="number" step="0.001" value={rfidForm.grossWeightG} onChange={(e) => setRfidForm({ ...rfidForm, grossWeightG: e.target.value })} />
-                    <Input placeholder="Counter Zone" value={rfidForm.counterZone} onChange={(e) => setRfidForm({ ...rfidForm, counterZone: e.target.value })} />
+                    <Input placeholder="Counter / Tray (e.g. Counter 1)" value={rfidForm.counterZone} onChange={(e) => setRfidForm({ ...rfidForm, counterZone: e.target.value })} />
                   </div>
                   <Button type="submit" size="sm" className="w-full"><Radio className="h-3.5 w-3.5" /> Assign RFID Tag</Button>
                 </form>
 
                 <div className="space-y-2">
-                  <p className="font-semibold text-slate-700">Batch Counter Audit Scan</p>
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold text-slate-700">Step 2: Batch Counter Audit Scan</p>
+                    {(rfidData?.tags || []).length > 0 && (
+                      <button
+                        type="button"
+                        className="text-[10px] font-semibold text-[#4F46E5] hover:underline cursor-pointer"
+                        onClick={() => {
+                          const active = (rfidData?.tags || []).filter((t: any) => t.status === "ACTIVE").map((t: any) => t.epcCode);
+                          setScanInput(active.slice(0, Math.max(1, active.length - 1)).join("\n"));
+                        }}
+                      >
+                        Load Demo Scan
+                      </button>
+                    )}
+                  </div>
                   <textarea
                     rows={3}
                     className="w-full rounded-md border border-slate-200 p-2 font-mono text-[11px]"
@@ -835,7 +894,9 @@ export default function EnterpriseHubPage() {
                     value={scanInput}
                     onChange={(e) => setScanInput(e.target.value)}
                   />
-                  <Button type="button" size="sm" variant="outline" className="w-full" onClick={runRfidAudit}>Run Counter Audit</Button>
+                  <Button type="button" size="sm" variant="outline" className="w-full" onClick={runRfidAudit}>
+                    Step 3: Run Counter Audit
+                  </Button>
                   {auditResult && (
                     <div className="rounded-lg bg-slate-50 border p-2.5 space-y-1.5 text-[11px]">
                       <p>Found: <strong className="text-emerald-700">{auditResult.foundCount}</strong> • Missing: <strong className="text-red-600">{auditResult.missingCount}</strong> • Extra: <strong className="text-amber-700">{auditResult.extraCount}</strong></p>
@@ -861,7 +922,7 @@ export default function EnterpriseHubPage() {
               <CardContent className="overflow-x-auto text-xs">
                 <table className="w-full text-left">
                   <thead className="border-b border-slate-200 text-slate-500">
-                    <tr><th className="py-2">EPC Code</th><th>Product</th><th>Zone</th><th className="text-right">Wt (g)</th><th>Status</th></tr>
+                    <tr><th className="py-2">EPC Code</th><th>Product</th><th>Zone</th><th className="text-right">Wt (g)</th><th>Status</th><th className="text-right">Action</th></tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {(rfidData?.tags || []).map((t: any) => (
@@ -870,9 +931,23 @@ export default function EnterpriseHubPage() {
                         <td>{t.productCode} • {t.itemName}</td>
                         <td>{t.counterZone}</td>
                         <td className="text-right font-mono">{t.grossWeightG}</td>
-                        <td><Badge variant={t.status === "ACTIVE" ? "success" : "secondary"}>{t.status}</Badge></td>
+                        <td><Badge variant={t.status === "ACTIVE" ? "success" : t.status === "MISSING" ? "destructive" : "secondary"}>{t.status}</Badge></td>
+                        <td className="text-right space-x-1 whitespace-nowrap">
+                          {t.status !== "ACTIVE" && (
+                            <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={async () => { await fetch("/api/enterprise/rfid", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: t.id, status: "ACTIVE" }) }); await loadAll(); }}>Activate</Button>
+                          )}
+                          {t.status === "ACTIVE" && (
+                            <>
+                              <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={async () => { await fetch("/api/enterprise/rfid", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: t.id, status: "SOLD" }) }); await loadAll(); }}>Sold</Button>
+                              <Button size="sm" variant="ghost" className="h-6 px-2 text-[10px] text-red-600" onClick={async () => { await fetch("/api/enterprise/rfid", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: t.id, status: "MISSING" }) }); await loadAll(); }}>Missing</Button>
+                            </>
+                          )}
+                        </td>
                       </tr>
                     ))}
+                    {(!rfidData?.tags || rfidData.tags.length === 0) && (
+                      <tr><td colSpan={6} className="py-8 text-center text-slate-400">No RFID tags registered yet. Select an in-stock product on the left and click <strong>Assign RFID Tag</strong> to start.</td></tr>
+                    )}
                   </tbody>
                 </table>
               </CardContent>

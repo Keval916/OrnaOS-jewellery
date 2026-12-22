@@ -610,7 +610,8 @@ export default function PosBillingPage() {
                   <span className="text-slate-500">Discount (₹)</span>
                   <Input
                     type="number"
-                    value={discount}
+                    placeholder="Discount ₹"
+                    value={discount === "0" ? "" : discount}
                     onChange={(e) => setDiscount(e.target.value)}
                     className="w-28 h-7 text-right text-xs"
                   />

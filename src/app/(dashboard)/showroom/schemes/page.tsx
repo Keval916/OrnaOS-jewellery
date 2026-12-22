@@ -100,10 +100,10 @@ export default function IndianJewellerOperationsPage() {
   const [err, setErr] = useState("");
 
   // Forms
-  const [schemeForm, setSchemeForm] = useState({ customerName: "", customerPhone: "", monthlyAmount: "5000", durationMonths: "11", bonusMonths: "1" });
-  const [bookForm, setBookForm] = useState({ customerName: "", customerPhone: "", purityLabel: "22K (916)", lockedRatePerG: "7200", bookedWeightG: "10", advancePaid: "25000", validDays: "30" });
-  const [memoForm, setMemoForm] = useState({ partyName: "", partyPhone: "", partyType: "CUSTOMER", itemDescription: "", purityLabel: "22K (916)", grossWeightG: "12.500", estimatedValue: "98000", returnDays: "7" });
-  const [vaultForm, setVaultForm] = useState({ entryDate: new Date().toISOString().slice(0, 10), openingGoldG: "0", closingGoldG: "0", openingCashINR: "0", closingCashINR: "0", notes: "" });
+  const [schemeForm, setSchemeForm] = useState({ customerName: "", customerPhone: "", monthlyAmount: "", durationMonths: "", bonusMonths: "" });
+  const [bookForm, setBookForm] = useState({ customerName: "", customerPhone: "", purityLabel: "22K (916)", lockedRatePerG: "", bookedWeightG: "", advancePaid: "", validDays: "" });
+  const [memoForm, setMemoForm] = useState({ partyName: "", partyPhone: "", partyType: "CUSTOMER", itemDescription: "", purityLabel: "22K (916)", grossWeightG: "", estimatedValue: "", returnDays: "" });
+  const [vaultForm, setVaultForm] = useState({ entryDate: new Date().toISOString().slice(0, 10), openingGoldG: "", closingGoldG: "", openingCashINR: "", closingCashINR: "", notes: "" });
 
   // Stock Audit Mode
   const [auditScan, setAuditScan] = useState("");
@@ -482,26 +482,44 @@ export default function IndianJewellerOperationsPage() {
                       "/api/vault-register",
                       {
                         entryDate: vaultForm.entryDate,
-                        openingGoldG: Number(vaultForm.openingGoldG),
-                        closingGoldG: Number(vaultForm.closingGoldG),
-                        openingCashINR: Number(vaultForm.openingCashINR),
-                        closingCashINR: Number(vaultForm.closingCashINR),
+                        openingGoldG: Number(vaultForm.openingGoldG || 0),
+                        closingGoldG: Number(vaultForm.closingGoldG || 0),
+                        openingCashINR: Number(vaultForm.openingCashINR || 0),
+                        closingCashINR: Number(vaultForm.closingCashINR || 0),
                         notes: vaultForm.notes || undefined,
                       },
                       "Logged daily vault & locker count."
                     );
                   }}
                 >
-                  <Input type="date" value={vaultForm.entryDate} onChange={(e) => setVaultForm({ ...vaultForm, entryDate: e.target.value })} required />
-                  <div className="grid grid-cols-2 gap-2">
-                    <Input type="number" step="0.001" placeholder="Open Gold (g)" value={vaultForm.openingGoldG} onChange={(e) => setVaultForm({ ...vaultForm, openingGoldG: e.target.value })} required />
-                    <Input type="number" step="0.001" placeholder="Close Gold (g)" value={vaultForm.closingGoldG} onChange={(e) => setVaultForm({ ...vaultForm, closingGoldG: e.target.value })} required />
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Entry Date *</label>
+                    <Input type="date" value={vaultForm.entryDate} onChange={(e) => setVaultForm({ ...vaultForm, entryDate: e.target.value })} required />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <Input type="number" placeholder="Open Cash (₹)" value={vaultForm.openingCashINR} onChange={(e) => setVaultForm({ ...vaultForm, openingCashINR: e.target.value })} />
-                    <Input type="number" placeholder="Close Cash (₹)" value={vaultForm.closingCashINR} onChange={(e) => setVaultForm({ ...vaultForm, closingCashINR: e.target.value })} />
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Opening Gold (g) *</label>
+                      <Input type="number" step="0.001" placeholder="e.g. 250.500" value={vaultForm.openingGoldG} onChange={(e) => setVaultForm({ ...vaultForm, openingGoldG: e.target.value })} required />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Closing Gold (g) *</label>
+                      <Input type="number" step="0.001" placeholder="e.g. 248.200" value={vaultForm.closingGoldG} onChange={(e) => setVaultForm({ ...vaultForm, closingGoldG: e.target.value })} required />
+                    </div>
                   </div>
-                  <Input placeholder="Notes" value={vaultForm.notes} onChange={(e) => setVaultForm({ ...vaultForm, notes: e.target.value })} />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Opening Cash (₹)</label>
+                      <Input type="number" placeholder="e.g. 50000" value={vaultForm.openingCashINR} onChange={(e) => setVaultForm({ ...vaultForm, openingCashINR: e.target.value })} />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Closing Cash (₹)</label>
+                      <Input type="number" placeholder="e.g. 68500" value={vaultForm.closingCashINR} onChange={(e) => setVaultForm({ ...vaultForm, closingCashINR: e.target.value })} />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Notes / Locker Custodian</label>
+                    <Input placeholder="e.g. Locker checked by owner" value={vaultForm.notes} onChange={(e) => setVaultForm({ ...vaultForm, notes: e.target.value })} />
+                  </div>
                   <Button type="submit" className="w-full">Save Daily Entry</Button>
                 </form>
               </CardContent>
