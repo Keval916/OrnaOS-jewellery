@@ -12,6 +12,7 @@ datasource db {
 // ==========================================
 
 enum UserRole {
+  SUPERADMIN
   OWNER
   MANAGER
   SUPERVISOR

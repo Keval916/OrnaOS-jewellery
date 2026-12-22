@@ -36,6 +36,7 @@ import {
   Calculator,
   Wifi,
   WifiOff,
+  ShieldCheck,
 } from "lucide-react";
 import { t, type Lang } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
@@ -279,10 +280,13 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     {
       title: "Administration",
       items: [
+        ...(user.role === "SUPERADMIN"
+          ? [{ href: "/superadmin", label: "Platform Superadmin", icon: ShieldCheck }]
+          : []),
         ...(user.showAccounts
           ? [{ href: "/accounts", label: t(lang, "accounts"), icon: BookOpen }]
           : []),
-        ...(user.role === "OWNER" ? [
+        ...(user.role === "OWNER" || user.role === "SUPERADMIN" ? [
           { href: "/settings", label: t(lang, "settings"), icon: Settings },
           { href: "/settings/hardware", label: "Hardware & Scales", icon: Scale },
         ] : []),

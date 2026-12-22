@@ -77,7 +77,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role)) {
     return NextResponse.json({ error: "Owner or Manager access required" }, { status: 403 });
   }
   const parsed = createSchema.safeParse(await req.json());
@@ -106,7 +106,7 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role)) {
     return NextResponse.json({ error: "Owner or Manager access required" }, { status: 403 });
   }
   const { searchParams } = new URL(req.url);

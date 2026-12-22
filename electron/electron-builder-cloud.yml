@@ -1,0 +1,24 @@
+appId: com.nexovio.ornaos.cloud
+productName: OrnaOS
+copyright: Copyright © 2026 Nexovio Digital Solutions
+directories:
+  output: release
+files:
+  - electron/cloud-main.cjs
+  - electron/preload.cjs
+  - public/icons/icon-512.png
+extraMetadata:
+  main: electron/cloud-main.cjs
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: OrnaOS-Cloud-Setup-${version}.exe
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: OrnaOS
+  deleteAppDataOnUninstall: false

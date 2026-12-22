@@ -9,7 +9,7 @@ import bcrypt from "bcryptjs";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (session.user.role !== "OWNER") {
+  if (!["OWNER", "SUPERADMIN"].includes(session.user.role)) {
     return NextResponse.json({ error: "Forbidden: Owner access required" }, { status: 403 });
   }
 
@@ -127,7 +127,7 @@ const updateCompanySchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (session.user.role !== "OWNER") {
+  if (!["OWNER", "SUPERADMIN"].includes(session.user.role)) {
     return NextResponse.json({ error: "Forbidden: Owner access required" }, { status: 403 });
   }
 
@@ -213,6 +213,9 @@ export async function POST(req: Request) {
   if (d.action === "UPDATE_USER" && d.userId && d.userPatch) {
     const target = await prisma.user.findFirst({ where: { id: d.userId, companyId } });
     if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (target.role === "SUPERADMIN" && session.user.role !== "SUPERADMIN") {
+      return NextResponse.json({ error: "Forbidden: Cannot modify Platform Superadmin account." }, { status: 403 });
+    }
     if (target.id === session.user.id && d.userPatch.isActive === false) {
       return NextResponse.json({ error: "Owner cannot deactivate their own active account." }, { status: 400 });
     }
@@ -243,6 +246,9 @@ export async function POST(req: Request) {
 
   if (d.action === "DELETE_USER" && d.userId) {
     const target = await prisma.user.findFirst({ where: { id: d.userId, companyId } });
+    if (target && target.role === "SUPERADMIN") {
+      return NextResponse.json({ error: "Forbidden: Platform Superadmin account cannot be deleted." }, { status: 403 });
+    }
     if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
     if (target.id === session.user.id) {
       return NextResponse.json({ error: "Owner cannot delete their own active account." }, { status: 400 });

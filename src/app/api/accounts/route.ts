@@ -8,7 +8,7 @@ import { appendFinancialLedger, writeAuditLog } from "@/lib/ledger";
 export async function GET(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
     return NextResponse.json({ error: "Financial and audit records require an authorized role" }, { status: 403 });
   }
   if (!hasModuleAccess(session.user, "ACCOUNTS")) {
@@ -150,7 +150,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     summary,
     filteredSummary,
-    canEditEntries: session.user.role === "OWNER",
+    canEditEntries: session.user.role === "OWNER" || session.user.role === "SUPERADMIN",
     metalLedger,
     financialLedger,
     auditLogs,
@@ -168,7 +168,7 @@ const voucherSchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
     return NextResponse.json({ error: "Only Owner, Manager, or Accountant can post vouchers" }, { status: 403 });
   }
   if (!hasModuleAccess(session.user, "ACCOUNTS")) {
@@ -224,7 +224,7 @@ const editEntrySchema = z.object({
 export async function PATCH(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (session.user.role !== "OWNER") {
+  if (!["SUPERADMIN", "OWNER"].includes(session.user.role)) {
     return NextResponse.json({ error: "Only the Owner can edit cashbook entries" }, { status: 403 });
   }
   if (!hasModuleAccess(session.user, "ACCOUNTS")) {
