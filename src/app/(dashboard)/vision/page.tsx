@@ -85,6 +85,9 @@ export default function VisionStudioPage() {
     brightness: number;
     contrast: number;
     sharpness: number;
+    glarePct?: number;
+    metalTone?: string;
+    gemColors?: string[];
     verdict: "PASS" | "REVIEW";
     notes: string[];
   } | null>(null);
@@ -243,15 +246,139 @@ export default function VisionStudioPage() {
     }
   }
 
+  async function analyzeCanvasHints(): Promise<{
+    brightness: number;
+    contrast: number;
+    sharpness: number;
+    glarePct: number;
+    metalTone: string;
+    gemColors: string[];
+    verdict: "PASS" | "REVIEW";
+    notes: string[];
+  } | null> {
+    if (!imageDataUrl) return null;
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxDim = 256;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        canvas.width = Math.max(16, Math.round(img.width * scale));
+        canvas.height = Math.max(16, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(null);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+        const lum: number[] = [];
+        let sum = 0;
+        let glare = 0;
+        let yGold = 0;
+        let rGold = 0;
+        let silver = 0;
+        let ruby = 0;
+        let emerald = 0;
+        let sapphire = 0;
+        const n = width * height;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const y = 0.299 * r + 0.587 * g + 0.114 * b;
+          lum.push(y);
+          sum += y;
+          if (r >= 245 && g >= 245 && b >= 245) glare += 1;
+
+          // RGB -> HSV for accurate metallic gold / accent gemstone hints
+          const rn = r / 255, gn = g / 255, bn = b / 255;
+          const max = Math.max(rn, gn, bn);
+          const min = Math.min(rn, gn, bn);
+          const d = max - min;
+          let hue = 0;
+          if (d !== 0) {
+            if (max === rn) hue = 60 * (((gn - bn) / d) % 6);
+            else if (max === gn) hue = 60 * ((bn - rn) / d + 2);
+            else hue = 60 * ((rn - gn) / d + 4);
+            if (hue < 0) hue += 360;
+          }
+          const sat = max === 0 ? 0 : d / max;
+          const val = max;
+
+          if (hue >= 34 && hue <= 64 && sat >= 0.28 && val >= 0.35) yGold += 1;
+          else if (hue >= 8 && hue < 34 && sat >= 0.25 && val >= 0.45 && r > g && r > b) rGold += 1;
+          else if (sat <= 0.10 && val >= 0.55 && val <= 0.92) silver += 1;
+
+          if ((hue >= 335 || hue <= 12) && sat >= 0.45 && val >= 0.20 && val <= 0.95) ruby += 1;
+          else if (hue >= 105 && hue <= 165 && sat >= 0.42 && val >= 0.20 && val <= 0.90) emerald += 1;
+          else if (hue >= 195 && hue <= 255 && sat >= 0.42 && val >= 0.20 && val <= 0.95) sapphire += 1;
+        }
+        const mean = sum / lum.length;
+        let varSum = 0;
+        for (const y of lum) varSum += (y - mean) ** 2;
+        const contrast = Math.sqrt(varSum / lum.length);
+
+        let edgeSum = 0;
+        let edgeCount = 0;
+        for (let r = 1; r < height - 1; r++) {
+          for (let c = 1; c < width - 1; c++) {
+            const idx = r * width + c;
+            const lap = Math.abs(4 * lum[idx] - lum[idx - 1] - lum[idx + 1] - lum[idx - width] - lum[idx + width]);
+            edgeSum += lap;
+            edgeCount += 1;
+          }
+        }
+        const sharpness = edgeCount > 0 ? edgeSum / edgeCount : 0;
+        const glarePct = (glare / n) * 100;
+
+        let metalTone = "Mixed / Neutral Tone";
+        if (yGold >= n * 0.03 && yGold >= rGold * 0.7) metalTone = "Yellow Gold Tone";
+        else if (rGold >= n * 0.03) metalTone = "Rose Gold Tone";
+        else if (silver > n * 0.18) metalTone = "White / Silver Tone";
+
+        const gemColors: string[] = [];
+        if (ruby > n * 0.0015) gemColors.push("Ruby / Red");
+        if (emerald > n * 0.0025) gemColors.push("Emerald / Green");
+        if (sapphire > n * 0.0025) gemColors.push("Sapphire / Blue");
+
+        const notes: string[] = [];
+        if (mean < 55) notes.push("Image appears too dark — add diffused white lighting before QC.");
+        if (mean > 225) notes.push("Image appears overexposed — reduce glare/reflections on metal surfaces.");
+        if (contrast < 22) notes.push("Low contrast — use a matte dark/neutral velvet tray background.");
+        if (sharpness < 7) notes.push("Image may be soft/blurry — refocus camera before defect inspection.");
+        if (glarePct > 12) notes.push(`High glare (${glarePct.toFixed(1)}%) — diffuse overhead lighting.`);
+        if (notes.length === 0) notes.push("Lighting, contrast, focus & glare look suitable for visual inspection.");
+
+        const verdict: "PASS" | "REVIEW" =
+          mean >= 55 && mean <= 225 && contrast >= 22 && sharpness >= 7 && glarePct <= 12 ? "PASS" : "REVIEW";
+        resolve({
+          brightness: Math.round(mean),
+          contrast: Math.round(contrast),
+          sharpness: Math.round(sharpness * 10) / 10,
+          glarePct: Math.round(glarePct * 10) / 10,
+          metalTone,
+          gemColors,
+          verdict,
+          notes,
+        });
+      };
+      img.onerror = () => resolve(null);
+      img.src = imageDataUrl;
+    });
+  }
+
   async function runLocalPhotoToProduct() {
     if (!imageDataUrl) return;
     setRunning(true);
     setWarnings([]);
     try {
+      const hints = await analyzeCanvasHints();
+      if (hints) setLocalQcMetrics(hints);
       const res = await fetch("/api/ai/image-recognize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64: imageDataUrl }),
+        body: JSON.stringify({
+          imageBase64: imageDataUrl,
+          visualHints: hints ?? undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -259,69 +386,17 @@ export default function VisionStudioPage() {
         return;
       }
       setTagSuggestion(data);
-      setResultMsg(data.usedVisionModel ? "Tagged using local Ollama vision model." : "Returned local fallback tags (verify manually).");
+      setResultMsg(`Tagged via ${data.sourceEngine || (data.usedVisionModel ? "vision model" : "local pixel analyzer")} (verify weight & purity manually).`);
     } finally {
       setRunning(false);
     }
   }
 
-  function runOfflineVisualPreCheck() {
-    if (!imageDataUrl) return;
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      const maxDim = 256;
-      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      canvas.width = Math.max(16, Math.round(img.width * scale));
-      canvas.height = Math.max(16, Math.round(img.height * scale));
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-
-      const lum: number[] = [];
-      let sum = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const y = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-        lum.push(y);
-        sum += y;
-      }
-      const mean = sum / lum.length;
-      let varSum = 0;
-      for (const y of lum) varSum += (y - mean) ** 2;
-      const contrast = Math.sqrt(varSum / lum.length);
-
-      let edgeSum = 0;
-      let edgeCount = 0;
-      for (let r = 1; r < height - 1; r++) {
-        for (let c = 1; c < width - 1; c++) {
-          const idx = r * width + c;
-          const lap = Math.abs(4 * lum[idx] - lum[idx - 1] - lum[idx + 1] - lum[idx - width] - lum[idx + width]);
-          edgeSum += lap;
-          edgeCount += 1;
-        }
-      }
-      const sharpness = edgeCount > 0 ? edgeSum / edgeCount : 0;
-
-      const notes: string[] = [];
-      if (mean < 55) notes.push("Image appears too dark — add diffused white lighting before QC.");
-      if (mean > 225) notes.push("Image appears overexposed — reduce glare/reflections on metal surfaces.");
-      if (contrast < 22) notes.push("Low contrast — use a matte dark/neutral velvet tray background.");
-      if (sharpness < 7) notes.push("Image may be soft/blurry — refocus camera before defect inspection.");
-      if (notes.length === 0) notes.push("Lighting, contrast & focus look suitable for inspection and Roboflow dataset capture.");
-
-      const verdict: "PASS" | "REVIEW" =
-        mean >= 55 && mean <= 225 && contrast >= 22 && sharpness >= 7 ? "PASS" : "REVIEW";
-      setLocalQcMetrics({
-        brightness: Math.round(mean),
-        contrast: Math.round(contrast),
-        sharpness: Math.round(sharpness * 10) / 10,
-        verdict,
-        notes,
-      });
-      setResultMsg(`Offline visual pre-check completed: ${verdict} (no data left this device).`);
-    };
-    img.src = imageDataUrl;
+  async function runOfflineVisualPreCheck() {
+    const metrics = await analyzeCanvasHints();
+    if (!metrics) return;
+    setLocalQcMetrics(metrics);
+    setResultMsg(`Offline 6-point QC pre-check completed: ${metrics.verdict} (no data left this device).`);
   }
 
   function downloadRoboflowTrainScript() {
@@ -631,7 +706,7 @@ if __name__ == "__main__":
                         {localQcMetrics.verdict}
                       </Badge>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center">
                       <div className="rounded bg-white border border-slate-200 py-1.5">
                         <p className="text-[10px] text-slate-500">Brightness</p>
                         <p className="font-semibold tabular-nums">{localQcMetrics.brightness}</p>
@@ -644,7 +719,19 @@ if __name__ == "__main__":
                         <p className="text-[10px] text-slate-500">Sharpness</p>
                         <p className="font-semibold tabular-nums">{localQcMetrics.sharpness}</p>
                       </div>
+                      <div className="rounded bg-white border border-slate-200 py-1.5">
+                        <p className="text-[10px] text-slate-500">Glare %</p>
+                        <p className="font-semibold tabular-nums">{localQcMetrics.glarePct ?? 0}%</p>
+                      </div>
                     </div>
+                    {(localQcMetrics.metalTone || (localQcMetrics.gemColors?.length ?? 0) > 0) && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {localQcMetrics.metalTone && <Badge variant="gold">{localQcMetrics.metalTone}</Badge>}
+                        {(localQcMetrics.gemColors ?? []).map((gc) => (
+                          <Badge key={gc} variant="secondary">{gc}</Badge>
+                        ))}
+                      </div>
+                    )}
                     <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-700">
                       {localQcMetrics.notes.map((n, idx) => (
                         <li key={idx}>{n}</li>
