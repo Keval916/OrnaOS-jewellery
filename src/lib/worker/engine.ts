@@ -80,6 +80,7 @@ export async function runCompanyAutomations(companyId: string, options?: { force
       "outstanding_payment_reminders",
       "slow_moving_inventory_alerts",
       "customer_followup_drafts",
+      "customer_occasion_reminders",
     ];
     const manufacturingRules = [
       "karigar_deadline_reminders",
@@ -307,6 +308,52 @@ export async function runCompanyAutomations(companyId: string, options?: { force
         }
         itemsCount = flaggedCount;
         summary = `Checked ${karigars.length} karigar(s) over 90 days; ${flaggedCount} above wastage allowance`;
+      } else if (setting.ruleKey === "customer_occasion_reminders") {
+        // Birthdays and anniversaries in the next 3 days (month/day match). Dates are stored as date-only (UTC).
+        const now = new Date();
+        const windowDays = [0, 1, 2, 3].map(
+          (n) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + n)),
+        );
+        const monthDay = (d: Date) => `${d.getUTCMonth()}-${d.getUTCDate()}`;
+        const windowIndex = new Map(windowDays.map((d, i) => [monthDay(d), i]));
+        const customers = await prisma.customer.findMany({
+          where: { companyId, OR: [{ birthDate: { not: null } }, { anniversaryDate: { not: null } }] },
+          select: { id: true, name: true, phone: true, birthDate: true, anniversaryDate: true },
+        });
+        let occasionCount = 0;
+        for (const c of customers) {
+          const events: Array<{ label: string; date: Date | null }> = [
+            { label: "birthday", date: c.birthDate },
+            { label: "anniversary", date: c.anniversaryDate },
+          ];
+          for (const ev of events) {
+            if (!ev.date) continue;
+            const idx = windowIndex.get(monthDay(ev.date));
+            if (idx === undefined) continue;
+            occasionCount++;
+            const when = idx === 0 ? "today" : `in ${idx} day${idx > 1 ? "s" : ""}`;
+            const occasionYear = windowDays[idx].getUTCFullYear();
+            const alertDedupe = `${companyId}:occasion:${c.id}:${ev.label}:${occasionYear}`;
+            const exists = await prisma.alertRecord.findFirst({ where: { dedupeKey: alertDedupe } });
+            if (!exists) {
+              await prisma.alertRecord.create({
+                data: {
+                  companyId,
+                  alertType: "CUSTOMER_OCCASION",
+                  severity: "INFO",
+                  title: `${ev.label[0].toUpperCase()}${ev.label.slice(1)} ${when}: ${c.name}`,
+                  message: `${c.name}${c.phone ? ` (${c.phone})` : ""} has a ${ev.label} ${when}. Send a wish or a loyalty offer.`,
+                  entityType: "Customer",
+                  entityId: c.id,
+                  actionUrl: "/enterprise",
+                  dedupeKey: alertDedupe,
+                },
+              });
+            }
+          }
+        }
+        itemsCount = occasionCount;
+        summary = `Found ${occasionCount} birthday/anniversary occasion(s) in the next 3 days`;
       } else if (setting.ruleKey === "automatic_product_tagging") {
         const untagged = await prisma.product.findMany({
           where: { companyId, aiTags: { isEmpty: true } },

@@ -23,6 +23,7 @@ export const DEFAULT_AUTOMATION_RULES = [
   { ruleKey: "outstanding_payment_reminders", label: "Outstanding payment reminders", description: "Identify overdue customer balances", cronHint: "Daily 11:00" },
   { ruleKey: "slow_moving_inventory_alerts", label: "Slow-moving inventory alerts", description: "Highlight items unsold for 90+ days", cronHint: "Daily 09:00" },
   { ruleKey: "karigar_wastage_alerts", label: "Karigar wastage alerts", description: "Flag karigars whose metal loss exceeds their wastage allowance (last 90 days)", cronHint: "Every 30 min" },
+  { ruleKey: "customer_occasion_reminders", label: "Customer birthday & anniversary reminders", description: "Alert staff about customer birthdays and anniversaries in the next 3 days so they can send a wish or offer", cronHint: "Daily 09:00" },
 ] as const;
 
 /**
