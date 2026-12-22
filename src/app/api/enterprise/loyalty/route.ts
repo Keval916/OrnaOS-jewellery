@@ -11,6 +11,15 @@ const pointsSchema = z.object({
   reference: z.string().optional(),
 });
 
+class LoyaltyError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 const datesSchema = z.object({
   customerId: z.string().min(1),
   birthDate: z.string().nullable().optional(),
@@ -104,34 +113,42 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
   const { customerId, direction, points, reason, reference } = parsed.data;
-  const result = await prisma.$transaction(async (tx) => {
-    const customer = await tx.customer.findFirst({
-      where: { id: customerId, companyId: session.user.companyId },
-    });
-    if (!customer) throw new Error("Customer not found");
-    const delta = direction === "REDEEM" ? -points : points;
-    const nextBalance = Math.max(0, customer.loyaltyPoints + delta);
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const customer = await tx.customer.findFirst({
+        where: { id: customerId, companyId: session.user.companyId },
+      });
+      if (!customer) throw new LoyaltyError(404, "Customer not found");
+      // Never redeem more than the customer holds: clamping to zero would record a redemption that did not happen.
+      if (direction === "REDEEM" && points > customer.loyaltyPoints) {
+        throw new LoyaltyError(400, `Insufficient points: customer has ${customer.loyaltyPoints}, redeem requested ${points}`);
+      }
+      const delta = direction === "REDEEM" ? -points : points;
+      const nextBalance = customer.loyaltyPoints + delta;
 
-    const updated = await tx.customer.update({
-      where: { id: customerId },
-      data: { loyaltyPoints: nextBalance },
+      const updated = await tx.customer.update({
+        where: { id: customerId },
+        data: { loyaltyPoints: nextBalance },
+      });
+      const entry = await tx.loyaltyTransaction.create({
+        data: {
+          companyId: session.user.companyId,
+          customerId,
+          direction,
+          points,
+          balanceAfter: nextBalance,
+          reason,
+          reference: reference || null,
+          createdBy: session.user.name || session.user.email || "Staff",
+        },
+      });
+      return { updated, entry };
     });
-    const entry = await tx.loyaltyTransaction.create({
-      data: {
-        companyId: session.user.companyId,
-        customerId,
-        direction,
-        points,
-        balanceAfter: nextBalance,
-        reason,
-        reference: reference || null,
-        createdBy: session.user.name || session.user.email || "Staff",
-      },
-    });
-    return { updated, entry };
-  });
-
-  return NextResponse.json(result);
+    return NextResponse.json(result);
+  } catch (err) {
+    if (err instanceof LoyaltyError) return NextResponse.json({ error: err.message }, { status: err.status });
+    throw err;
+  }
 }
 
 export async function PATCH(req: Request) {

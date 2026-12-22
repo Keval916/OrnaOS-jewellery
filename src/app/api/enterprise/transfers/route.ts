@@ -60,17 +60,26 @@ export async function POST(req: Request) {
   if (body?.action === "CREATE_BRANCH") {
     const parsed = branchSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-    const branch = await prisma.branch.create({
-      data: {
-        companyId: session.user.companyId,
-        code: parsed.data.code.toUpperCase(),
-        name: parsed.data.name,
-        city: parsed.data.city || null,
-        phone: parsed.data.phone || null,
-        isMain: Boolean(parsed.data.isMain),
-      },
-    });
-    return NextResponse.json({ branch });
+    const code = parsed.data.code.toUpperCase();
+    try {
+      const branch = await prisma.branch.create({
+        data: {
+          companyId: session.user.companyId,
+          code,
+          name: parsed.data.name,
+          city: parsed.data.city || null,
+          phone: parsed.data.phone || null,
+          isMain: Boolean(parsed.data.isMain),
+        },
+      });
+      return NextResponse.json({ branch });
+    } catch (err) {
+      // Unique (companyId, code) violation: report it as a conflict instead of a server error.
+      if ((err as { code?: string })?.code === "P2002") {
+        return NextResponse.json({ error: `Branch code ${code} already exists` }, { status: 409 });
+      }
+      throw err;
+    }
   }
 
   const parsed = transferSchema.safeParse(body);
