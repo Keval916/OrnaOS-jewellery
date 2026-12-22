@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Receipt, Printer, Undo2 } from "lucide-react";
+import { Receipt, Printer, Undo2, MessageCircle } from "lucide-react";
+import { invoiceWhatsAppMessage, whatsAppLink } from "@/lib/whatsapp";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,7 @@ interface InvoiceRow {
   grandTotal: string;
   paidAmount: string;
   balanceDue: string;
-  customer: { name: string } | null;
+  customer: { name: string; phone?: string | null } | null;
   items: Array<{ productId: string; productCode: string; productName: string }>;
 }
 
@@ -122,6 +123,24 @@ export default function SalesAndReturnsPage() {
                           <Printer className="h-3 w-3" /> PDF
                         </a>
                       </Button>
+                      {(() => {
+                        const link = whatsAppLink(
+                          inv.customer?.phone,
+                          invoiceWhatsAppMessage({
+                            customerName: inv.customer?.name,
+                            invoiceNo: inv.invoiceNo,
+                            grandTotal: inv.grandTotal,
+                            balanceDue: inv.balanceDue,
+                          }),
+                        );
+                        return link ? (
+                          <Button size="sm" variant="outline" asChild>
+                            <a href={link} target="_blank" rel="noreferrer">
+                              <MessageCircle className="h-3 w-3" /> WhatsApp
+                            </a>
+                          </Button>
+                        ) : null;
+                      })()}
                       <Button
                         size="sm"
                         variant="ghost"
