@@ -23,9 +23,15 @@ export async function GET(
 
   const pdfBuffer = await generateInvoicePdf({
     companyName: invoice.company.name,
+    companyTagline: invoice.company.tagline,
     companyAddress: invoice.company.address,
     companyPhone: invoice.company.phone,
     companyGst: invoice.company.gstNumber,
+    companyLogoDataUrl: invoice.company.logoPath,
+    pdfTemplate: invoice.company.pdfTemplate,
+    pdfConfig: (invoice.company.pdfConfig as Record<string, unknown> | null) ?? null,
+    primaryColor: invoice.company.primaryColor,
+    accentColor: invoice.company.accentColor,
     invoiceNo: invoice.invoiceNo,
     soldAt: invoice.soldAt,
     customerName: invoice.customer?.name ?? "Walk-in Customer",

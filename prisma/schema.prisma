@@ -38,6 +38,8 @@ model Company {
   city                String?
   state               String?
   logoPath            String?
+  pdfTemplate         String   @default("ROYAL_GOLD") // ROYAL_GOLD, MODERN_INDIGO, CLASSIC_MINIMAL, BOUTIQUE_LUXE
+  pdfConfig           Json?    // Custom PDF designer settings (colors, logo pos, toggles, title, terms)
   primaryColor        String   @default("#4F46E5")
   accentColor         String   @default("#C9A35C")
   enableShowroom      Boolean  @default(true)
@@ -95,6 +97,13 @@ model Company {
   rateLockBookings    RateLockBooking[]
   approvalMemos       ApprovalMemo[]
   vaultRegisterEntries VaultRegisterEntry[]
+  eInvoiceRecords     EInvoiceRecord[]
+  salesTargets        SalesTarget[]
+  loyaltyTransactions LoyaltyTransaction[]
+  vendorOutsourceJobs VendorOutsourceJob[]
+  branches            Branch[]
+  stockTransfers      StockTransfer[]
+  rfidTags            RfidTag[]
 }
 
 model User {
@@ -318,6 +327,9 @@ model Customer {
   panNumber    String?
   notes        String?
   balanceDue   Decimal  @default(0) @db.Decimal(14, 2)
+  birthDate       DateTime?
+  anniversaryDate DateTime?
+  loyaltyPoints   Int      @default(0)
   isDemo       Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -327,6 +339,7 @@ model Customer {
   repairs      RepairOrder[]
   exchanges    OldGoldExchange[]
   payments     PaymentRecord[]
+  loyaltyEntries LoyaltyTransaction[]
 
   @@index([companyId, phone])
 }
@@ -1316,5 +1329,178 @@ model VaultRegisterEntry {
   createdAt        DateTime @default(now())
 
   @@index([companyId, entryDate])
+}
+
+// ==========================================
+// 9. ENTERPRISE EXTENSIONS
+//    (E-Invoice/E-Way Bill, Sales Targets, Loyalty, Outsourcing, Multi-Branch Transfers, RFID Registry)
+// ==========================================
+
+model EInvoiceRecord {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  saleInvoiceId   String?
+  invoiceNo       String
+  invoiceDate     DateTime @default(now())
+  buyerName       String
+  buyerGstin      String?
+  hsnCode         String   @default("7113")
+  taxableValue    Decimal  @db.Decimal(14, 2)
+  cgstAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  sgstAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  igstAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  totalValue      Decimal  @db.Decimal(14, 2)
+  irnNumber       String?
+  ackNumber       String?
+  ewayBillNo      String?
+  transporterName String?
+  vehicleNo       String?
+  distanceKm      Int      @default(0)
+  status          String   @default("DRAFT") // DRAFT, JSON_EXPORTED, SIGNED_LIVE
+  payloadJson     Json?
+  createdBy       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([companyId, invoiceNo])
+  @@index([companyId, status, invoiceDate])
+}
+
+model SalesTarget {
+  id                String   @id @default(cuid())
+  companyId         String
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId            String?
+  salespersonName   String
+  periodLabel       String   // e.g. "2026-12"
+  periodStart       DateTime
+  periodEnd         DateTime
+  targetAmountINR   Decimal  @db.Decimal(14, 2)
+  commissionPct     Decimal  @default(1.0) @db.Decimal(6, 3)
+  flatPerInvoiceINR Decimal  @default(0) @db.Decimal(10, 2)
+  bonusAmountINR    Decimal  @default(0) @db.Decimal(12, 2)
+  bonusMinAchievePct Decimal @default(100) @db.Decimal(6, 2)
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([companyId, periodStart, periodEnd])
+}
+
+model LoyaltyTransaction {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  direction   String   // EARN, REDEEM, ADJUST
+  points      Int
+  balanceAfter Int
+  reference   String?
+  reason      String
+  createdBy   String
+  createdAt   DateTime @default(now())
+
+  @@index([companyId, customerId, createdAt])
+}
+
+model VendorOutsourceJob {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  challanNo       String
+  vendorName      String
+  vendorPhone     String?
+  processType     String   // PLATING, SETTING, CAD, POLISHING, ENGRAVING, HALLMARK_PREP
+  itemDescription String
+  purityLabel     String   @default("22K (916)")
+  weightSentG     Decimal  @db.Decimal(14, 4)
+  weightReceivedG Decimal  @default(0) @db.Decimal(14, 4)
+  processLossG    Decimal  @default(0) @db.Decimal(14, 4)
+  ratePerG        Decimal  @default(0) @db.Decimal(10, 2)
+  flatChargeINR   Decimal  @default(0) @db.Decimal(12, 2)
+  totalChargeINR  Decimal  @default(0) @db.Decimal(14, 2)
+  status          String   @default("SENT") // SENT, PARTIAL, RECEIVED, SETTLED
+  sentAt          DateTime @default(now())
+  dueAt           DateTime
+  receivedAt      DateTime?
+  notes           String?
+  createdBy       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([companyId, challanNo])
+  @@index([companyId, status, dueAt])
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code      String
+  name      String
+  city      String?
+  phone     String?
+  isMain    Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  outgoingTransfers StockTransfer[] @relation("FromBranch")
+  incomingTransfers StockTransfer[] @relation("ToBranch")
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
+model StockTransfer {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  challanNo    String
+  fromBranchId String
+  fromBranch   Branch   @relation("FromBranch", fields: [fromBranchId], references: [id])
+  toBranchId   String
+  toBranch     Branch   @relation("ToBranch", fields: [toBranchId], references: [id])
+  productCode  String
+  itemName     String
+  purityLabel  String   @default("22K (916)")
+  qty          Int      @default(1)
+  grossWeightG Decimal  @db.Decimal(14, 4)
+  netWeightG   Decimal  @db.Decimal(14, 4)
+  status       String   @default("DISPATCHED") // DISPATCHED, RECEIVED, CANCELLED
+  dispatchedBy String
+  receivedBy   String?
+  dispatchedAt DateTime @default(now())
+  receivedAt   DateTime?
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([companyId, challanNo])
+  @@index([companyId, status, dispatchedAt])
+}
+
+model RfidTag {
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  epcCode       String
+  productId     String?
+  productCode   String
+  itemName      String
+  purityLabel   String   @default("22K (916)")
+  grossWeightG  Decimal  @db.Decimal(14, 4)
+  counterZone   String   @default("Counter 1")
+  status        String   @default("ACTIVE") // ACTIVE, MISSING, SOLD, RETIRED
+  lastScannedAt DateTime?
+  notes         String?
+  createdBy     String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([companyId, epcCode])
+  @@index([companyId, status, counterZone])
 }
 

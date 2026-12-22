@@ -49,6 +49,8 @@ export default function SettingsPage() {
     gstNumber: string;
     phone: string;
     address: string;
+    logoPath?: string | null;
+    pdfTemplate?: string;
     enableShowroom: boolean;
     enableManufacturing: boolean;
     aiEnabled: boolean;
@@ -127,6 +129,8 @@ export default function SettingsPage() {
         gstNumber: company.gstNumber || "",
         phone: company.phone || "",
         address: company.address || "",
+        logoPath: company.logoPath ?? null,
+        pdfTemplate: company.pdfTemplate || "ROYAL_GOLD",
         enableShowroom: company.enableShowroom,
         enableManufacturing: company.enableManufacturing,
         aiEnabled: company.aiEnabled,
@@ -483,6 +487,97 @@ export default function SettingsPage() {
                   <Switch checked={company.aiEnabled} onCheckedChange={(v) => setCompany({ ...company, aiEnabled: v })} />
                 </div>
               </div>
+              <div className="space-y-3 rounded-lg border border-indigo-100 bg-indigo-50/30 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-slate-900">PDF Invoice Design &amp; Company Logo</p>
+                    <p className="text-[11px] text-slate-500">Your uploaded logo automatically appears on every generated GST PDF invoice.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {company.logoPath ? (
+                      <div className="flex items-center gap-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={company.logoPath} alt="Company Logo" className="h-10 w-10 rounded border border-slate-200 bg-white object-contain p-0.5" />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          type="button"
+                          onClick={() => setCompany({ ...company, logoPath: null })}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-slate-400">No logo uploaded</span>
+                    )}
+                    <label className="cursor-pointer inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50">
+                      Upload Logo (PNG/JPG)
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const img = new Image();
+                            img.onload = () => {
+                              const canvas = document.createElement("canvas");
+                              const max = 280;
+                              const scale = Math.min(1, max / Math.max(img.width, img.height));
+                              canvas.width = Math.max(1, Math.round(img.width * scale));
+                              canvas.height = Math.max(1, Math.round(img.height * scale));
+                              const ctx = canvas.getContext("2d");
+                              if (!ctx) return;
+                              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                              setCompany({ ...company, logoPath: canvas.toDataURL("image/png") });
+                            };
+                            img.src = String(reader.result || "");
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-medium text-slate-700 mb-1.5">Choose PDF Invoice Template Style</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      { id: "ROYAL_GOLD", name: "Royal Gold", desc: "Ivory & Champagne", swatch: "bg-[#FFFBF2] border-[#C9A35C] text-[#78350F]" },
+                      { id: "MODERN_INDIGO", name: "Modern Indigo", desc: "Crisp Indigo Banner", swatch: "bg-[#4F46E5] border-[#4F46E5] text-white" },
+                      { id: "BOUTIQUE_LUXE", name: "Boutique Luxe", desc: "Obsidian & Gold", swatch: "bg-[#0F172A] border-[#C9A35C] text-[#F5E1B8]" },
+                      { id: "CLASSIC_MINIMAL", name: "Classic Minimal", desc: "Ink-Saving Clean", swatch: "bg-white border-slate-400 text-slate-900" },
+                    ].map((tpl) => {
+                      const active = (company.pdfTemplate || "ROYAL_GOLD") === tpl.id;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => setCompany({ ...company, pdfTemplate: tpl.id })}
+                          className={`rounded-lg border-2 p-2 text-left transition-all cursor-pointer ${
+                            active ? "border-[#4F46E5] ring-2 ring-indigo-200 bg-white" : "border-slate-200 bg-white hover:border-slate-300"
+                          }`}
+                        >
+                          <div className={`h-6 w-full rounded border mb-1.5 flex items-center px-1.5 text-[9px] font-bold ${tpl.swatch}`}>
+                            {tpl.name}
+                          </div>
+                          <p className="text-[10px] font-semibold text-slate-800">{tpl.name}</p>
+                          <p className="text-[9px] text-slate-500">{tpl.desc}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2.5 flex justify-end">
+                    <Button size="sm" variant="outline" asChild>
+                      <a href="/settings/pdf-designer">Open Full PDF Designer &amp; Live A4 Preview →</a>
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
               <Button onClick={saveCompany}>Save Company Settings</Button>
             </CardContent>
           </Card>
