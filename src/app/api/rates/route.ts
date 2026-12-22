@@ -42,6 +42,7 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const canUpdateRates =
     session.user.role === "OWNER" ||
+    session.user.role === "SUPERADMIN" ||
     session.user.role === "MANAGER" ||
     hasModuleAccess(session.user, "SHOWROOM") ||
     hasModuleAccess(session.user, "MANUFACTURING") ||

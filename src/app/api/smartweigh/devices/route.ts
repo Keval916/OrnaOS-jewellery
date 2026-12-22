@@ -116,7 +116,7 @@ export async function POST(req: Request) {
   }
 
   // Mutations require Owner or Manager
-  if (session.user.role !== "OWNER" && session.user.role !== "MANAGER") {
+  if (session.user.role !== "OWNER" && session.user.role !== "SUPERADMIN" && session.user.role !== "MANAGER") {
     return NextResponse.json({ error: "Owner or Manager access is required to manage hardware devices." }, { status: 403 });
   }
 

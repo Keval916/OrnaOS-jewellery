@@ -65,7 +65,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unsupported report type" }, { status: 400 });
   }
   const requiredModule = type === "karigars" || type === "production" || type === "metal" ? "MANUFACTURING" : "SHOWROOM";
-  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
     return NextResponse.json({ error: "Report exports require an authorized role" }, { status: 403 });
   }
   const userCanReadDataModule = requiredModule === "SHOWROOM"

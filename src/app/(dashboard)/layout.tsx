@@ -10,7 +10,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const isKarigar = session.user.role === "KARIGAR";
-  const isOwner = session.user.role === "OWNER";
+  const isOwner = session.user.role === "OWNER" || session.user.role === "SUPERADMIN";
 
   return (
     <AppShell

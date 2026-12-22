@@ -13,7 +13,7 @@ export async function GET() {
   if (!["OWNER", "MANAGER"].includes(session.user.role)) {
     return NextResponse.json({ error: "AI control center access requires an authorized role" }, { status: 403 });
   }
-  if (!session.user.aiEnabled && session.user.role !== "OWNER") {
+  if (!session.user.aiEnabled && session.user.role !== "OWNER" && session.user.role !== "SUPERADMIN") {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
   }
   if (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION")) {
@@ -68,7 +68,7 @@ export async function POST(req: Request) {
   const companyId = session.user.companyId;
   const d = parsed.data;
 
-  if (d.action === "TOGGLE_AI" && session.user.role !== "OWNER") {
+  if (d.action === "TOGGLE_AI" && session.user.role !== "OWNER" && session.user.role !== "SUPERADMIN") {
     return NextResponse.json({ error: "Only the owner can change company AI settings" }, { status: 403 });
   }
   if (d.action !== "TOGGLE_AI" && (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION"))) {
@@ -77,7 +77,7 @@ export async function POST(req: Request) {
   if (d.action !== "TOGGLE_AI" && !session.user.aiEnabled) {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
   }
-  if (["TOGGLE_RULE", "RUN_AUTOMATIONS"].includes(d.action) && session.user.role !== "OWNER") {
+  if (["TOGGLE_RULE", "RUN_AUTOMATIONS"].includes(d.action) && session.user.role !== "OWNER" && session.user.role !== "SUPERADMIN") {
     return NextResponse.json({ error: "Only the owner can manage automations" }, { status: 403 });
   }
   if (d.action === "HANDLE_CONFIRMATION" && !session.user.canApproveSensitive) {

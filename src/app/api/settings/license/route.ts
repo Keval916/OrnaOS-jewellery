@@ -8,7 +8,7 @@ import { writeAuditLog } from "@/lib/ledger";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (session.user.role !== "OWNER") {
+  if (session.user.role !== "OWNER" && session.user.role !== "SUPERADMIN") {
     return NextResponse.json({ error: "Only the owner can view license details" }, { status: 403 });
   }
 
@@ -30,7 +30,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (session.user.role !== "OWNER") {
+  if (session.user.role !== "OWNER" && session.user.role !== "SUPERADMIN") {
     return NextResponse.json({ error: "Only the owner can install a license" }, { status: 403 });
   }
 

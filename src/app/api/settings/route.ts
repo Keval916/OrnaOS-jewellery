@@ -52,6 +52,12 @@ export async function GET() {
   ]);
 
   return NextResponse.json({
+    actor: {
+      role: session.user.role,
+      canUseShowroom: session.user.role === "SUPERADMIN" ? true : session.user.canUseShowroom,
+      canUseManufacturing: session.user.role === "SUPERADMIN" ? true : session.user.canUseManufacturing,
+      canUseCadDesign: session.user.role === "SUPERADMIN" ? true : Boolean(session.user.canUseCadDesign),
+    },
     company,
     users,
     stages,
@@ -173,6 +179,22 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "CREATE_USER" && d.user) {
+    const isSuper = session.user.role === "SUPERADMIN";
+    if (!isSuper && d.user.role === "OWNER") {
+      return NextResponse.json({ error: "Only Platform Superadmin can create Owner accounts." }, { status: 403 });
+    }
+    const grantShowroom = isSuper ? d.user.canUseShowroom : Boolean(d.user.canUseShowroom && session.user.canUseShowroom);
+    const grantMfg = isSuper ? d.user.canUseManufacturing : Boolean(d.user.canUseManufacturing && session.user.canUseManufacturing);
+    const grantCad = isSuper ? Boolean(d.user.canUseCadDesign) : Boolean(d.user.canUseCadDesign && session.user.canUseCadDesign);
+    const sanitizedTabs = isSuper
+      ? (d.user.allowedTabs ?? [])
+      : (d.user.allowedTabs ?? []).filter((href) => {
+          if (href.startsWith("/showroom") && !session.user.canUseShowroom) return false;
+          if (href.startsWith("/manufacturing") && !session.user.canUseManufacturing) return false;
+          if (href === "/manufacturing/designs" && !session.user.canUseCadDesign) return false;
+          return true;
+        });
+
     if (session.user.licenseMaxUsers !== null && session.user.licenseMaxUsers !== undefined) {
       const currentUsers = await prisma.user.count({ where: { companyId } });
       if (currentUsers >= session.user.licenseMaxUsers) {
@@ -191,10 +213,10 @@ export async function POST(req: Request) {
         email: d.user.email.toLowerCase(),
         passwordHash,
         role: d.user.role,
-        canUseShowroom: d.user.canUseShowroom,
-        canUseManufacturing: d.user.canUseManufacturing,
-        canUseCadDesign: d.user.canUseCadDesign ?? (d.user.role === "OWNER" || d.user.role === "MANAGER"),
-        allowedTabs: d.user.allowedTabs ?? [],
+        canUseShowroom: grantShowroom,
+        canUseManufacturing: grantMfg,
+        canUseCadDesign: grantCad,
+        allowedTabs: sanitizedTabs,
         canApproveSensitive: d.user.canApproveSensitive ?? (d.user.role === "OWNER" || d.user.role === "MANAGER"),
       },
       select: { id: true, name: true, email: true, role: true },
@@ -219,15 +241,48 @@ export async function POST(req: Request) {
     if (target.id === session.user.id && d.userPatch.isActive === false) {
       return NextResponse.json({ error: "Owner cannot deactivate their own active account." }, { status: 400 });
     }
+    const isSuper = session.user.role === "SUPERADMIN";
+    if (!isSuper && d.userPatch.role === "OWNER" && target.role !== "OWNER") {
+      return NextResponse.json({ error: "Only Platform Superadmin can promote a user to Owner." }, { status: 403 });
+    }
+    const patchShowroom =
+      d.userPatch.canUseShowroom !== undefined
+        ? isSuper
+          ? d.userPatch.canUseShowroom
+          : Boolean(d.userPatch.canUseShowroom && session.user.canUseShowroom)
+        : undefined;
+    const patchMfg =
+      d.userPatch.canUseManufacturing !== undefined
+        ? isSuper
+          ? d.userPatch.canUseManufacturing
+          : Boolean(d.userPatch.canUseManufacturing && session.user.canUseManufacturing)
+        : undefined;
+    const patchCad =
+      d.userPatch.canUseCadDesign !== undefined
+        ? isSuper
+          ? d.userPatch.canUseCadDesign
+          : Boolean(d.userPatch.canUseCadDesign && session.user.canUseCadDesign)
+        : undefined;
+    const patchTabs =
+      d.userPatch.allowedTabs !== undefined
+        ? isSuper
+          ? d.userPatch.allowedTabs
+          : d.userPatch.allowedTabs.filter((href) => {
+              if (href.startsWith("/showroom") && !session.user.canUseShowroom) return false;
+              if (href.startsWith("/manufacturing") && !session.user.canUseManufacturing) return false;
+              if (href === "/manufacturing/designs" && !session.user.canUseCadDesign) return false;
+              return true;
+            })
+        : undefined;
     const updated = await prisma.user.update({
       where: { id: target.id },
       data: {
         ...(d.userPatch.name !== undefined ? { name: d.userPatch.name } : {}),
         ...(d.userPatch.role !== undefined ? { role: d.userPatch.role } : {}),
-        ...(d.userPatch.canUseShowroom !== undefined ? { canUseShowroom: d.userPatch.canUseShowroom } : {}),
-        ...(d.userPatch.canUseManufacturing !== undefined ? { canUseManufacturing: d.userPatch.canUseManufacturing } : {}),
-        ...(d.userPatch.canUseCadDesign !== undefined ? { canUseCadDesign: d.userPatch.canUseCadDesign } : {}),
-        ...(d.userPatch.allowedTabs !== undefined ? { allowedTabs: d.userPatch.allowedTabs } : {}),
+        ...(patchShowroom !== undefined ? { canUseShowroom: patchShowroom } : {}),
+        ...(patchMfg !== undefined ? { canUseManufacturing: patchMfg } : {}),
+        ...(patchCad !== undefined ? { canUseCadDesign: patchCad } : {}),
+        ...(patchTabs !== undefined ? { allowedTabs: patchTabs } : {}),
         ...(d.userPatch.canApproveSensitive !== undefined ? { canApproveSensitive: d.userPatch.canApproveSensitive } : {}),
         ...(d.userPatch.isActive !== undefined ? { isActive: d.userPatch.isActive } : {}),
       },
