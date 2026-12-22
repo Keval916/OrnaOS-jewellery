@@ -44,6 +44,7 @@ export default function ProductionOrdersPage() {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [planPreview, setPlanPreview] = useState<PlanPreview | null>(null);
   const [planning, setPlanning] = useState(false);
+  const [orderErr, setOrderErr] = useState("");
 
   const [form, setForm] = useState({
     title: "25x 22K Ladies Filigree Rings",
@@ -184,6 +185,12 @@ export default function ProductionOrdersPage() {
           <TabsTrigger value="dispatch">Dispatch Records ({dispatches.length})</TabsTrigger>
         </TabsList>
 
+        {orderErr && (
+          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <strong>Cannot delete:</strong> {orderErr} Return/close the issued gold on its job card(s) first so your fine-metal ledger stays accurate.
+          </div>
+        )}
+
         <TabsContent value="orders" className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <Card className="lg:col-span-5">
             <CardHeader className="flex flex-row items-start justify-between gap-2">
@@ -312,12 +319,18 @@ export default function ProductionOrdersPage() {
                           className="h-6 w-6"
                           title="Delete Order"
                           onClick={async () => {
+                            setOrderErr("");
                             const r = await fetch("/api/manufacturing/orders", {
                               method: "POST",
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify({ action: "DELETE_ORDER", orderId: o.id }),
                             });
-                            if (r.ok) await load();
+                            if (r.ok) {
+                              await load();
+                            } else {
+                              const d = await r.json().catch(() => ({}));
+                              setOrderErr(d.error || "Could not delete this production order.");
+                            }
                           }}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-red-500" />

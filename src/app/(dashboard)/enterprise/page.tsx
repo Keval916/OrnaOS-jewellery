@@ -33,6 +33,7 @@ function WhatsAppIcon({ className = "h-4 w-4" }: { className?: string }) {
 export default function EnterpriseHubPage() {
   const [tab, setTab] = useState("einvoice");
   const [msg, setMsg] = useState("");
+  const [errMsg, setErrMsg] = useState("");
 
   // E-Invoice state
   const [einvData, setEinvData] = useState<any>(null);
@@ -44,9 +45,13 @@ export default function EnterpriseHubPage() {
     taxableValue: "",
     cgstAmount: "",
     sgstAmount: "",
+    igstAmount: "0",
     transporterName: "",
     vehicleNo: "",
     distanceKm: "0",
+    irnNumber: "",
+    ackNumber: "",
+    ewayBillNo: "",
   });
 
   // Sales Targets state
@@ -110,8 +115,14 @@ export default function EnterpriseHubPage() {
   const [auditResult, setAuditResult] = useState<any>(null);
 
   function notify(text: string) {
+    setErrMsg("");
     setMsg(text);
     setTimeout(() => setMsg(""), 4000);
+  }
+
+  function notifyErr(text: string) {
+    setMsg("");
+    setErrMsg(text);
   }
 
   async function loadAll() {
@@ -155,13 +166,32 @@ export default function EnterpriseHubPage() {
         taxableValue: Number(einvForm.taxableValue),
         cgstAmount: Number(einvForm.cgstAmount || 0),
         sgstAmount: Number(einvForm.sgstAmount || 0),
+        igstAmount: Number(einvForm.igstAmount || 0),
         distanceKm: Number(einvForm.distanceKm || 0),
+        irnNumber: einvForm.irnNumber || undefined,
+        ackNumber: einvForm.ackNumber || undefined,
+        ewayBillNo: einvForm.ewayBillNo || undefined,
       }),
     });
     if (res.ok) {
       notify("NIC-compliant E-Invoice / E-Way Bill JSON generated and saved.");
-      setEinvForm({ ...einvForm, invoiceNo: "", buyerName: "", buyerGstin: "", taxableValue: "", cgstAmount: "", sgstAmount: "" });
+      setEinvForm({
+        ...einvForm,
+        invoiceNo: "",
+        buyerName: "",
+        buyerGstin: "",
+        taxableValue: "",
+        cgstAmount: "",
+        sgstAmount: "",
+        igstAmount: "0",
+        irnNumber: "",
+        ackNumber: "",
+        ewayBillNo: "",
+      });
       await loadAll();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      notifyErr(typeof d.error === "string" ? d.error : "Could not generate E-Invoice.");
     }
   }
 
@@ -195,6 +225,9 @@ export default function EnterpriseHubPage() {
     if (res.ok) {
       notify("Customer loyalty points updated.");
       await loadAll();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      notifyErr(typeof d.error === "string" ? d.error : "Could not update loyalty points.");
     }
   }
 
@@ -335,6 +368,11 @@ export default function EnterpriseHubPage() {
           <CheckCircle2 className="h-4 w-4" /> {msg}
         </div>
       )}
+      {errMsg && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-700 flex items-center gap-2">
+          <ShieldAlert className="h-4 w-4" /> {errMsg}
+        </div>
+      )}
 
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList className="flex flex-wrap h-auto gap-1">
@@ -388,11 +426,17 @@ export default function EnterpriseHubPage() {
                     <Input placeholder="Taxable ₹ *" type="number" step="0.01" required value={einvForm.taxableValue} onChange={(e) => setEinvForm({ ...einvForm, taxableValue: e.target.value })} />
                     <Input placeholder="CGST ₹" type="number" step="0.01" value={einvForm.cgstAmount} onChange={(e) => setEinvForm({ ...einvForm, cgstAmount: e.target.value })} />
                     <Input placeholder="SGST ₹" type="number" step="0.01" value={einvForm.sgstAmount} onChange={(e) => setEinvForm({ ...einvForm, sgstAmount: e.target.value })} />
+                    <Input placeholder="IGST ₹ (inter-state)" type="number" step="0.01" value={einvForm.igstAmount} onChange={(e) => setEinvForm({ ...einvForm, igstAmount: e.target.value })} />
+                    <Input placeholder="E-Way Bill No (opt)" value={einvForm.ewayBillNo} onChange={(e) => setEinvForm({ ...einvForm, ewayBillNo: e.target.value })} />
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <Input placeholder="Transporter" value={einvForm.transporterName} onChange={(e) => setEinvForm({ ...einvForm, transporterName: e.target.value })} />
                     <Input placeholder="Vehicle No" value={einvForm.vehicleNo} onChange={(e) => setEinvForm({ ...einvForm, vehicleNo: e.target.value })} />
                     <Input placeholder="KM" type="number" value={einvForm.distanceKm} onChange={(e) => setEinvForm({ ...einvForm, distanceKm: e.target.value })} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input placeholder="IRN No (after portal)" value={einvForm.irnNumber} onChange={(e) => setEinvForm({ ...einvForm, irnNumber: e.target.value })} />
+                    <Input placeholder="Ack No (after portal)" value={einvForm.ackNumber} onChange={(e) => setEinvForm({ ...einvForm, ackNumber: e.target.value })} />
                   </div>
                   <Button type="submit" size="sm" className="w-full"><Plus className="h-3.5 w-3.5" /> Generate E-Invoice JSON</Button>
                 </form>
@@ -452,7 +496,7 @@ export default function EnterpriseHubPage() {
                   </select>
                   <Input placeholder="Salesperson Name *" required value={targetForm.salespersonName} onChange={(e) => setTargetForm({ ...targetForm, salespersonName: e.target.value })} />
                   <div className="grid grid-cols-2 gap-2">
-                    <Input type="date" value={targetForm.periodStart} onChange={(e) => setTargetForm({ ...targetForm, periodStart: e.target.value })} />
+                    <Input type="date" value={targetForm.periodStart} onChange={(e) => setTargetForm({ ...targetForm, periodStart: e.target.value, periodLabel: e.target.value.slice(0, 7) || targetForm.periodLabel })} />
                     <Input type="date" value={targetForm.periodEnd} onChange={(e) => setTargetForm({ ...targetForm, periodEnd: e.target.value })} />
                     <Input placeholder="Target ₹" type="number" required value={targetForm.targetAmountINR} onChange={(e) => setTargetForm({ ...targetForm, targetAmountINR: e.target.value })} />
                     <Input placeholder="Commission %" type="number" step="0.1" value={targetForm.commissionPct} onChange={(e) => setTargetForm({ ...targetForm, commissionPct: e.target.value })} />
@@ -477,7 +521,14 @@ export default function EnterpriseHubPage() {
                         <td className="text-slate-500">{t.periodLabel}</td>
                         <td className="text-right tabular-nums">₹{Number(t.achievedAmountINR).toLocaleString("en-IN")} / ₹{Number(t.targetAmountINR).toLocaleString("en-IN")}</td>
                         <td><Badge variant={t.achievePct >= 100 ? "success" : "secondary"}>{t.achievePct}%</Badge></td>
-                        <td className="text-right font-bold text-emerald-700 tabular-nums">₹{Number(t.totalCommissionINR).toLocaleString("en-IN")}</td>
+                        <td className="text-right font-bold text-emerald-700 tabular-nums">
+                          <div>₹{Number(t.totalCommissionINR).toLocaleString("en-IN")}</div>
+                          <div className="text-[9px] font-normal text-slate-500">
+                            {t.commissionPct}%: ₹{Number(t.pctCommissionINR).toLocaleString("en-IN")}
+                            {Number(t.flatCommissionINR) > 0 ? ` + Flat ₹${Number(t.flatCommissionINR).toLocaleString("en-IN")}` : ""}
+                            {Number(t.bonusEarnedINR) > 0 ? ` + Bonus ₹${Number(t.bonusEarnedINR).toLocaleString("en-IN")}` : ""}
+                          </div>
+                        </td>
                         <td className="text-right">
                           <Button size="sm" variant="ghost" onClick={async () => { await fetch(`/api/enterprise/targets?id=${t.id}`, { method: "DELETE" }); await loadAll(); }}>
                             <Trash2 className="h-3.5 w-3.5 text-red-500" />
@@ -615,7 +666,27 @@ export default function EnterpriseHubPage() {
                         <td className="text-right font-mono text-amber-700">{j.processLossG}</td>
                         <td><Badge variant={j.status === "SETTLED" ? "success" : "warning"}>{j.status}</Badge></td>
                         <td className="text-right space-x-1">
-                          {j.status === "SENT" && <Button size="sm" variant="outline" onClick={() => updateOutsource(j.id, "RECEIVED", Number(j.weightSentG))}>Receive</Button>}
+                          {(j.status === "SENT" || j.status === "PARTIAL") && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                const input = window.prompt(
+                                  `Enter ACTUAL received weight (g) for ${j.challanNo} (sent ${j.weightSentG}g):`,
+                                  String(j.weightSentG)
+                                );
+                                if (input === null) return;
+                                const wt = Number(input);
+                                if (Number.isNaN(wt) || wt < 0) {
+                                  notifyErr("Please enter a valid received weight in grams.");
+                                  return;
+                                }
+                                void updateOutsource(j.id, "RECEIVED", wt);
+                              }}
+                            >
+                              Receive Weight
+                            </Button>
+                          )}
                           {j.status === "RECEIVED" && <Button size="sm" onClick={() => updateOutsource(j.id, "SETTLED")}>Settle</Button>}
                         </td>
                       </tr>
@@ -657,6 +728,7 @@ export default function EnterpriseHubPage() {
                     <Input placeholder="Item Name *" required value={trfForm.itemName} onChange={(e) => setTrfForm({ ...trfForm, itemName: e.target.value })} />
                     <Input placeholder="Qty" type="number" min="1" value={trfForm.qty} onChange={(e) => setTrfForm({ ...trfForm, qty: e.target.value })} />
                     <Input placeholder="Gross Wt (g) *" type="number" step="0.001" required value={trfForm.grossWeightG} onChange={(e) => setTrfForm({ ...trfForm, grossWeightG: e.target.value })} />
+                    <Input placeholder="Net Wt (g)" type="number" step="0.001" value={trfForm.netWeightG} onChange={(e) => setTrfForm({ ...trfForm, netWeightG: e.target.value })} />
                   </div>
                   <Button type="submit" size="sm" className="w-full"><ArrowLeftRight className="h-3.5 w-3.5" /> Dispatch Challan</Button>
                 </form>
@@ -677,9 +749,12 @@ export default function EnterpriseHubPage() {
                         <td>{t.productCode} • {t.itemName} (x{t.qty})</td>
                         <td className="text-right font-mono">{t.grossWeightG}</td>
                         <td><Badge variant={t.status === "RECEIVED" ? "success" : "warning"}>{t.status}</Badge></td>
-                        <td className="text-right">
+                        <td className="text-right space-x-1">
                           {t.status === "DISPATCHED" && (
-                            <Button size="sm" variant="outline" onClick={() => updateTransfer(t.id, "RECEIVED")}>Mark Received</Button>
+                            <>
+                              <Button size="sm" variant="outline" onClick={() => updateTransfer(t.id, "RECEIVED")}>Receive</Button>
+                              <Button size="sm" variant="ghost" onClick={() => updateTransfer(t.id, "CANCELLED")}>Cancel</Button>
+                            </>
                           )}
                         </td>
                       </tr>
@@ -701,6 +776,25 @@ export default function EnterpriseHubPage() {
               <CardHeader><CardTitle className="text-sm">Register RFID EPC Tag</CardTitle></CardHeader>
               <CardContent className="space-y-4 text-xs">
                 <form onSubmit={submitRfid} className="space-y-2 border-b pb-3">
+                  <select
+                    className="w-full h-8 rounded-md border px-2 bg-white"
+                    onChange={(e) => {
+                      const p = rfidData?.products?.find((x: any) => x.id === e.target.value);
+                      if (!p) return;
+                      setRfidForm({
+                        ...rfidForm,
+                        productCode: p.code,
+                        itemName: p.name,
+                        purityLabel: p.purityLabel,
+                        grossWeightG: String(Number(p.grossWeightG)),
+                      });
+                    }}
+                  >
+                    <option value="">-- Quick fill from in-stock product --</option>
+                    {(rfidData?.products || []).map((p: any) => (
+                      <option key={p.id} value={p.id}>{p.code} — {p.name} ({Number(p.grossWeightG).toFixed(3)}g)</option>
+                    ))}
+                  </select>
                   <Input placeholder="EPC Hex (leave blank to auto-generate)" value={rfidForm.epcCode} onChange={(e) => setRfidForm({ ...rfidForm, epcCode: e.target.value })} />
                   <Input placeholder="Product Code *" required value={rfidForm.productCode} onChange={(e) => setRfidForm({ ...rfidForm, productCode: e.target.value })} />
                   <Input placeholder="Item Name *" required value={rfidForm.itemName} onChange={(e) => setRfidForm({ ...rfidForm, itemName: e.target.value })} />
@@ -722,8 +816,20 @@ export default function EnterpriseHubPage() {
                   />
                   <Button type="button" size="sm" variant="outline" className="w-full" onClick={runRfidAudit}>Run Counter Audit</Button>
                   {auditResult && (
-                    <div className="rounded-lg bg-slate-50 border p-2 space-y-1">
-                      <p>Found: <strong>{auditResult.foundCount}</strong> • Missing: <strong className="text-red-600">{auditResult.missingCount}</strong> • Extra: <strong className="text-amber-700">{auditResult.extraCount}</strong></p>
+                    <div className="rounded-lg bg-slate-50 border p-2.5 space-y-1.5 text-[11px]">
+                      <p>Found: <strong className="text-emerald-700">{auditResult.foundCount}</strong> • Missing: <strong className="text-red-600">{auditResult.missingCount}</strong> • Extra: <strong className="text-amber-700">{auditResult.extraCount}</strong></p>
+                      {auditResult.missing?.length > 0 && (
+                        <div className="text-red-700">
+                          <span className="font-semibold">Missing Tags:</span>{" "}
+                          {auditResult.missing.map((m: any) => `${m.productCode} (${m.epcCode})`).join(", ")}
+                        </div>
+                      )}
+                      {auditResult.extra?.length > 0 && (
+                        <div className="text-amber-800">
+                          <span className="font-semibold">Unknown / Extra EPCs:</span>{" "}
+                          {auditResult.extra.join(", ")}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

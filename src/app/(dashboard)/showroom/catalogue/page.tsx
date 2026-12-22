@@ -40,6 +40,8 @@ export default function CataloguePage() {
   const [addOpen, setAddOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [catError, setCatError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const [loadingList, setLoadingList] = useState(true);
   const [labelProduct, setLabelProduct] = useState<ProductRow | null>(null);
   const [saving, setSaving] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -67,21 +69,31 @@ export default function CataloguePage() {
   });
 
   async function load(q = "") {
-    const [pRes, rRes] = await Promise.all([
-      fetch(`/api/products?q=${encodeURIComponent(q)}`),
-      fetch("/api/rates"),
-    ]);
-    if (pRes.ok) {
-      const data = await pRes.json();
-      setProducts(data.products || []);
-    }
-    if (rRes.ok) {
-      const rData = await rRes.json();
-      const map: Record<string, number> = {};
-      for (const r of rData.latest || []) {
-        map[r.purityLabel] = Number(r.ratePerGram);
+    setLoadingList(true);
+    try {
+      const [pRes, rRes] = await Promise.all([
+        fetch(`/api/products?q=${encodeURIComponent(q)}`),
+        fetch("/api/rates"),
+      ]);
+      if (pRes.ok) {
+        const data = await pRes.json();
+        setProducts(data.products || []);
+      } else {
+        const errJson = await pRes.json().catch(() => ({}));
+        setCatError(errJson.error || `Could not load products (HTTP ${pRes.status}).`);
       }
-      setRatesMap(map);
+      if (rRes.ok) {
+        const rData = await rRes.json();
+        const map: Record<string, number> = {};
+        for (const r of rData.latest || []) {
+          map[r.purityLabel] = Number(r.ratePerGram);
+        }
+        setRatesMap(map);
+      }
+    } catch {
+      setCatError("Network error while loading catalogue. Please refresh.");
+    } finally {
+      setLoadingList(false);
     }
   }
 
@@ -216,8 +228,15 @@ export default function CataloguePage() {
         }),
       });
       if (res.ok) {
+        const result = await res.json().catch(() => ({}));
         setAddOpen(false);
         setEditingId(null);
+        setSuccessMsg(
+          editingId
+            ? `Updated product "${form.name}".`
+            : `Added "${form.name}" (${result.product?.code || "New SKU"}) to your catalogue & live stock!`
+        );
+        setTimeout(() => setSuccessMsg(""), 5000);
         setForm({
           name: "",
           category: "Ring",
@@ -238,7 +257,18 @@ export default function CataloguePage() {
           imageName: "",
         });
         await load(search);
+      } else {
+        const errJson = await res.json().catch(() => ({}));
+        const msg =
+          typeof errJson.error === "string"
+            ? errJson.error
+            : errJson.error?.fieldErrors
+              ? "Please check product name, category, purity & positive gross weight."
+              : `Could not save product (HTTP ${res.status}).`;
+        setCatError(msg);
       }
+    } catch {
+      setCatError("Network error while saving product. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -276,8 +306,65 @@ export default function CataloguePage() {
         </div>
       </div>
 
+      {/* Clear 3-Step Catalogue Workflow */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 flex items-start gap-2.5">
+          <span className="h-6 w-6 shrink-0 rounded-full bg-[#4F46E5] text-white font-bold flex items-center justify-center text-[11px]">1</span>
+          <div>
+            <p className="font-semibold text-slate-900">Add Jewellery Item</p>
+            <p className="text-slate-600 text-[11px]">Click <strong>+ Add Product</strong>, enter weight &amp; purity (photo optional).</p>
+          </div>
+        </div>
+        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 flex items-start gap-2.5">
+          <span className="h-6 w-6 shrink-0 rounded-full bg-[#C9A35C] text-white font-bold flex items-center justify-center text-[11px]">2</span>
+          <div>
+            <p className="font-semibold text-slate-900">Auto-Price &amp; Generate Barcode</p>
+            <p className="text-slate-600 text-[11px]">Live gold rate calculates selling price &amp; creates unique SKU + QR.</p>
+          </div>
+        </div>
+        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 flex items-start gap-2.5">
+          <span className="h-6 w-6 shrink-0 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center text-[11px]">3</span>
+          <div>
+            <p className="font-semibold text-slate-900">Print Tag or Sell in POS</p>
+            <p className="text-slate-600 text-[11px]">Click <strong>Label</strong> to print tag, or scan it in POS Billing to sell.</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Summary Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+          <p className="text-slate-500 text-[11px]">Total Designs (SKUs)</p>
+          <p className="text-lg font-bold text-slate-900 tabular-nums">{products.length}</p>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+          <p className="text-slate-500 text-[11px]">Total Pieces in Stock</p>
+          <p className="text-lg font-bold text-emerald-700 tabular-nums">{products.reduce((a, p) => a + p.stockQty, 0)}</p>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+          <p className="text-slate-500 text-[11px]">Total Net Gold Weight</p>
+          <p className="text-lg font-bold text-[#967332] tabular-nums">
+            {products.reduce((a, p) => a + Number(p.netWeightG) * p.stockQty, 0).toFixed(3)} g
+          </p>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+          <p className="text-slate-500 text-[11px]">Low Stock Alerts</p>
+          <p className="text-lg font-bold text-amber-600 tabular-nums">
+            {products.filter((p) => p.stockQty <= p.reorderLevel).length}
+          </p>
+        </div>
+      </div>
+
+      {successMsg && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" /> {successMsg}
+        </div>
+      )}
+
       {catError && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{catError}</div>
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0" /> {catError}
+        </div>
       )}
 
       <div className="flex items-center gap-2">
@@ -293,6 +380,32 @@ export default function CataloguePage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {loadingList && products.length === 0 && (
+          <div className="col-span-full rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500">
+            Loading jewellery catalogue...
+          </div>
+        )}
+        {!loadingList && products.length === 0 && (
+          <div className="col-span-full rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-10 text-center space-y-3">
+            <Gem className="h-10 w-10 text-[#C9A35C] mx-auto" />
+            <div>
+              <p className="text-sm font-bold text-slate-900">No products in your catalogue yet</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Start by adding your first ring, bangle, necklace, or earring to generate its barcode &amp; live selling price.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditingId(null);
+                setCatError("");
+                setAddOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" /> Add Your First Jewellery Product
+            </Button>
+          </div>
+        )}
         {products.map((p) => (
           <Card key={p.id} className="overflow-hidden">
             <div className="aspect-[16/10] bg-slate-50 border-b border-slate-100 relative flex items-center justify-center">

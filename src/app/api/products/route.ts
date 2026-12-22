@@ -80,7 +80,11 @@ export async function POST(req: Request) {
   }
 
   const count = await prisma.product.count({ where: { companyId } });
-  const code = generateDeterministicCode("ORN", d.category, count + 1);
+  let code = generateDeterministicCode("ORN", d.category, count + 1);
+  const existingCode = await prisma.product.findFirst({ where: { companyId, code }, select: { id: true } });
+  if (existingCode) {
+    code = `${code}-${Date.now().toString(36).toUpperCase().slice(-3)}`;
+  }
   const purityPct = inferPurityPercent(d.purityLabel);
 
   let imageCreate:
@@ -91,18 +95,33 @@ export async function POST(req: Request) {
   if (d.imageBase64) {
     const raw = d.imageBase64.includes(",") ? d.imageBase64.split(",")[1] : d.imageBase64;
     const buf = Buffer.from(raw, "base64");
-    const saved = await saveUploadedFile(companyId, "products", d.imageName || `${code}.png`, buf);
-    const existingDup = await prisma.productImage.findFirst({
-      where: { fileHash: saved.fileHash, product: { companyId } },
-      include: { product: { select: { code: true, name: true } } },
-    });
-    if (existingDup) {
-      duplicateImageWarning = `Possible duplicate catalogue image matches ${existingDup.product.code} (${existingDup.product.name})`;
+    const mimeMatch = d.imageBase64.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
+    const dataUrl = mimeMatch ? d.imageBase64 : `data:image/jpeg;base64,${raw}`;
+    let filePath = dataUrl;
+    let fileHash = "";
+    try {
+      const saved = await saveUploadedFile(companyId, "products", d.imageName || `${code}.png`, buf);
+      filePath = saved.relativePath;
+      fileHash = saved.fileHash;
+    } catch {
+      // Vercel / read-only filesystem fallback: store compact data URL directly
+      const crypto = await import("node:crypto");
+      fileHash = crypto.createHash("sha256").update(buf).digest("hex");
+      filePath = dataUrl;
+    }
+    if (fileHash) {
+      const existingDup = await prisma.productImage.findFirst({
+        where: { fileHash, product: { companyId } },
+        include: { product: { select: { code: true, name: true } } },
+      });
+      if (existingDup) {
+        duplicateImageWarning = `Possible duplicate catalogue image matches ${existingDup.product.code} (${existingDup.product.name})`;
+      }
     }
     imageCreate = {
       create: {
-        filePath: saved.relativePath,
-        fileHash: saved.fileHash,
+        filePath,
+        fileHash,
         isPrimary: true,
         aiCaption: d.aiDesignStyle,
       },

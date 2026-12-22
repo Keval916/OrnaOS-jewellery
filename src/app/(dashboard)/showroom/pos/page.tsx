@@ -500,11 +500,38 @@ export default function PosBillingPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center rounded-md border border-slate-200 bg-white">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCart((c) =>
+                              c
+                                .map((x) => (x.product.id === line.product.id ? { ...x, qty: x.qty - 1 } : x))
+                                .filter((x) => x.qty > 0)
+                            )
+                          }
+                          className="px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                          title="Decrease quantity"
+                        >
+                          −
+                        </button>
+                        <span className="px-2 text-[11px] font-bold tabular-nums">{line.qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => addProductToCart(line.product)}
+                          disabled={line.qty >= line.product.stockQty}
+                          className="px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                          title={`Increase quantity (max stock: ${line.product.stockQty})`}
+                        >
+                          +
+                        </button>
+                      </div>
                       <span className="font-semibold tabular-nums">₹{Number(line.lineSub).toLocaleString("en-IN")}</span>
                       <button
                         type="button"
                         onClick={() => setCart((c) => c.filter((x) => x.product.id !== line.product.id))}
                         className="text-slate-400 hover:text-red-600 cursor-pointer"
+                        title="Remove item"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

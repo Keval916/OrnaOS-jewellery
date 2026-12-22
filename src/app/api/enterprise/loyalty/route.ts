@@ -104,34 +104,48 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
   const { customerId, direction, points, reason, reference } = parsed.data;
-  const result = await prisma.$transaction(async (tx) => {
-    const customer = await tx.customer.findFirst({
-      where: { id: customerId, companyId: session.user.companyId },
-    });
-    if (!customer) throw new Error("Customer not found");
-    const delta = direction === "REDEEM" ? -points : points;
-    const nextBalance = Math.max(0, customer.loyaltyPoints + delta);
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const customer = await tx.customer.findFirst({
+        where: { id: customerId, companyId: session.user.companyId },
+      });
+      if (!customer) throw new Error("NOT_FOUND:Customer not found");
+      if (direction === "REDEEM" && points > customer.loyaltyPoints) {
+        throw new Error(`INSUFFICIENT:Customer only has ${customer.loyaltyPoints} pts available to redeem.`);
+      }
+      const delta = direction === "REDEEM" ? -points : points;
+      const nextBalance = customer.loyaltyPoints + delta;
 
-    const updated = await tx.customer.update({
-      where: { id: customerId },
-      data: { loyaltyPoints: nextBalance },
+      const updated = await tx.customer.update({
+        where: { id: customerId },
+        data: { loyaltyPoints: nextBalance },
+      });
+      const entry = await tx.loyaltyTransaction.create({
+        data: {
+          companyId: session.user.companyId,
+          customerId,
+          direction,
+          points,
+          balanceAfter: nextBalance,
+          reason,
+          reference: reference || null,
+          createdBy: session.user.name || session.user.email || "Staff",
+        },
+      });
+      return { updated, entry };
     });
-    const entry = await tx.loyaltyTransaction.create({
-      data: {
-        companyId: session.user.companyId,
-        customerId,
-        direction,
-        points,
-        balanceAfter: nextBalance,
-        reason,
-        reference: reference || null,
-        createdBy: session.user.name || session.user.email || "Staff",
-      },
-    });
-    return { updated, entry };
-  });
 
-  return NextResponse.json(result);
+    return NextResponse.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Could not update loyalty points";
+    if (message.startsWith("NOT_FOUND:")) {
+      return NextResponse.json({ error: message.replace("NOT_FOUND:", "") }, { status: 404 });
+    }
+    if (message.startsWith("INSUFFICIENT:")) {
+      return NextResponse.json({ error: message.replace("INSUFFICIENT:", "") }, { status: 400 });
+    }
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }
 
 export async function PATCH(req: Request) {
