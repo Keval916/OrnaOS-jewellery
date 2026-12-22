@@ -85,6 +85,16 @@ export default function SettingsPage() {
   const [editUser, setEditUser] = useState<ManagedUser | null>(null);
   const [resetTarget, setResetTarget] = useState<ManagedUser | null>(null);
   const [resetPassword, setResetPassword] = useState("");
+  const [otpState, setOtpState] = useState({
+    currentPassword: "",
+    otp: "",
+    newPassword: "",
+    sent: false,
+    previewCode: "",
+    status: "",
+    error: "",
+    busy: false,
+  });
 
   async function load() {
     setLoadErr("");
@@ -596,6 +606,120 @@ export default function SettingsPage() {
               </div>
 
               <Button onClick={saveCompany}>Save Company Settings</Button>
+            </CardContent>
+          </Card>
+
+          {/* Self-Service Private Password Change with 6-Digit OTP */}
+          <Card className="mt-4 max-w-2xl border-emerald-200 bg-emerald-50/20">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-1.5 text-sm">
+                <Lock className="h-4 w-4 text-emerald-700" /> My Account Security — Change Password (OTP Verified)
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Received an initial password from Platform Superadmin? Change it privately here with a 6-digit OTP so only <strong>you</strong> know your password.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2.5 text-xs">
+              {otpState.status && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-800">
+                  {otpState.status}
+                  {otpState.previewCode && (
+                    <span className="ml-2 rounded bg-white border border-emerald-300 px-2 py-0.5 font-mono font-bold text-sm tracking-widest">
+                      {otpState.previewCode}
+                    </span>
+                  )}
+                </div>
+              )}
+              {otpState.error && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">{otpState.error}</div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Input
+                  type="password"
+                  placeholder="Current Password *"
+                  value={otpState.currentPassword}
+                  onChange={(e) => setOtpState({ ...otpState, currentPassword: e.target.value })}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={otpState.busy || !otpState.currentPassword}
+                  onClick={async () => {
+                    setOtpState((s) => ({ ...s, busy: true, error: "", status: "", previewCode: "" }));
+                    const res = await fetch("/api/account/password-otp", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "REQUEST_OTP", currentPassword: otpState.currentPassword }),
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    if (res.ok) {
+                      setOtpState((s) => ({
+                        ...s,
+                        busy: false,
+                        sent: true,
+                        status: d.message || "OTP generated.",
+                        previewCode: d.verificationCode || "",
+                      }));
+                    } else {
+                      setOtpState((s) => ({ ...s, busy: false, error: d.error || "Could not send OTP." }));
+                    }
+                  }}
+                >
+                  Send 6-Digit OTP
+                </Button>
+              </div>
+              {otpState.sent && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                  <Input
+                    placeholder="6-Digit OTP *"
+                    maxLength={6}
+                    value={otpState.otp}
+                    onChange={(e) => setOtpState({ ...otpState, otp: e.target.value.replace(/\D/g, "") })}
+                    className="font-mono tracking-widest"
+                  />
+                  <Input
+                    type="password"
+                    placeholder="New Password (min 8) *"
+                    minLength={8}
+                    value={otpState.newPassword}
+                    onChange={(e) => setOtpState({ ...otpState, newPassword: e.target.value })}
+                  />
+                  <Button
+                    type="button"
+                    disabled={otpState.busy || otpState.otp.length !== 6 || otpState.newPassword.length < 8}
+                    onClick={async () => {
+                      setOtpState((s) => ({ ...s, busy: true, error: "", status: "" }));
+                      const res = await fetch("/api/account/password-otp", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "CONFIRM_CHANGE",
+                          currentPassword: otpState.currentPassword,
+                          otp: otpState.otp,
+                          newPassword: otpState.newPassword,
+                        }),
+                      });
+                      const d = await res.json().catch(() => ({}));
+                      if (res.ok) {
+                        setOtpState({
+                          currentPassword: "",
+                          otp: "",
+                          newPassword: "",
+                          sent: false,
+                          previewCode: "",
+                          status: d.message || "Password updated privately!",
+                          error: "",
+                          busy: false,
+                        });
+                      } else {
+                        setOtpState((s) => ({ ...s, busy: false, error: d.error || "Could not update password." }));
+                      }
+                    }}
+                  >
+                    Confirm &amp; Change Password
+                  </Button>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

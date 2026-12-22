@@ -121,6 +121,8 @@ model User {
   canUseCadDesign     Boolean      @default(false)
   canApproveSensitive Boolean      @default(false)
   allowedTabs         String[]     @default([])
+  passwordOtpHash     String?
+  passwordOtpExpiresAt DateTime?
   isActive            Boolean      @default(true)
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt

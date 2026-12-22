@@ -147,6 +147,7 @@ export async function POST(req: Request) {
   const d = parsed.data;
 
   if (d.action === "UPDATE_COMPANY") {
+    const isSuper = session.user.role === "SUPERADMIN";
     const updated = await prisma.company.update({
       where: { id: companyId },
       data: {
@@ -160,9 +161,10 @@ export async function POST(req: Request) {
         ...(d.pdfConfig !== undefined ? { pdfConfig: d.pdfConfig as object } : {}),
         ...(d.primaryColor !== undefined ? { primaryColor: d.primaryColor } : {}),
         ...(d.accentColor !== undefined ? { accentColor: d.accentColor } : {}),
-        ...(d.enableShowroom !== undefined ? { enableShowroom: d.enableShowroom } : {}),
-        ...(d.enableManufacturing !== undefined ? { enableManufacturing: d.enableManufacturing } : {}),
-        ...(d.aiEnabled !== undefined ? { aiEnabled: d.aiEnabled } : {}),
+        // ONLY Platform SUPERADMIN can change licensed company module entitlements
+        ...(isSuper && d.enableShowroom !== undefined ? { enableShowroom: d.enableShowroom } : {}),
+        ...(isSuper && d.enableManufacturing !== undefined ? { enableManufacturing: d.enableManufacturing } : {}),
+        ...(isSuper && d.aiEnabled !== undefined ? { aiEnabled: d.aiEnabled } : {}),
         ...(d.varianceTolerancePct !== undefined ? { varianceTolerancePct: d.varianceTolerancePct.toFixed(4) } : {}),
         ...(d.defaultGstPct !== undefined ? { defaultGstPct: d.defaultGstPct.toFixed(4) } : {}),
       },

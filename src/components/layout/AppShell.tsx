@@ -162,6 +162,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   }
 
   const isKarigar = user.role === "KARIGAR";
+  const isSuperadmin = user.role === "SUPERADMIN";
   const showShowroom = user.showShowroom;
   const showManufacturing = user.showManufacturing;
   const showCadDesign = user.showCadDesign;
@@ -170,6 +171,20 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   const showAiAutomation = user.showAiAutomation;
   const showVoice = user.showVoice;
 
+  // Strict zero-trust sidebar filtering:
+  // Any non-SUPERADMIN with explicit allowedTabs ONLY sees those exact tabs.
+  const restrictTabs = !isSuperadmin && Array.isArray(user.allowedTabs) && user.allowedTabs.length > 0
+    ? new Set(user.allowedTabs)
+    : null;
+  const canSeeTab = (href: string) => {
+    if (isSuperadmin) return true;
+    if (href === "/settings" && user.role === "OWNER") return true;
+    if (href === "/settings/pdf-designer" && user.role === "OWNER") return true;
+    if (href === "/settings/hardware" && user.role === "OWNER") return true;
+    if (restrictTabs) return restrictTabs.has(href);
+    return true;
+  };
+
   // Strict least-privilege navigation for KARIGAR accounts:
   // If Owner configured explicit allowedTabs, show ONLY those exact tabs.
   // Otherwise fall back to minimal My Work defaults (+ optional 3D CAD toggle).
@@ -177,7 +192,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     ? user.allowedTabs
     : null;
 
-  const navSections = isKarigar
+  const rawNavSections = isKarigar
     ? customKarigarTabs
       ? [
           {
@@ -293,6 +308,11 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       ],
     },
   ];
+
+  // Apply strict tab-level visibility across ALL non-SUPERADMIN roles
+  const navSections = rawNavSections
+    .map((sec) => ({ ...sec, items: sec.items.filter((item) => canSeeTab(item.href)) }))
+    .filter((sec) => sec.items.length > 0);
 
   const SidebarContent = (
     <div className="flex h-full flex-col bg-white border-r border-slate-200">

@@ -16,6 +16,17 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [fp, setFp] = useState({
+    email: "",
+    otp: "",
+    newPassword: "",
+    sent: false,
+    previewCode: "",
+    msg: "",
+    err: "",
+    busy: false,
+  });
   const demoPassword = process.env.NEXT_PUBLIC_DEMO_PASSWORD || "";
   const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true" && demoPassword.length >= 12;
 
@@ -102,7 +113,19 @@ export default function LoginPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700">Password</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-medium text-slate-700">Password</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotOpen((v) => !v);
+                      setFp((s) => ({ ...s, email: s.email || email, err: "", msg: "" }));
+                    }}
+                    className="text-[11px] font-medium text-[#4F46E5] hover:underline cursor-pointer"
+                  >
+                    {forgotOpen ? "Back to Sign In" : "Forgot Password?"}
+                  </button>
+                </div>
                 <Input
                   type="password"
                   value={password}
@@ -115,6 +138,109 @@ export default function LoginPage() {
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </form>
+
+            {forgotOpen && (
+              <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5 text-xs">
+                <p className="font-semibold text-slate-900">Reset Password via 6-Digit OTP</p>
+                {fp.msg && (
+                  <div className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-emerald-800">
+                    {fp.msg}
+                    {fp.previewCode && (
+                      <span className="ml-2 rounded bg-white border border-emerald-300 px-1.5 py-0.5 font-mono font-bold tracking-widest">
+                        {fp.previewCode}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {fp.err && (
+                  <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-700">{fp.err}</div>
+                )}
+                <div className="flex gap-2">
+                  <Input
+                    type="email"
+                    placeholder="Registered email *"
+                    value={fp.email}
+                    onChange={(e) => setFp({ ...fp, email: e.target.value })}
+                    className="bg-white h-8 text-xs"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={fp.busy || !fp.email}
+                    onClick={async () => {
+                      setFp((s) => ({ ...s, busy: true, err: "", msg: "", previewCode: "" }));
+                      const r = await fetch("/api/auth/forgot-password", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "REQUEST_OTP", email: fp.email }),
+                      });
+                      const d = await r.json().catch(() => ({}));
+                      if (r.ok) {
+                        setFp((s) => ({
+                          ...s,
+                          busy: false,
+                          sent: true,
+                          msg: d.message || "OTP sent.",
+                          previewCode: d.verificationCode || "",
+                        }));
+                      } else {
+                        setFp((s) => ({ ...s, busy: false, err: d.error || "Could not request OTP." }));
+                      }
+                    }}
+                  >
+                    Send OTP
+                  </Button>
+                </div>
+                {fp.sent && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <Input
+                      placeholder="6-Digit OTP"
+                      maxLength={6}
+                      value={fp.otp}
+                      onChange={(e) => setFp({ ...fp, otp: e.target.value.replace(/\D/g, "") })}
+                      className="bg-white h-8 font-mono tracking-widest text-xs"
+                    />
+                    <Input
+                      type="password"
+                      placeholder="New Password (8+)"
+                      value={fp.newPassword}
+                      onChange={(e) => setFp({ ...fp, newPassword: e.target.value })}
+                      className="bg-white h-8 text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={fp.busy || fp.otp.length !== 6 || fp.newPassword.length < 8}
+                      onClick={async () => {
+                        setFp((s) => ({ ...s, busy: true, err: "", msg: "" }));
+                        const r = await fetch("/api/auth/forgot-password", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "CONFIRM_RESET",
+                            email: fp.email,
+                            otp: fp.otp,
+                            newPassword: fp.newPassword,
+                          }),
+                        });
+                        const d = await r.json().catch(() => ({}));
+                        if (r.ok) {
+                          setEmail(fp.email);
+                          setPassword("");
+                          setForgotOpen(false);
+                          setError("");
+                        } else {
+                          setFp((s) => ({ ...s, busy: false, err: d.error || "Reset failed." }));
+                        }
+                      }}
+                    >
+                      Reset
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {demoMode && (
               <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">

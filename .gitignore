@@ -29,3 +29,7 @@ yarn-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
+
+
+#release
+release.zip
