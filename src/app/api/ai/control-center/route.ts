@@ -16,7 +16,12 @@ export async function GET() {
   if (!session.user.aiEnabled && session.user.role !== "OWNER") {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
   }
-  if (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION")) {
+  // Gate on the license only: the company's AI switch is returned as `aiEnabled` so the owner can turn AI on
+  // from this page. Gating on it here made the page unreachable while AI was off.
+  const aiLicensed =
+    hasModuleAccess(session.user, "AI_AUTOMATION") &&
+    (session.user.licenseStatus === "DEV_BYPASS" || session.user.licensedAiFeatures?.includes("AI_AUTOMATION") === true);
+  if (!aiLicensed) {
     return NextResponse.json({ error: "AI automation is not included in this license" }, { status: 403 });
   }
 
