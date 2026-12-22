@@ -51,6 +51,7 @@ const PURITY_MAP: Record<string, number> = {
 export default function SmartWeighTaggingPage() {
   const [tags, setTags] = useState<JewelleryTagRow[]>([]);
   const [selectedTag, setSelectedTag] = useState<JewelleryTagRow | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [source, setSource] = useState<"HARDWARE_SCALE" | "MANUAL_ENTRY">("MANUAL_ENTRY");
   const [scaleConnected, setScaleConnected] = useState(false);
   const serialPortRef = useRef<{ close: () => Promise<void> } | null>(null);
@@ -306,6 +307,112 @@ export default function SmartWeighTaggingPage() {
     a.click();
     URL.revokeObjectURL(url);
     setMsg(`Downloaded ${previewTag.tagCode}.${ext} for direct thermal printing.`);
+  }
+
+  function toggleTagSelection(id: string) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function downloadBatchThermalFile() {
+    const picked = tags.filter((t) => selectedIds.includes(t.id));
+    if (picked.length === 0) return;
+    const ext = templateFormat === "TSPL" ? "tspl" : "zpl";
+    const fn = templateFormat === "TSPL" ? generateTsplLabel : generateZplLabel;
+    const combined = picked
+      .map((t) =>
+        fn({
+          tagCode: t.tagCode,
+          barcodeValue: t.tagCode,
+          itemName: t.itemName,
+          category: t.category,
+          purityLabel: t.purityLabel,
+          grossWeightG: Number(t.grossWeightG).toFixed(3),
+          stoneWeightG: Number(t.stoneWeightG).toFixed(3),
+          netMetalWeightG: Number(t.netMetalWeightG).toFixed(3),
+          fineGoldEqG: Number(t.fineGoldEqG).toFixed(3),
+          huid: t.huid || undefined,
+          companyName: "OrnaOS",
+        })
+      )
+      .join("\n\n");
+    const blob = new Blob([combined], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ornaos-batch-${picked.length}-tags.${ext}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setMsg(`Downloaded batch file with ${picked.length} ${templateFormat} barcode tag(s).`);
+  }
+
+  async function printSelectedTagsSheet() {
+    const picked = tags.filter((t) => selectedIds.includes(t.id));
+    if (picked.length === 0) return;
+
+    const cards = await Promise.all(
+      picked.map(async (t) => {
+        const tempSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        try {
+          JsBarcode(tempSvg, t.tagCode, {
+            format: "CODE128",
+            displayValue: false,
+            width: 1.5,
+            height: 30,
+            margin: 0,
+            background: "#FFFFFF",
+            lineColor: "#0F172A",
+          });
+        } catch {
+          // skip
+        }
+        const qr = await QRCode.toDataURL(
+          JSON.stringify({
+            t: t.tagCode,
+            p: t.purityLabel,
+            g: Number(t.grossWeightG).toFixed(3),
+            n: Number(t.netMetalWeightG).toFixed(3),
+            f: Number(t.fineGoldEqG).toFixed(3),
+          }),
+          { width: 72, margin: 1 }
+        ).catch(() => "");
+        return `<div class="tag">
+          <div class="row"><span class="code">${t.tagCode}</span><span class="badge">${t.purityLabel}</span></div>
+          <div class="name">${t.itemName}</div>
+          <div class="row meta"><span>G:${Number(t.grossWeightG).toFixed(3)}g</span><span>N:${Number(t.netMetalWeightG).toFixed(3)}g</span><span><b>₹${Math.round(Number(t.estimatedValue)).toLocaleString("en-IN")}</b></span></div>
+          <div class="media">${tempSvg.outerHTML}${qr ? `<img src="${qr}" alt="QR"/>` : ""}</div>
+        </div>`;
+      })
+    );
+
+    const w = window.open("", "_blank", "width=900,height=650");
+    if (!w) {
+      setErr("Popup blocked — please allow popups to print the multi-tag sheet.");
+      return;
+    }
+    w.document.write(`<!doctype html>
+<html>
+<head>
+  <title>OrnaOS Multi-Tag Sheet (${picked.length} Tags)</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .tag { border: 1.5px solid #1e293b; border-radius: 6px; padding: 8px; page-break-inside: avoid; }
+    .row { display: flex; justify-content: space-between; align-items: center; }
+    .code { font-family: monospace; font-weight: 700; font-size: 11px; color: #312e81; }
+    .badge { font-size: 9px; font-weight: 700; border: 1px solid #b45309; padding: 1px 5px; border-radius: 99px; }
+    .name { font-size: 10px; font-weight: 600; margin: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meta { font-size: 9px; color: #334155; margin-bottom: 4px; }
+    .media { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    svg { max-width: 150px; height: 28px; }
+    img { width: 44px; height: 44px; }
+    @media print { body { margin: 6mm; } }
+  </style>
+</head>
+<body onload="window.print()">
+  <div class="grid">${cards.join("")}</div>
+</body>
+</html>`);
+    w.document.close();
   }
 
   async function captureAndGenerateTag(e: React.FormEvent) {
@@ -628,13 +735,40 @@ export default function SmartWeighTaggingPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Recent Tagged Inventory ({tags.length})</CardTitle>
-          <CardDescription>Click any row to load its real scannable barcode + QR tag preview</CardDescription>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle>Recent Tagged Inventory ({tags.length})</CardTitle>
+              <CardDescription>
+                Check multiple rows for 1-click multi-tag printing (A4 sticker sheet or batch .{templateFormat.toLowerCase()} thermal file).
+              </CardDescription>
+            </div>
+            {selectedIds.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => void printSelectedTagsSheet()}>
+                  <Printer className="h-3.5 w-3.5" /> Print Selected ({selectedIds.length})
+                </Button>
+                <Button size="sm" variant="outline" onClick={downloadBatchThermalFile}>
+                  <Download className="h-3.5 w-3.5" /> Batch .{templateFormat.toLowerCase()}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>
+                  Clear
+                </Button>
+              </div>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="overflow-x-auto text-xs">
           <table className="w-full text-left">
             <thead className="border-b border-slate-200 text-slate-500">
               <tr>
+                <th className="py-2 pr-2 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all tags"
+                    checked={tags.length > 0 && selectedIds.length === tags.length}
+                    onChange={(e) => setSelectedIds(e.target.checked ? tags.map((t) => t.id) : [])}
+                  />
+                </th>
                 <th className="py-2 pr-3">Tag Code</th>
                 <th className="py-2 px-3">Item</th>
                 <th className="py-2 px-3">Purity</th>
@@ -651,6 +785,14 @@ export default function SmartWeighTaggingPage() {
                   onClick={() => setSelectedTag(t)}
                   className={`cursor-pointer hover:bg-indigo-50/50 transition-colors ${selectedTag?.id === t.id ? "bg-indigo-50/80" : ""}`}
                 >
+                  <td className="py-2.5 pr-2" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(t.id)}
+                      onChange={() => toggleTagSelection(t.id)}
+                      aria-label={`Select ${t.tagCode}`}
+                    />
+                  </td>
                   <td className="py-2.5 pr-3 font-mono font-semibold text-[#4F46E5]">{t.tagCode}</td>
                   <td className="py-2.5 px-3">{t.itemName}</td>
                   <td className="py-2.5 px-3">{t.purityLabel}</td>

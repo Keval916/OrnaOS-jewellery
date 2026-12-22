@@ -272,7 +272,7 @@ export default function AiControlCenterPage() {
             AI Issue Resolver {diagReport ? `(${diagReport.totalIssues})` : ""}
           </TabsTrigger>
           <TabsTrigger value="overview">
-            Pending &amp; Alerts ({data.pendingConfirmations.length + data.alerts.length})
+            Pending ({data.pendingConfirmations.length}) &amp; Alerts ({data.alerts.length})
           </TabsTrigger>
           <TabsTrigger value="intelligence">Inventory &amp; Sales Intelligence</TabsTrigger>
           <TabsTrigger value="automations">Automation Settings (11)</TabsTrigger>
@@ -405,12 +405,40 @@ export default function AiControlCenterPage() {
 
             {/* Business Alerts */}
             <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-amber-500" />
-                  Active Business Alerts
-                </CardTitle>
-                <CardDescription>Stock, production delay, and metal variance alerts</CardDescription>
+              <CardHeader className="flex flex-row items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-500" />
+                    Active Business Alerts ({data.alerts.length})
+                  </CardTitle>
+                  <CardDescription>Stock, production delay, and metal variance alerts</CardDescription>
+                </div>
+                {data.alerts.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={running}
+                    onClick={async () => {
+                      setRunning(true);
+                      try {
+                        for (const alert of data.alerts) {
+                          await fetch("/api/ai/control-center", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action: "RESOLVE_ALERT", alertId: alert.id }),
+                          });
+                        }
+                        setStatusMsg(`Resolved all ${data.alerts.length} active alert(s).`);
+                        await load();
+                        await loadDiagnostics();
+                      } finally {
+                        setRunning(false);
+                      }
+                    }}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Resolve All
+                  </Button>
+                )}
               </CardHeader>
               <CardContent className="space-y-3">
                 {data.alerts.map((a) => (

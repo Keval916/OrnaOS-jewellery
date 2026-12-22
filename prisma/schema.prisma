@@ -91,6 +91,10 @@ model Company {
   printJobs           PrintJob[]
   purityTestResults   PurityTestResult[]
   deviceAuditLogs     DeviceAuditLog[]
+  goldSchemes         GoldScheme[]
+  rateLockBookings    RateLockBooking[]
+  approvalMemos       ApprovalMemo[]
+  vaultRegisterEntries VaultRegisterEntry[]
 }
 
 model User {
@@ -906,6 +910,8 @@ model BackupRecord {
   @@index([companyId, createdAt])
 }
 
+
+
 model LoginThrottle {
   emailKey       String   @id
   windowStartedAt DateTime @default(now())
@@ -1142,6 +1148,8 @@ model JewelleryTag {
   @@index([companyId, createdAt])
 }
 
+
+
 model PrintJob {
   id            String       @id @default(cuid())
   companyId     String
@@ -1198,3 +1206,115 @@ model DeviceAuditLog {
 
   @@index([companyId, createdAt])
 }
+
+// ==========================================
+// 8. INDIAN JEWELLER OPERATIONS SUITE
+//    (11+1 Gold Schemes, Rate Lock, Approval Memos, Daily Vault Register)
+// ==========================================
+
+model GoldScheme {
+  id                  String   @id @default(cuid())
+  companyId           String
+  company             Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  schemeCode          String
+  customerName        String
+  customerPhone       String
+  monthlyAmount       Decimal  @db.Decimal(14, 2)
+  durationMonths      Int      @default(11)
+  bonusMonths         Int      @default(1)
+  totalPaidAmount     Decimal  @default(0) @db.Decimal(14, 2)
+  paidInstallments    Int      @default(0)
+  bonusAmount         Decimal  @default(0) @db.Decimal(14, 2)
+  maturityValue       Decimal  @default(0) @db.Decimal(14, 2)
+  status              String   @default("ACTIVE") // ACTIVE, MATURED, REDEEMED, CANCELLED
+  startDate           DateTime @default(now())
+  maturityDate        DateTime
+  notes               String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  installments        SchemeInstallment[]
+
+  @@unique([companyId, schemeCode])
+  @@index([companyId, status])
+}
+
+model SchemeInstallment {
+  id            String     @id @default(cuid())
+  schemeId      String
+  scheme        GoldScheme @relation(fields: [schemeId], references: [id], onDelete: Cascade)
+  installmentNo Int
+  amountPaid    Decimal    @db.Decimal(14, 2)
+  paymentMode   String     @default("UPI") // CASH, UPI, CARD, BANK_TRANSFER
+  receivedBy    String
+  paidAt        DateTime   @default(now())
+
+  @@unique([schemeId, installmentNo])
+}
+
+model RateLockBooking {
+  id               String   @id @default(cuid())
+  companyId        String
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  bookingNo        String
+  customerName     String
+  customerPhone    String
+  purityLabel      String   @default("22K (916)")
+  lockedRatePerG   Decimal  @db.Decimal(14, 2)
+  bookedWeightG    Decimal  @db.Decimal(14, 4)
+  totalBookedValue Decimal  @db.Decimal(14, 2)
+  advancePaid      Decimal  @db.Decimal(14, 2)
+  balanceDue       Decimal  @db.Decimal(14, 2)
+  expiresAt        DateTime
+  status           String   @default("ACTIVE") // ACTIVE, REDEEMED, EXPIRED, CANCELLED
+  notes            String?
+  createdBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([companyId, bookingNo])
+  @@index([companyId, status, expiresAt])
+}
+
+model ApprovalMemo {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  memoNo          String
+  partyName       String
+  partyPhone      String
+  partyType       String   @default("CUSTOMER") // CUSTOMER, WHOLESALER
+  itemDescription String
+  itemCode        String?
+  purityLabel     String   @default("22K (916)")
+  grossWeightG    Decimal  @db.Decimal(14, 4)
+  estimatedValue  Decimal  @db.Decimal(14, 2)
+  issuedAt        DateTime @default(now())
+  returnDueAt     DateTime
+  status          String   @default("ON_APPROVAL") // ON_APPROVAL, RETURNED, CONVERTED_TO_SALE
+  notes           String?
+  createdBy       String
+  updatedAt       DateTime @updatedAt
+
+  @@unique([companyId, memoNo])
+  @@index([companyId, status, returnDueAt])
+}
+
+model VaultRegisterEntry {
+  id               String   @id @default(cuid())
+  companyId        String
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  entryDate        DateTime
+  openingGoldG     Decimal  @db.Decimal(14, 4)
+  closingGoldG     Decimal  @db.Decimal(14, 4)
+  varianceGoldG    Decimal  @db.Decimal(14, 4)
+  openingCashINR   Decimal  @default(0) @db.Decimal(14, 2)
+  closingCashINR   Decimal  @default(0) @db.Decimal(14, 2)
+  openedBy         String
+  closedBy         String?
+  notes            String?
+  createdAt        DateTime @default(now())
+
+  @@index([companyId, entryDate])
+}
+
