@@ -148,6 +148,19 @@ export async function POST(req: Request) {
 
   if (d.action === "UPDATE_COMPANY") {
     const isSuper = session.user.role === "SUPERADMIN";
+    const isOwner = session.user.role === "OWNER";
+    const touchesPdfBranding =
+      d.logoPath !== undefined ||
+      d.pdfTemplate !== undefined ||
+      d.pdfConfig !== undefined ||
+      d.primaryColor !== undefined ||
+      d.accentColor !== undefined;
+    if (touchesPdfBranding && !isOwner) {
+      return NextResponse.json(
+        { error: "Forbidden: Only the Company Owner can edit PDF Invoice Design & Company Logo." },
+        { status: 403 }
+      );
+    }
     const updated = await prisma.company.update({
       where: { id: companyId },
       data: {
@@ -156,11 +169,11 @@ export async function POST(req: Request) {
         ...(d.gstNumber !== undefined ? { gstNumber: d.gstNumber } : {}),
         ...(d.phone !== undefined ? { phone: d.phone } : {}),
         ...(d.address !== undefined ? { address: d.address } : {}),
-        ...(d.logoPath !== undefined ? { logoPath: d.logoPath } : {}),
-        ...(d.pdfTemplate !== undefined ? { pdfTemplate: d.pdfTemplate } : {}),
-        ...(d.pdfConfig !== undefined ? { pdfConfig: d.pdfConfig as object } : {}),
-        ...(d.primaryColor !== undefined ? { primaryColor: d.primaryColor } : {}),
-        ...(d.accentColor !== undefined ? { accentColor: d.accentColor } : {}),
+        ...(isOwner && d.logoPath !== undefined ? { logoPath: d.logoPath } : {}),
+        ...(isOwner && d.pdfTemplate !== undefined ? { pdfTemplate: d.pdfTemplate } : {}),
+        ...(isOwner && d.pdfConfig !== undefined ? { pdfConfig: d.pdfConfig as object } : {}),
+        ...(isOwner && d.primaryColor !== undefined ? { primaryColor: d.primaryColor } : {}),
+        ...(isOwner && d.accentColor !== undefined ? { accentColor: d.accentColor } : {}),
         // ONLY Platform SUPERADMIN can change licensed company module entitlements
         ...(isSuper && d.enableShowroom !== undefined ? { enableShowroom: d.enableShowroom } : {}),
         ...(isSuper && d.enableManufacturing !== undefined ? { enableManufacturing: d.enableManufacturing } : {}),

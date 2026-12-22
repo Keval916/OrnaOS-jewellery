@@ -6,6 +6,12 @@ import { generateInvoicePdf, type PdfInvoiceConfig } from "@/lib/pdf/generators"
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session.user.role !== "OWNER") {
+    return NextResponse.json(
+      { error: "Forbidden: Only the Company Owner can edit PDF Invoice Design & Company Logo." },
+      { status: 403 }
+    );
+  }
 
   const body = (await req.json().catch(() => ({}))) as {
     companyName?: string;

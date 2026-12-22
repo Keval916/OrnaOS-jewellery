@@ -147,8 +147,9 @@ export default function SettingsPage() {
         gstNumber: company.gstNumber || "",
         phone: company.phone || "",
         address: company.address || "",
-        logoPath: company.logoPath ?? null,
-        pdfTemplate: company.pdfTemplate || "ROYAL_GOLD",
+        ...(actor.role === "OWNER"
+          ? { logoPath: company.logoPath ?? null, pdfTemplate: company.pdfTemplate || "ROYAL_GOLD" }
+          : {}),
         enableShowroom: company.enableShowroom,
         enableManufacturing: company.enableManufacturing,
         aiEnabled: company.aiEnabled,
@@ -514,6 +515,7 @@ export default function SettingsPage() {
                   <Switch checked={company.aiEnabled} onCheckedChange={(v) => setCompany({ ...company, aiEnabled: v })} />
                 </div>
               </div>
+              {actor.role === "OWNER" ? (
               <div className="space-y-3 rounded-lg border border-indigo-100 bg-indigo-50/30 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -604,6 +606,11 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
+              ) : (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                  <strong>PDF Invoice Design &amp; Company Logo:</strong> Locked — only the Company Owner can edit PDF branding and logo settings.
+                </div>
+              )}
 
               <Button onClick={saveCompany}>Save Company Settings</Button>
             </CardContent>
