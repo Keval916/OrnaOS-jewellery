@@ -5,30 +5,39 @@ import { Gem } from "lucide-react";
 
 export function WelcomeSplash({
   companyName,
+  mode = "login",
 }: {
-  companyName: string;
+  companyName?: string;
   userName?: string | null;
+  mode?: "boot" | "login";
 }) {
   const [visible, setVisible] = useState(false);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
     try {
-      const pending = window.sessionStorage.getItem("ornaos_welcome_pending");
-      if (pending === "1") {
+      if (mode === "boot") {
+        // Show once on every fresh app open (desktop PWA / browser tab / .exe)
+        if (window.sessionStorage.getItem("ornaos_boot_done") === "1") return;
+        window.sessionStorage.setItem("ornaos_boot_done", "1");
+        setVisible(true);
+        return;
+      }
+      // Show with shop name right after fresh login
+      if (window.sessionStorage.getItem("ornaos_welcome_pending") === "1") {
         window.sessionStorage.removeItem("ornaos_welcome_pending");
         setVisible(true);
       }
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     if (!visible) return;
-    // Guaranteed exit in 2.45 seconds max (immune to React Strict Mode double-mount!)
-    const fadeTimer = setTimeout(() => setFading(true), 2100);
-    const hideTimer = setTimeout(() => setVisible(false), 2450);
+    // Guaranteed exit in 2.4 seconds max (immune to React Strict Mode double-mount)
+    const fadeTimer = setTimeout(() => setFading(true), 2050);
+    const hideTimer = setTimeout(() => setVisible(false), 2400);
     return () => {
       clearTimeout(fadeTimer);
       clearTimeout(hideTimer);
@@ -56,9 +65,11 @@ export function WelcomeSplash({
           Welcome to OrnaOS
         </p>
 
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-          {companyName || "Your Jewellery Business"}
-        </h1>
+        {companyName && (
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+            {companyName}
+          </h1>
+        )}
 
         <div className="flex items-center gap-1.5 pt-1">
           <span className="h-1.5 w-1.5 rounded-full bg-[#F5E1B8] animate-bounce [animation-delay:0ms]" />

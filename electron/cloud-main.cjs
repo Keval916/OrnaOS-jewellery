@@ -14,6 +14,89 @@ const fs = require("node:fs");
 
 const CLOUD_URL = process.env.ORNAOS_CLOUD_URL || "https://orna-os-jewellery.vercel.app";
 let mainWindow = null;
+let splashWindow = null;
+
+function createSplashWindow() {
+  splashWindow = new BrowserWindow({
+    width: 420,
+    height: 270,
+    frame: false,
+    transparent: false,
+    alwaysOnTop: true,
+    resizable: false,
+    center: true,
+    backgroundColor: "#0F172A",
+    icon: path.join(__dirname, "..", "public", "icons", "icon-512.png"),
+  });
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(135deg, #0F172A 0%, #1E1B4B 55%, #0F172A 100%);
+    color: #fff;
+    user-select: none;
+    overflow: hidden;
+  }
+  .logo {
+    width: 48px; height: 48px;
+    border-radius: 12px;
+    border: 1px solid rgba(201,163,92,0.5);
+    background: rgba(79,70,229,0.28);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 14px;
+    animation: pop 0.55s ease-out both;
+  }
+  .title {
+    font-size: 13px; letter-spacing: 0.2em; color: #C9A35C; font-weight: 600;
+    animation: pop 0.65s ease-out both;
+  }
+  .brand {
+    font-size: 24px; font-weight: 800; margin-top: 4px; color: #F5E1B8;
+    animation: pop 0.75s ease-out both;
+  }
+  .dots { display: flex; gap: 6px; margin-top: 14px; }
+  .dot {
+    width: 6px; height: 6px; border-radius: 50%; background: #C9A35C;
+    animation: bounce 0.9s infinite ease-in-out;
+  }
+  .dot:nth-child(2) { animation-delay: 0.15s; background: #F5E1B8; }
+  .dot:nth-child(3) { animation-delay: 0.3s; background: #818CF8; }
+  .foot { font-size: 10px; color: #94A3B8; margin-top: 16px; letter-spacing: 0.04em; }
+  @keyframes pop {
+    from { opacity: 0; transform: translateY(8px) scale(0.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: translateY(0); opacity: 0.5; }
+    40% { transform: translateY(-6px); opacity: 1; }
+  }
+</style>
+</head>
+<body>
+  <div class="logo">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F5E1B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>
+    </svg>
+  </div>
+  <div class="title">WELCOME TO</div>
+  <div class="brand">OrnaOS</div>
+  <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+  <div class="foot">By Nexovio Digital Solutions</div>
+</body>
+</html>`;
+
+  void splashWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+}
 
 function getLicenseStorePath() {
   return path.join(app.getPath("userData"), "ornaos-license.json");
@@ -84,6 +167,7 @@ function createWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 700,
+    show: false,
     title: "OrnaOS — Jewellery Business Operating System",
     backgroundColor: "#F8FAFC",
     icon: path.join(__dirname, "..", "public", "icons", "icon-512.png"),
@@ -94,6 +178,25 @@ function createWindow() {
       sandbox: true,
       webSecurity: true,
     },
+  });
+
+  const revealMain = () => {
+    if (splashWindow && !splashWindow.isDestroyed()) {
+      splashWindow.close();
+      splashWindow = null;
+    }
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  };
+  // Always switch from splash -> login screen within 2.5s
+  const splashTimer = setTimeout(revealMain, 2500);
+  mainWindow.once("ready-to-show", () => {
+    setTimeout(() => {
+      clearTimeout(splashTimer);
+      revealMain();
+    }, 1800);
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -126,6 +229,7 @@ ipcMain.handle("ornaos:app-info", () => ({
 
 app.whenReady().then(() => {
   buildAppMenu();
+  createSplashWindow();
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
