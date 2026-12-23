@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock } from "lucide-react";
+import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -105,6 +105,32 @@ export default function SuperadminPage() {
       setMsg("Updated customer edition entitlements.");
       setTimeout(() => setMsg(""), 3000);
       await load();
+    }
+  }
+
+  async function deleteCompany(company: TenantRow) {
+    const confirmed = window.confirm(
+      `Permanently delete ${company.name} and its ${company.userCount} user(s) and company data? This cannot be undone.`,
+    );
+    if (!confirmed) return;
+    setErr("");
+    setMsg("");
+    setSaving(true);
+    try {
+      const res = await fetch("/api/superadmin", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId: company.id, confirmName: company.name }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(typeof json.error === "string" ? json.error : "Could not delete company.");
+        return;
+      }
+      setMsg(`Deleted ${company.name} and its company data.`);
+      await load();
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -218,7 +244,20 @@ export default function SuperadminPage() {
                       {c.users.map((u) => `${u.email} (${u.role})`).join(", ") || "None"}
                     </p>
                   </div>
-                  <Badge variant="gold">{c.edition}</Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="gold">{c.edition}</Badge>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={saving}
+                      aria-label={`Delete ${c.name}`}
+                      onClick={() => void deleteCompany(c)}
+                      className="h-7 border-red-200 px-2 text-red-700 hover:bg-red-50 hover:text-red-800"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </Button>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-4 pt-1 border-t border-slate-100">
                   <label className="flex items-center gap-1.5">

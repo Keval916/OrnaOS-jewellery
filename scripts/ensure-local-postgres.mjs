@@ -56,11 +56,25 @@ if (await canConnect()) {
   process.exit(0);
 }
 
-const pgBinDir = path.resolve(root, process.env.PG_BIN_DIR || "./runtime/pgsql/bin");
-const pgCtl = path.join(pgBinDir, "pg_ctl.exe");
+const configuredPgBinDir = process.env.PG_BIN_DIR
+  ? path.resolve(root, process.env.PG_BIN_DIR)
+  : path.resolve(root, "./runtime/pgsql/bin");
+const systemPgRoot = process.env.ProgramFiles
+  ? path.join(process.env.ProgramFiles, "PostgreSQL")
+  : "";
+const systemPgBinDirs = systemPgRoot && fs.existsSync(systemPgRoot)
+  ? fs.readdirSync(systemPgRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => path.join(systemPgRoot, entry.name, "bin"))
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+  : [];
+const pgBinDir = [configuredPgBinDir, ...systemPgBinDirs].find((dir) =>
+  fs.existsSync(path.join(dir, "pg_ctl.exe")),
+);
+const pgCtl = pgBinDir ? path.join(pgBinDir, "pg_ctl.exe") : "";
 const pgData = path.resolve(root, "data", "pgdata");
 
-if (process.platform !== "win32" || !fs.existsSync(pgCtl) || !fs.existsSync(path.join(pgData, "PG_VERSION"))) {
+if (process.platform !== "win32" || !pgCtl || !fs.existsSync(path.join(pgData, "PG_VERSION"))) {
   throw new Error(
     `PostgreSQL is not reachable at ${host}:${port}, and the bundled local server is unavailable. Start PostgreSQL or check DATABASE_URL.`,
   );

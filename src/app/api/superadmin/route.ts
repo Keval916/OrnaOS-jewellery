@@ -157,3 +157,36 @@ export async function PATCH(req: Request) {
   });
   return NextResponse.json({ company });
 }
+
+const deleteTenantSchema = z.object({
+  companyId: z.string().min(1),
+  confirmName: z.string().min(1),
+});
+
+export async function DELETE(req: Request) {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!requireSuperadmin(session.user.role)) {
+    return NextResponse.json({ error: "Forbidden: Platform Superadmin access only" }, { status: 403 });
+  }
+
+  const parsed = deleteTenantSchema.safeParse(await req.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const company = await prisma.company.findUnique({
+    where: { id: parsed.data.companyId },
+    select: { id: true, name: true, users: { select: { id: true, role: true } } },
+  });
+  if (!company) return NextResponse.json({ error: "Company not found" }, { status: 404 });
+  if (company.name.trim() !== parsed.data.confirmName.trim()) {
+    return NextResponse.json({ error: "Company name confirmation did not match" }, { status: 400 });
+  }
+  if (company.users.some((user) => user.id === session.user.id)) {
+    return NextResponse.json({ error: "Cannot delete the company used by your current Platform Superadmin account." }, { status: 400 });
+  }
+
+  await prisma.company.delete({ where: { id: company.id } });
+  return NextResponse.json({ deleted: true, companyId: company.id });
+}
