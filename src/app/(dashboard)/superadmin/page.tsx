@@ -5,6 +5,7 @@ import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock,
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 
 // Mirrors LICENSE_MODULES and LICENSE_AI_FEATURES in src/lib/license.ts (kept here because that file is server-only).
 const MODULE_OPTIONS = [
@@ -39,6 +40,9 @@ interface TenantRow {
   city: string | null;
   phone: string | null;
   gstNumber: string | null;
+  enableShowroom: boolean;
+  enableManufacturing: boolean;
+  aiEnabled: boolean;
   manualModules: string[];
   manualAiFeatures: string[];
   userCount: number;
@@ -84,6 +88,23 @@ export default function SuperadminPage() {
   useEffect(() => {
     void load();
   }, []);
+
+  // Company-level on/off for Showroom, Manufacturing and AI. Switching one off hides that module for the whole company.
+  async function toggleFlag(company: TenantRow, patch: Partial<Pick<TenantRow, "enableShowroom" | "enableManufacturing" | "aiEnabled">>) {
+    setErr("");
+    setMsg("");
+    const res = await fetch("/api/superadmin", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ companyId: company.id, ...patch }),
+    });
+    if (!res.ok) {
+      setErr(`Could not update ${company.name}.`);
+      return;
+    }
+    setMsg(`Updated ${company.name}. The owner must log out and back in to see changes.`);
+    await load();
+  }
 
   function menuFor(c: TenantRow): MenuState {
     return menuDrafts[c.id] ?? { modules: c.manualModules, aiFeatures: c.manualAiFeatures };
@@ -286,7 +307,23 @@ export default function SuperadminPage() {
                     </Button>
                   </div>
 
-                  <div className="border-t border-slate-100 pt-2 space-y-2">
+                  <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-2">
+                    <span className="font-semibold text-slate-700">Modules on/off:</span>
+                    <label className="flex items-center gap-1.5">
+                      <Switch checked={c.enableShowroom} disabled={saving} onCheckedChange={(v) => void toggleFlag(c, { enableShowroom: v })} />
+                      <span>Showroom</span>
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <Switch checked={c.enableManufacturing} disabled={saving} onCheckedChange={(v) => void toggleFlag(c, { enableManufacturing: v })} />
+                      <span>Manufacturing</span>
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                      <Switch checked={c.aiEnabled} disabled={saving} onCheckedChange={(v) => void toggleFlag(c, { aiEnabled: v })} />
+                      <span>AI</span>
+                    </label>
+                  </div>
+
+                  <div className="space-y-2">
                     <p className="font-semibold text-slate-700">Menus this company can use</p>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                       {MODULE_OPTIONS.map((m) => (
