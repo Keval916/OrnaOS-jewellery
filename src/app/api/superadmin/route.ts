@@ -24,6 +24,7 @@ export async function GET() {
 
   // Platform metadata only — never exposes confidential customer invoices, gold balances, or private ledgers
   const companies = await prisma.company.findMany({
+    where: { id: { not: session.user.companyId } },
     select: {
       id: true,
       installationId: true,
@@ -75,8 +76,6 @@ const createTenantSchema = z.object({
   city: z.string().optional(),
   phone: z.string().optional(),
   gstNumber: z.string().optional(),
-  edition: z.enum(["COMBINED", "SHOWROOM_ONLY", "MANUFACTURING_ONLY"]).default("COMBINED"),
-  aiEnabled: z.boolean().default(true),
   ownerName: z.string().min(2),
   ownerEmail: z.string().email(),
   ownerPassword: z.string().min(8).max(128),
@@ -101,6 +100,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Account email "${email}" already exists.` }, { status: 409 });
   }
 
+<<<<<<< HEAD
   const enableShowroom = d.edition === "COMBINED" || d.edition === "SHOWROOM_ONLY";
   const enableManufacturing = d.edition === "COMBINED" || d.edition === "MANUFACTURING_ONLY";
   try {
@@ -108,6 +108,11 @@ export async function POST(req: Request) {
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "License signing is unavailable." }, { status: 503 });
   }
+=======
+  // Every new customer gets the full product; owners pick menus per user in their own dashboard.
+  const enableShowroom = true;
+  const enableManufacturing = true;
+>>>>>>> ffe5bf7a5c7e2b2c80dc1148f42a4f41530dd9a8
   const passwordHash = await bcrypt.hash(d.ownerPassword, 12);
 
   const created = await prisma.$transaction(async (tx) => {
@@ -119,7 +124,7 @@ export async function POST(req: Request) {
         gstNumber: d.gstNumber || null,
         enableShowroom,
         enableManufacturing,
-        aiEnabled: d.aiEnabled,
+        aiEnabled: true,
       },
     });
     const owner = await tx.user.create({

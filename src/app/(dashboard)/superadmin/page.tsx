@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+<<<<<<< HEAD
 import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2, Copy, Download } from "lucide-react";
+=======
+import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2, Copy } from "lucide-react";
+>>>>>>> ffe5bf7a5c7e2b2c80dc1148f42a4f41530dd9a8
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
 
 interface TenantRow {
   id: string;
@@ -26,21 +28,24 @@ interface TenantRow {
 
 export default function SuperadminPage() {
   const [companies, setCompanies] = useState<TenantRow[]>([]);
+<<<<<<< HEAD
   const [canDeleteCompanies, setCanDeleteCompanies] = useState(false);
   const [newLicenseJson, setNewLicenseJson] = useState<Record<string, string>>({});
   const [stats, setStats] = useState<{ totalCompanies: number; totalUsers: number; combinedCount: number; showroomOnlyCount: number; mfgOnlyCount: number } | null>(null);
+=======
+  const [stats, setStats] = useState<{ totalCompanies: number; totalUsers: number } | null>(null);
+>>>>>>> ffe5bf7a5c7e2b2c80dc1148f42a4f41530dd9a8
   const [denied, setDenied] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
+  const [copyingId, setCopyingId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     companyName: "",
     city: "",
     phone: "",
     gstNumber: "",
-    edition: "COMBINED" as "COMBINED" | "SHOWROOM_ONLY" | "MANUFACTURING_ONLY",
-    aiEnabled: true,
     ownerName: "",
     ownerEmail: "",
     ownerPassword: "",
@@ -89,8 +94,6 @@ export default function SuperadminPage() {
         city: "",
         phone: "",
         gstNumber: "",
-        edition: "COMBINED",
-        aiEnabled: true,
         ownerName: "",
         ownerEmail: "",
         ownerPassword: "",
@@ -98,19 +101,6 @@ export default function SuperadminPage() {
       await load();
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function toggleFlag(companyId: string, patch: Partial<Pick<TenantRow, "enableShowroom" | "enableManufacturing" | "aiEnabled">>) {
-    const res = await fetch("/api/superadmin", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ companyId, ...patch }),
-    });
-    if (res.ok) {
-      setMsg("Updated customer edition entitlements.");
-      setTimeout(() => setMsg(""), 3000);
-      await load();
     }
   }
 
@@ -140,6 +130,36 @@ export default function SuperadminPage() {
     }
   }
 
+  async function copyLicenseJson(company: TenantRow) {
+    setErr("");
+    setMsg("");
+    setCopyingId(company.id);
+    try {
+      const res = await fetch(`/api/superadmin/license?companyId=${encodeURIComponent(company.id)}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(typeof json.error === "string" ? json.error : "Could not generate the licence.");
+        return;
+      }
+      const text = `${JSON.stringify(json.license, null, 2)}\n`;
+      try {
+        await navigator.clipboard.writeText(text);
+        setMsg(`Licence JSON for ${company.name} copied. Send it to the customer to install on their licence page.`);
+      } catch {
+        // Clipboard blocked: download the same file instead.
+        const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = typeof json.fileName === "string" ? json.fileName : "licence.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        setMsg(`Clipboard was blocked, so the licence JSON for ${company.name} was downloaded instead.`);
+      }
+    } finally {
+      setCopyingId(null);
+    }
+  }
+
   if (denied) {
     return (
       <Card className="max-w-lg mx-auto mt-16 border-red-200 bg-red-50/40">
@@ -162,17 +182,14 @@ export default function SuperadminPage() {
           Platform Superadmin — Nexovio Control Center
         </h1>
         <p className="text-xs text-slate-500">
-          Exclusive Superadmin panel: create customer companies &amp; Owner logins, manage editions &amp; AI entitlements. Customer Owners can never access or assign Superadmin privileges.
+          Create customer companies &amp; Owner logins, and copy each company&apos;s licence JSON. Customer Owners can never access or assign Superadmin privileges.
         </p>
       </div>
 
       {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+        <div className="grid grid-cols-2 gap-3 text-xs max-w-md">
           <Card><CardContent className="p-3"><p className="text-slate-500">Total Customers</p><p className="text-lg font-bold">{stats.totalCompanies}</p></CardContent></Card>
           <Card><CardContent className="p-3"><p className="text-slate-500">Total Users</p><p className="text-lg font-bold">{stats.totalUsers}</p></CardContent></Card>
-          <Card><CardContent className="p-3"><p className="text-slate-500">Combined Ed.</p><p className="text-lg font-bold text-[#4F46E5]">{stats.combinedCount}</p></CardContent></Card>
-          <Card><CardContent className="p-3"><p className="text-slate-500">Showroom Only</p><p className="text-lg font-bold text-emerald-700">{stats.showroomOnlyCount}</p></CardContent></Card>
-          <Card><CardContent className="p-3"><p className="text-slate-500">Factory Only</p><p className="text-lg font-bold text-[#967332]">{stats.mfgOnlyCount}</p></CardContent></Card>
         </div>
       )}
 
@@ -202,23 +219,6 @@ export default function SuperadminPage() {
                 <Input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               </div>
               <Input placeholder="GSTIN (Optional)" value={form.gstNumber} onChange={(e) => setForm({ ...form, gstNumber: e.target.value })} />
-              <div>
-                <label className="text-slate-600 font-medium">Licensed Edition</label>
-                <select
-                  className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2"
-                  value={form.edition}
-                  onChange={(e) => setForm({ ...form, edition: e.target.value as typeof form.edition })}
-                >
-                  <option value="COMBINED">OrnaOS Complete (Showroom + Manufacturing)</option>
-                  <option value="SHOWROOM_ONLY">OrnaOS Retail (Showroom Only)</option>
-                  <option value="MANUFACTURING_ONLY">OrnaOS Factory (Manufacturing Only)</option>
-                </select>
-              </div>
-              <div className="flex items-center justify-between rounded-lg border p-2.5">
-                <span className="font-medium">Enable AI Features (Voice, Vision, Alerts)</span>
-                <Switch checked={form.aiEnabled} onCheckedChange={(v) => setForm({ ...form, aiEnabled: v })} />
-              </div>
-
               <div className="border-t pt-2.5 space-y-2">
                 <p className="font-semibold text-slate-700">Customer Owner Login</p>
                 <Input placeholder="Owner Full Name *" required value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} />
@@ -250,6 +250,7 @@ export default function SuperadminPage() {
                       {c.users.map((u) => `${u.email} (${u.role})`).join(", ") || "None"}
                     </p>
                   </div>
+<<<<<<< HEAD
                   <div className="flex flex-col items-end gap-1">
                     <div className="flex items-center gap-2">
                       <Badge variant="gold">{c.edition}</Badge>
@@ -300,21 +301,34 @@ export default function SuperadminPage() {
                         </Button>
                       </div>
                     )}
+=======
+                  <div className="flex items-start gap-2">
+                    <div className="flex flex-col items-end gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={saving}
+                        aria-label={`Delete ${c.name}`}
+                        onClick={() => void deleteCompany(c)}
+                        className="h-7 border-red-200 px-2 text-red-700 hover:bg-red-50 hover:text-red-800"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={saving || copyingId === c.id}
+                        aria-label={`Copy licence JSON for ${c.name}`}
+                        onClick={() => void copyLicenseJson(c)}
+                        className="h-7 px-2"
+                      >
+                        <Copy className="h-3.5 w-3.5" /> {copyingId === c.id ? "Generating..." : "Copy JSON"}
+                      </Button>
+                    </div>
+>>>>>>> ffe5bf7a5c7e2b2c80dc1148f42a4f41530dd9a8
                   </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-4 pt-1 border-t border-slate-100">
-                  <label className="flex items-center gap-1.5">
-                    <Switch checked={c.enableShowroom} onCheckedChange={(v) => void toggleFlag(c.id, { enableShowroom: v })} />
-                    <span>Showroom</span>
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    <Switch checked={c.enableManufacturing} onCheckedChange={(v) => void toggleFlag(c.id, { enableManufacturing: v })} />
-                    <span>Manufacturing</span>
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    <Switch checked={c.aiEnabled} onCheckedChange={(v) => void toggleFlag(c.id, { aiEnabled: v })} />
-                    <span>AI</span>
-                  </label>
                 </div>
               </div>
             ))}

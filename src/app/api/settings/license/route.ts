@@ -41,7 +41,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
   const parsed = signedLicenseSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "This file is not a signed license. Upload the signed license file (with keyId, payload and signature), not the unsigned payload." },
+      { status: 400 },
+    );
+  }
 
   const company = session.company;
   const verification = verifyCompanyLicense(parsed.data, {

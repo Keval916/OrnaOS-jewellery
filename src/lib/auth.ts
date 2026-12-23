@@ -6,6 +6,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { UserRole, LanguageCode } from "@prisma/client";
 import {
+  LICENSE_AI_FEATURES,
+  LICENSE_MODULES,
   resolveCompanyLicense,
   type LicenseAiFeature,
   type LicenseModule,
@@ -255,11 +257,21 @@ export async function getActiveSession() {
   const licenseEnvelope = licenseRecord
     ? { keyId: licenseRecord.keyId, payload: licenseRecord.payload, signature: licenseRecord.signature }
     : null;
-  const license = resolveCompanyLicense(licenseEnvelope, {
-    id: company.id,
-    name: company.name,
-    installationId: company.installationId,
-  });
+  // Platform Superadmin accounts run without a licence key; customer owners and staff still need one.
+  const license = dbUser.role === "SUPERADMIN"
+    ? {
+        status: "PLATFORM" as const,
+        modules: [...LICENSE_MODULES],
+        aiFeatures: [...LICENSE_AI_FEATURES],
+        maxUsers: null,
+        maxBranches: null,
+        payload: null,
+      }
+    : resolveCompanyLicense(licenseEnvelope, {
+        id: company.id,
+        name: company.name,
+        installationId: company.installationId,
+      });
   return {
     ...session,
     user: {
@@ -299,7 +311,11 @@ type ModuleAccessUser = {
 };
 
 export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): boolean {
+<<<<<<< HEAD
   const licenseAllows = user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM_MANAGED" || user.licensedModules?.includes(module) === true;
+=======
+  const licenseAllows = user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedModules?.includes(module) === true;
+>>>>>>> ffe5bf7a5c7e2b2c80dc1148f42a4f41530dd9a8
   if (!licenseAllows) return false;
   if (module === "SHOWROOM") return user.enableShowroom && user.canUseShowroom;
   if (module === "MANUFACTURING" || module === "KARIGAR") {
@@ -309,5 +325,9 @@ export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): 
 }
 
 export function hasAiFeatureAccess(user: ModuleAccessUser & { aiEnabled: boolean; licensedAiFeatures?: readonly LicenseAiFeature[] }, feature: LicenseAiFeature) {
+<<<<<<< HEAD
   return user.aiEnabled && (user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM_MANAGED" || user.licensedAiFeatures?.includes(feature) === true);
+=======
+  return user.aiEnabled && (user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedAiFeatures?.includes(feature) === true);
+>>>>>>> ffe5bf7a5c7e2b2c80dc1148f42a4f41530dd9a8
 }
