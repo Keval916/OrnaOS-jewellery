@@ -1,10 +1,36 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2, Copy } from "lucide-react";
+import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+// Mirrors LICENSE_MODULES and LICENSE_AI_FEATURES in src/lib/license.ts (kept here because that file is server-only).
+const MODULE_OPTIONS = [
+  "CORE",
+  "SHOWROOM",
+  "MANUFACTURING",
+  "KARIGAR",
+  "INVENTORY",
+  "ACCOUNTS",
+  "REPORTS",
+  "CAD_DESIGN",
+  "AI_ASSISTANT",
+  "AI_VOICE",
+  "AI_AUTOMATION",
+  "AI_VISION",
+] as const;
+
+const AI_OPTIONS = [
+  "AI_TEXT",
+  "AI_VOICE_INPUT",
+  "AI_VOICE_OUTPUT",
+  "AI_AUTOMATION",
+  "AI_VISION",
+  "AI_CAD_GENERATION",
+  "AI_ADVANCED_ANALYTICS",
+] as const;
 
 interface TenantRow {
   id: string;
@@ -13,14 +39,14 @@ interface TenantRow {
   city: string | null;
   phone: string | null;
   gstNumber: string | null;
-  enableShowroom: boolean;
-  enableManufacturing: boolean;
-  aiEnabled: boolean;
-  edition: string;
+  manualModules: string[];
+  manualAiFeatures: string[];
   userCount: number;
   createdAt: string;
   users: Array<{ id: string; name: string; email: string; role: string; isActive: boolean }>;
 }
+
+type MenuState = { modules: string[]; aiFeatures: string[] };
 
 export default function SuperadminPage() {
   const [companies, setCompanies] = useState<TenantRow[]>([]);
@@ -29,7 +55,8 @@ export default function SuperadminPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
-  const [copyingId, setCopyingId] = useState<string | null>(null);
+  // Unsaved menu ticks per company, keyed by company id.
+  const [menuDrafts, setMenuDrafts] = useState<Record<string, MenuState>>({});
 
   const [form, setForm] = useState({
     companyName: "",
@@ -58,6 +85,43 @@ export default function SuperadminPage() {
     void load();
   }, []);
 
+  function menuFor(c: TenantRow): MenuState {
+    return menuDrafts[c.id] ?? { modules: c.manualModules, aiFeatures: c.manualAiFeatures };
+  }
+
+  function toggleMenu(c: TenantRow, kind: "modules" | "aiFeatures", value: string) {
+    const current = menuFor(c);
+    const list = current[kind];
+    const next = list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+    setMenuDrafts({ ...menuDrafts, [c.id]: { ...current, [kind]: next } });
+  }
+
+  async function saveMenu(c: TenantRow) {
+    const menu = menuFor(c);
+    setSaving(true);
+    setErr("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/superadmin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId: c.id, manualModules: menu.modules, manualAiFeatures: menu.aiFeatures }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(typeof json.error === "string" ? json.error : "Could not save menu access.");
+        return;
+      }
+      const next = { ...menuDrafts };
+      delete next[c.id];
+      setMenuDrafts(next);
+      setMsg(`Menu access saved for ${c.name}. The owner must log out and back in to see changes.`);
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function createCustomer(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -74,7 +138,7 @@ export default function SuperadminPage() {
         setErr(typeof json.error === "string" ? json.error : "Could not create customer account.");
         return;
       }
-      setMsg(`Created "${form.companyName}" with Owner login: ${form.ownerEmail}`);
+      setMsg(`Created "${form.companyName}" with Owner login: ${form.ownerEmail}. All menus are on; untick any you do not want.`);
       setForm({
         companyName: "",
         city: "",
@@ -116,36 +180,6 @@ export default function SuperadminPage() {
     }
   }
 
-  async function copyLicenseJson(company: TenantRow) {
-    setErr("");
-    setMsg("");
-    setCopyingId(company.id);
-    try {
-      const res = await fetch(`/api/superadmin/license?companyId=${encodeURIComponent(company.id)}`);
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setErr(typeof json.error === "string" ? json.error : "Could not generate the licence.");
-        return;
-      }
-      const text = `${JSON.stringify(json.license, null, 2)}\n`;
-      try {
-        await navigator.clipboard.writeText(text);
-        setMsg(`Licence JSON for ${company.name} copied. Send it to the customer to install on their licence page.`);
-      } catch {
-        // Clipboard blocked: download the same file instead.
-        const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = typeof json.fileName === "string" ? json.fileName : "licence.json";
-        a.click();
-        URL.revokeObjectURL(url);
-        setMsg(`Clipboard was blocked, so the licence JSON for ${company.name} was downloaded instead.`);
-      }
-    } finally {
-      setCopyingId(null);
-    }
-  }
-
   if (denied) {
     return (
       <Card className="max-w-lg mx-auto mt-16 border-red-200 bg-red-50/40">
@@ -168,7 +202,7 @@ export default function SuperadminPage() {
           Platform Superadmin — Nexovio Control Center
         </h1>
         <p className="text-xs text-slate-500">
-          Create customer companies &amp; Owner logins, and copy each company&apos;s licence JSON. Customer Owners can never access or assign Superadmin privileges.
+          Create customer companies &amp; Owner logins, and choose which menus each company can use. Customer Owners can never access or assign Superadmin privileges.
         </p>
       </div>
 
@@ -219,52 +253,79 @@ export default function SuperadminPage() {
           </CardContent>
         </Card>
 
-        {/* Customer Tenants Table */}
+        {/* Customer Companies + menu access */}
         <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle className="text-sm flex items-center gap-1.5"><Users className="h-4 w-4 text-[#C9A35C]" /> All Customer Companies ({companies.length})</CardTitle>
             <CardDescription className="text-xs">Metadata only — confidential customer invoices &amp; gold ledgers remain isolated.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5 text-xs">
-            {companies.map((c) => (
-              <div key={c.id} className="rounded-lg border border-slate-200 p-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-bold text-slate-900">{c.name}</p>
-                    <p className="text-[11px] text-slate-500">
-                      {c.city || "-"} • {c.userCount} user(s) • Owner:{" "}
-                      {c.users.map((u) => `${u.email} (${u.role})`).join(", ") || "None"}
-                    </p>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <div className="flex flex-col items-end gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={saving}
-                        aria-label={`Delete ${c.name}`}
-                        onClick={() => void deleteCompany(c)}
-                        className="h-7 border-red-200 px-2 text-red-700 hover:bg-red-50 hover:text-red-800"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Delete
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={saving || copyingId === c.id}
-                        aria-label={`Copy licence JSON for ${c.name}`}
-                        onClick={() => void copyLicenseJson(c)}
-                        className="h-7 px-2"
-                      >
-                        <Copy className="h-3.5 w-3.5" /> {copyingId === c.id ? "Generating..." : "Copy JSON"}
-                      </Button>
+            {companies.map((c) => {
+              const menu = menuFor(c);
+              const dirty = Boolean(menuDrafts[c.id]);
+              return (
+                <div key={c.id} className="rounded-lg border border-slate-200 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-slate-900">{c.name}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {c.city || "-"} • {c.userCount} user(s) • Owner:{" "}
+                        {c.users.map((u) => `${u.email} (${u.role})`).join(", ") || "None"}
+                      </p>
                     </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={saving}
+                      aria-label={`Delete ${c.name}`}
+                      onClick={() => void deleteCompany(c)}
+                      className="h-7 border-red-200 px-2 text-red-700 hover:bg-red-50 hover:text-red-800"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </Button>
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-2 space-y-2">
+                    <p className="font-semibold text-slate-700">Menus this company can use</p>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                      {MODULE_OPTIONS.map((m) => (
+                        <label key={m} className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={menu.modules.includes(m)}
+                            onChange={() => toggleMenu(c, "modules", m)}
+                          />
+                          <span>{m}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="font-semibold text-slate-700 pt-1">AI features</p>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                      {AI_OPTIONS.map((f) => (
+                        <label key={f} className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={menu.aiFeatures.includes(f)}
+                            onChange={() => toggleMenu(c, "aiFeatures", f)}
+                          />
+                          <span>{f}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={saving || !dirty}
+                      onClick={() => void saveMenu(c)}
+                      className="h-7 px-3"
+                    >
+                      Save menu access
+                    </Button>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </CardContent>
         </Card>
       </div>

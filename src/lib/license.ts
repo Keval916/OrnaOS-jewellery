@@ -28,7 +28,7 @@ export const LICENSE_AI_FEATURES = [
 
 export type LicenseModule = (typeof LICENSE_MODULES)[number];
 export type LicenseAiFeature = (typeof LICENSE_AI_FEATURES)[number];
-export type LicenseStatus = "VALID" | "EXPIRED" | "MISSING" | "INVALID" | "DEV_BYPASS" | "PLATFORM";
+export type LicenseStatus = "VALID" | "EXPIRED" | "MISSING" | "INVALID" | "DEV_BYPASS" | "PLATFORM" | "MANUAL";
 
 export const licensePayloadSchema = z.object({
   version: z.literal(1),
@@ -157,10 +157,30 @@ export function verifyCompanyLicense(
   };
 }
 
+/**
+ * Decides what a company may use.
+ * 1. Superadmin-granted menus (manual) apply when set. No licence key is needed.
+ * 2. Otherwise a valid signed licence, if one is installed.
+ * 3. Otherwise nothing (development only: full access).
+ */
 export function resolveCompanyLicense(
   value: unknown,
   company: { id: string; name: string; installationId: string },
+  manual?: { modules: readonly string[]; aiFeatures: readonly string[] },
 ): LicenseVerification {
+  const grantedModules = (manual?.modules ?? []).filter((m): m is LicenseModule => (LICENSE_MODULES as readonly string[]).includes(m));
+  const grantedAi = (manual?.aiFeatures ?? []).filter((f): f is LicenseAiFeature => (LICENSE_AI_FEATURES as readonly string[]).includes(f));
+  if (grantedModules.length > 0 || grantedAi.length > 0) {
+    return {
+      status: "MANUAL",
+      modules: grantedModules,
+      aiFeatures: grantedAi,
+      maxUsers: null,
+      maxBranches: null,
+      payload: null,
+    };
+  }
+
   if (value == null && process.env.NODE_ENV !== "production") {
     return {
       status: "DEV_BYPASS",
