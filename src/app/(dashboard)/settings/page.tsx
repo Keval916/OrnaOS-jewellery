@@ -450,9 +450,11 @@ export default function SettingsPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <Button size="sm" variant="outline" onClick={() => setEditUser(u)}>
-                        <Pencil className="h-3.5 w-3.5" /> Edit
-                      </Button>
+                      {u.role !== "OWNER" && (
+                        <Button size="sm" variant="outline" onClick={() => setEditUser(u)}>
+                          <Pencil className="h-3.5 w-3.5" /> Edit
+                        </Button>
+                      )}
                       <Button size="sm" variant="outline" onClick={() => { setResetTarget(u); setResetPassword(""); }}>
                         <Lock className="h-3.5 w-3.5" /> Reset Password
                       </Button>
