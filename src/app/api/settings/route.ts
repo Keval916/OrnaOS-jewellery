@@ -259,6 +259,10 @@ export async function POST(req: Request) {
     if (target.role === "SUPERADMIN" && session.user.role !== "SUPERADMIN") {
       return NextResponse.json({ error: "Forbidden: Cannot modify Platform Superadmin account." }, { status: 403 });
     }
+    // Owner menus and access are set only by the Platform Superadmin.
+    if (target.role === "OWNER" && session.user.role !== "SUPERADMIN") {
+      return NextResponse.json({ error: "Only the Platform Superadmin can change the Owner's menu and module access." }, { status: 403 });
+    }
     if (target.id === session.user.id && d.userPatch.isActive === false) {
       return NextResponse.json({ error: "Owner cannot deactivate their own active account." }, { status: 400 });
     }
