@@ -3,7 +3,7 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { getActiveSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { ALL_APP_TABS } from "@/lib/permissions/tabs";
+import { sanitizeAppTabSelection } from "@/lib/permissions/tabs";
 
 function requireSuperadmin(role?: string) {
   return role === "SUPERADMIN";
@@ -38,9 +38,18 @@ export async function GET() {
       createdAt: true,
       _count: { select: { users: true } },
       users: {
-        where: { role: { in: ["OWNER", "SUPERADMIN"] } },
-        select: { id: true, name: true, email: true, role: true, isActive: true, allowedTabs: true },
-        take: 3,
+        where: { role: "OWNER" },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          isActive: true,
+          allowedTabs: true,
+          canUseShowroom: true,
+          canUseManufacturing: true,
+          canUseCadDesign: true,
+        },
       },
     },
     orderBy: { createdAt: "desc" },
@@ -165,15 +174,23 @@ export async function PATCH(req: Request) {
     if (!allowedTabs) return NextResponse.json({ error: "allowedTabs is required for user menu updates." }, { status: 400 });
     const target = await prisma.user.findFirst({
       where: { id: userId, role: "OWNER", companyId: { not: session.user.companyId } },
-      select: { id: true, companyId: true, company: { select: { enableShowroom: true, enableManufacturing: true } } },
+      select: {
+        id: true,
+        companyId: true,
+        canUseShowroom: true,
+        canUseManufacturing: true,
+        canUseCadDesign: true,
+        company: { select: { enableShowroom: true, enableManufacturing: true, aiEnabled: true } },
+      },
     });
     if (!target) return NextResponse.json({ error: "Customer Owner not found." }, { status: 404 });
-    const validTabs = new Set(ALL_APP_TABS.map((tab) => tab.href));
-    const sanitizedTabs = Array.from(new Set(allowedTabs)).filter((href) => {
-      if (!validTabs.has(href)) return false;
-      if (href.startsWith("/showroom") && !target.company.enableShowroom) return false;
-      if (href.startsWith("/manufacturing") && !target.company.enableManufacturing) return false;
-      return true;
+    const sanitizedTabs = sanitizeAppTabSelection(allowedTabs, {
+      enableShowroom: target.company.enableShowroom,
+      enableManufacturing: target.company.enableManufacturing,
+      aiEnabled: target.company.aiEnabled,
+      canUseShowroom: target.canUseShowroom,
+      canUseManufacturing: target.canUseManufacturing,
+      canUseCadDesign: target.canUseCadDesign,
     });
     const user = await prisma.user.update({ where: { id: target.id }, data: { allowedTabs: sanitizedTabs }, select: { id: true, allowedTabs: true } });
     return NextResponse.json({ user });

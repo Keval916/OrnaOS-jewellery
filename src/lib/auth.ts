@@ -302,6 +302,7 @@ export function hasRole(role: UserRole, allowed: UserRole[]): boolean {
 }
 
 type ModuleAccessUser = {
+  role?: UserRole;
   enableShowroom: boolean;
   canUseShowroom: boolean;
   enableManufacturing: boolean;
@@ -311,6 +312,7 @@ type ModuleAccessUser = {
 };
 
 export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): boolean {
+  if (user.role === "SUPERADMIN") return true;
   const licenseAllows = user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedModules?.includes(module) === true;
   if (!licenseAllows) return false;
   if (module === "SHOWROOM") return user.enableShowroom && user.canUseShowroom;
@@ -321,5 +323,6 @@ export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): 
 }
 
 export function hasAiFeatureAccess(user: ModuleAccessUser & { aiEnabled: boolean; licensedAiFeatures?: readonly LicenseAiFeature[] }, feature: LicenseAiFeature) {
+  if (user.role === "SUPERADMIN") return true;
   return user.aiEnabled && (user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedAiFeatures?.includes(feature) === true);
 }

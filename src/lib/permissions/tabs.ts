@@ -4,6 +4,43 @@ export interface AppTabDefinition {
   group: "Core & AI" | "Showroom & Sales" | "Manufacturing & Workshop" | "Administration";
 }
 
+export interface AppTabAccess {
+  enableShowroom: boolean;
+  enableManufacturing: boolean;
+  aiEnabled: boolean;
+  canUseShowroom: boolean;
+  canUseManufacturing: boolean;
+  canUseCadDesign: boolean;
+}
+
+// Empty means unrestricted. This reserved value represents an intentional empty selection.
+export const NO_APP_TABS = "__NO_APP_TABS__";
+
+/** Keep menu choices inside both the company's module plan and the user's grants. */
+export function canAccessAppTab(href: string, access: AppTabAccess): boolean {
+  if (href.startsWith("/showroom") || href === "/enterprise") {
+    return access.enableShowroom && access.canUseShowroom;
+  }
+  if (href.startsWith("/manufacturing")) {
+    return access.enableManufacturing && access.canUseManufacturing &&
+      (href !== "/manufacturing/designs" || access.canUseCadDesign);
+  }
+  if (href === "/vision" || href === "/ai-center") return access.aiEnabled;
+  return true;
+}
+
+export function filterAppTabs(tabs: AppTabDefinition[], access: AppTabAccess): AppTabDefinition[] {
+  return tabs.filter((tab) => canAccessAppTab(tab.href, access));
+}
+
+export function sanitizeAppTabSelection(hrefs: string[], access: AppTabAccess): string[] {
+  if (hrefs.length === 0) return [];
+  if (hrefs.includes(NO_APP_TABS)) return [NO_APP_TABS];
+  const available = new Set(filterAppTabs(ALL_APP_TABS, access).map((tab) => tab.href));
+  const selected = Array.from(new Set(hrefs)).filter((href) => available.has(href));
+  return selected.length > 0 ? selected : [NO_APP_TABS];
+}
+
 export const ALL_APP_TABS: AppTabDefinition[] = [
   // Core & AI
   { href: "/", label: "Dashboard", group: "Core & AI" },

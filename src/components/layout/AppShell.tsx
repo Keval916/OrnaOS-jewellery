@@ -253,7 +253,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         { href: "/smartweigh", label: "SmartWeigh Tagging", icon: Scale },
         { href: "/worker", label: "Smart Worker Mode", icon: QrCode },
         { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
-        ...(showShowroom || showManufacturing ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
+        ...(user.showVision ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
         ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
       ],
     },
@@ -540,49 +540,51 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                 >
                   {showShowroom && (
                     <>
-                      <Link href="/showroom/pos" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      {canSeeTab("/showroom/pos") && <Link href="/showroom/pos" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                         New POS Bill
-                      </Link>
-                      <Link href="/showroom/catalogue" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      </Link>}
+                      {canSeeTab("/showroom/catalogue") && <Link href="/showroom/catalogue" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                         Add Jewellery Product
-                      </Link>
-                      {user.showVision && (
+                      </Link>}
+                      {user.showVision && canSeeTab("/vision") && (
+                        canSeeTab("/showroom/purchases") && (
                         <Link href="/showroom/purchases" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                           Scan Supplier Bill (OCR)
                         </Link>
+                        )
                       )}
                     </>
                   )}
                   {showManufacturing && (
                     <>
-                      <Link href="/manufacturing/orders" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      {canSeeTab("/manufacturing/orders") && <Link href="/manufacturing/orders" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                         New Production Order
-                      </Link>
-                      <Link href="/manufacturing/karigars" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      </Link>}
+                      {canSeeTab("/manufacturing/karigars") && <Link href="/manufacturing/karigars" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                         Issue Gold to Karigar
-                      </Link>
-                      <Link href="/manufacturing/designs" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      </Link>}
+                      {showCadDesign && canSeeTab("/manufacturing/designs") && <Link href="/manufacturing/designs" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                         Open 3D CAD Studio
-                      </Link>
-                      <Link href="/manufacturing/intelligence" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      </Link>}
+                      {canSeeTab("/manufacturing/intelligence") && <Link href="/manufacturing/intelligence" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                         Profit &amp; Gold Simulator
-                      </Link>
+                      </Link>}
                     </>
                   )}
-                  {(showShowroom || showManufacturing) && (
+                  {user.showVision && canSeeTab("/vision") && (
                     <Link href="/vision" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                       Roboflow Vision &amp; QC
                     </Link>
                   )}
-                  <Link href="/rates" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                  {canSeeTab("/rates") && <Link href="/rates" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
                     Live Gold &amp; Silver Rates
-                  </Link>
+                  </Link>}
                 </div>
               )}
             </div>
 
             {/* Voice Entry */}
-            {showVoice && (
+            {showVoice && canSeeTab("/ai-center") && (
               <Button variant="outline" size="sm" onClick={() => setVoiceOpen(true)} className="text-xs">
                 <Mic className="h-3.5 w-3.5 text-[#4F46E5]" />
                 <span className="hidden md:inline">{t(lang, "voiceEntry")}</span>
@@ -590,7 +592,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             )}
 
             {/* Global AI Assistant */}
-            {showAiAssistant && (
+            {showAiAssistant && canSeeTab("/ai-center") && (
               <Button size="sm" onClick={() => setAiOpen(true)} className="text-xs">
                 <Sparkles className="h-3.5 w-3.5 text-[#F5E1B8]" />
                 <span className="hidden sm:inline">{t(lang, "askAi")}</span>
@@ -602,8 +604,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         <main className="flex-1 p-4 md:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>
 
-      {showAiAssistant && <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} aiEnabled={user.aiEnabled} />}
-      {showVoice && (
+      {showAiAssistant && canSeeTab("/ai-center") && <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} aiEnabled={user.aiEnabled} />}
+      {showVoice && canSeeTab("/ai-center") && (
         <VoiceEntryModal
           open={voiceOpen}
           onOpenChange={setVoiceOpen}

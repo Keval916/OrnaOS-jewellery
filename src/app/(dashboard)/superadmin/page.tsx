@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2, Copy } from "lucide-react";
+import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2, Copy, Download } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ALL_APP_TABS } from "@/lib/permissions/tabs";
+import { ALL_APP_TABS, filterAppTabs, NO_APP_TABS } from "@/lib/permissions/tabs";
 
 interface TenantRow {
   id: string;
@@ -22,7 +22,28 @@ interface TenantRow {
   edition: string;
   userCount: number;
   createdAt: string;
-  users: Array<{ id: string; name: string; email: string; role: string; isActive: boolean; allowedTabs: string[] }>;
+  users: Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    isActive: boolean;
+    allowedTabs: string[];
+    canUseShowroom: boolean;
+    canUseManufacturing: boolean;
+    canUseCadDesign: boolean;
+  }>;
+}
+
+function getOwnerAvailableTabs(company: TenantRow, owner?: TenantRow["users"][number]) {
+  return filterAppTabs(ALL_APP_TABS, {
+    enableShowroom: company.enableShowroom,
+    enableManufacturing: company.enableManufacturing,
+    aiEnabled: company.aiEnabled,
+    canUseShowroom: owner?.canUseShowroom ?? company.enableShowroom,
+    canUseManufacturing: owner?.canUseManufacturing ?? company.enableManufacturing,
+    canUseCadDesign: owner?.canUseCadDesign ?? company.enableManufacturing,
+  });
 }
 
 export default function SuperadminPage() {
@@ -174,6 +195,30 @@ export default function SuperadminPage() {
     }
   }
 
+  async function downloadLicenseJson(company: TenantRow) {
+    setErr("");
+    setMsg("");
+    setCopyingId(company.id);
+    try {
+      const res = await fetch(`/api/superadmin/license?companyId=${encodeURIComponent(company.id)}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(typeof json.error === "string" ? json.error : "Could not generate the licence.");
+        return;
+      }
+      const text = `${JSON.stringify(json.license, null, 2)}\n`;
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = typeof json.fileName === "string" ? json.fileName : "owner-license.json";
+      link.click();
+      URL.revokeObjectURL(url);
+      setMsg(`Signed Owner license for ${company.name} downloaded.`);
+    } finally {
+      setCopyingId(null);
+    }
+  }
+
   async function saveOwnerMenus() {
     if (!editingOwner) return;
     setSavingMenus(true);
@@ -319,7 +364,7 @@ export default function SuperadminPage() {
                       )}
                     </div>
                     <div className="flex flex-col items-end gap-1.5">
-                      {c.users.find((user) => user.role === "OWNER") && (
+                      {c.users.some((user) => user.role === "OWNER") && (
                         <Button
                           type="button"
                           size="sm"
@@ -334,17 +379,32 @@ export default function SuperadminPage() {
                           Edit Owner Menus
                         </Button>
                       )}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={saving || copyingId === c.id}
-                        aria-label={`Copy licence JSON for ${c.name}`}
-                        onClick={() => void copyLicenseJson(c)}
-                        className="px-2 h-7"
-                      >
-                        <Copy className="w-3.5 h-3.5" /> {copyingId === c.id ? "Generating..." : "Copy Key"}
-                      </Button>
+                      {c.users.some((user) => user.role === "OWNER") && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={saving || copyingId === c.id}
+                            aria-label={`Copy signed Owner license for ${c.name}`}
+                            onClick={() => void copyLicenseJson(c)}
+                            className="px-2 h-7"
+                          >
+                            <Copy className="w-3.5 h-3.5" /> {copyingId === c.id ? "Generating..." : "Copy Owner License"}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={saving || copyingId === c.id}
+                            aria-label={`Download signed Owner license for ${c.name}`}
+                            onClick={() => void downloadLicenseJson(c)}
+                            className="px-2 h-7"
+                          >
+                            <Download className="w-3.5 h-3.5" /> Download .json
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -356,17 +416,24 @@ export default function SuperadminPage() {
                     </div>
                     <p className="text-[11px] text-slate-500">Select the exact menus this Owner can see. An empty selection allows role defaults.</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                      {ALL_APP_TABS.map((tab) => (
+                      {getOwnerAvailableTabs(c, c.users.find((user) => user.id === editingOwner.id)).map((tab) => (
                         <label key={tab.href} className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2 py-1.5 cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={editingOwner.allowedTabs.includes(tab.href)}
-                            onChange={(event) => setEditingOwner({
-                              ...editingOwner,
-                              allowedTabs: event.target.checked
-                                ? [...new Set([...editingOwner.allowedTabs, tab.href])]
-                                : editingOwner.allowedTabs.filter((href) => href !== tab.href),
-                            })}
+                            checked={!editingOwner.allowedTabs.includes(NO_APP_TABS) && (editingOwner.allowedTabs.length === 0 || editingOwner.allowedTabs.includes(tab.href))}
+                            onChange={(event) => {
+                              const available = getOwnerAvailableTabs(c, c.users.find((user) => user.id === editingOwner.id)).map((item) => item.href);
+                              const current = editingOwner.allowedTabs.length === 0
+                                ? available
+                                : editingOwner.allowedTabs.filter((href) => available.includes(href));
+                              const next = event.target.checked
+                                ? [...new Set([...current, tab.href])]
+                                : current.filter((href) => href !== tab.href);
+                              setEditingOwner({
+                                ...editingOwner,
+                                allowedTabs: next.length > 0 ? next : [NO_APP_TABS],
+                              });
+                            }}
                           />
                           <span>{tab.label}</span>
                         </label>

@@ -4,7 +4,12 @@ import { getActiveSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/ledger";
 import { runDatabaseBackup } from "@/lib/worker/engine";
+import { sanitizeAppTabSelection, type AppTabAccess } from "@/lib/permissions/tabs";
 import bcrypt from "bcryptjs";
+
+function sanitizeAllowedTabs(hrefs: string[], access: AppTabAccess): string[] {
+  return sanitizeAppTabSelection(hrefs, access);
+}
 
 export async function GET() {
   const session = await getActiveSession();
@@ -53,6 +58,7 @@ export async function GET() {
 
   return NextResponse.json({
     actor: {
+      id: session.user.id,
       role: session.user.role,
       canUseShowroom: session.user.role === "SUPERADMIN" ? true : session.user.canUseShowroom,
       canUseManufacturing: session.user.role === "SUPERADMIN" ? true : session.user.canUseManufacturing,
@@ -207,17 +213,23 @@ export async function POST(req: Request) {
     if (!isSuper && d.user.role === "OWNER") {
       return NextResponse.json({ error: "Only Platform Superadmin can create Owner accounts." }, { status: 403 });
     }
-    const grantShowroom = isSuper ? d.user.canUseShowroom : Boolean(d.user.canUseShowroom && session.user.canUseShowroom);
-    const grantMfg = isSuper ? d.user.canUseManufacturing : Boolean(d.user.canUseManufacturing && session.user.canUseManufacturing);
-    const grantCad = isSuper ? Boolean(d.user.canUseCadDesign) : Boolean(d.user.canUseCadDesign && session.user.canUseCadDesign);
-    const sanitizedTabs = isSuper
-      ? (d.user.allowedTabs ?? [])
-      : (d.user.allowedTabs ?? []).filter((href) => {
-          if (href.startsWith("/showroom") && !session.user.canUseShowroom) return false;
-          if (href.startsWith("/manufacturing") && !session.user.canUseManufacturing) return false;
-          if (href === "/manufacturing/designs" && !session.user.canUseCadDesign) return false;
-          return true;
-        });
+    const grantShowroom = Boolean(
+      d.user.canUseShowroom && session.user.enableShowroom && (isSuper || session.user.canUseShowroom),
+    );
+    const grantMfg = Boolean(
+      d.user.canUseManufacturing && session.user.enableManufacturing && (isSuper || session.user.canUseManufacturing),
+    );
+    const grantCad = Boolean(
+      d.user.canUseCadDesign && session.user.enableManufacturing && (isSuper || (session.user.canUseManufacturing && session.user.canUseCadDesign)),
+    );
+    const sanitizedTabs = sanitizeAllowedTabs(d.user.allowedTabs ?? [], {
+      enableShowroom: session.user.enableShowroom,
+      enableManufacturing: session.user.enableManufacturing,
+      aiEnabled: session.user.aiEnabled,
+      canUseShowroom: grantShowroom,
+      canUseManufacturing: grantMfg,
+      canUseCadDesign: grantCad,
+    });
 
     if (session.user.licenseMaxUsers !== null && session.user.licenseMaxUsers !== undefined) {
       const currentUsers = await prisma.user.count({ where: { companyId } });
@@ -266,41 +278,39 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Owner cannot deactivate their own active account." }, { status: 400 });
     }
     const isSuper = session.user.role === "SUPERADMIN";
-    if (!isSuper && d.userPatch.allowedTabs !== undefined) {
-      return NextResponse.json({ error: "Only Platform Superadmin can assign sidebar menus." }, { status: 403 });
+    if (d.userPatch.allowedTabs !== undefined) {
+      if (target.id === session.user.id) {
+        return NextResponse.json({ error: "You cannot assign sidebar menus to your own account." }, { status: 403 });
+      }
+      if (!isSuper && (target.role === "OWNER" || target.role === "SUPERADMIN")) {
+        return NextResponse.json({ error: "Owners can assign sidebar menus only to their staff accounts." }, { status: 403 });
+      }
     }
     if (!isSuper && d.userPatch.role === "OWNER" && target.role !== "OWNER") {
       return NextResponse.json({ error: "Only Platform Superadmin can promote a user to Owner." }, { status: 403 });
     }
-    const patchShowroom =
-      d.userPatch.canUseShowroom !== undefined
-        ? isSuper
-          ? d.userPatch.canUseShowroom
-          : Boolean(d.userPatch.canUseShowroom && session.user.canUseShowroom)
-        : undefined;
-    const patchMfg =
-      d.userPatch.canUseManufacturing !== undefined
-        ? isSuper
-          ? d.userPatch.canUseManufacturing
-          : Boolean(d.userPatch.canUseManufacturing && session.user.canUseManufacturing)
-        : undefined;
-    const patchCad =
-      d.userPatch.canUseCadDesign !== undefined
-        ? isSuper
-          ? d.userPatch.canUseCadDesign
-          : Boolean(d.userPatch.canUseCadDesign && session.user.canUseCadDesign)
-        : undefined;
-    const patchTabs =
-      d.userPatch.allowedTabs !== undefined
-        ? isSuper
-          ? d.userPatch.allowedTabs
-          : d.userPatch.allowedTabs.filter((href) => {
-              if (href.startsWith("/showroom") && !session.user.canUseShowroom) return false;
-              if (href.startsWith("/manufacturing") && !session.user.canUseManufacturing) return false;
-              if (href === "/manufacturing/designs" && !session.user.canUseCadDesign) return false;
-              return true;
-            })
-        : undefined;
+    const patchShowroom = d.userPatch.canUseShowroom !== undefined
+      ? Boolean(d.userPatch.canUseShowroom && session.user.enableShowroom && (isSuper || session.user.canUseShowroom))
+      : undefined;
+    const patchMfg = d.userPatch.canUseManufacturing !== undefined
+      ? Boolean(d.userPatch.canUseManufacturing && session.user.enableManufacturing && (isSuper || session.user.canUseManufacturing))
+      : undefined;
+    const patchCad = d.userPatch.canUseCadDesign !== undefined
+      ? Boolean(d.userPatch.canUseCadDesign && session.user.enableManufacturing && (isSuper || (session.user.canUseManufacturing && session.user.canUseCadDesign)))
+      : undefined;
+    const effectiveShowroom = patchShowroom ?? target.canUseShowroom;
+    const effectiveMfg = patchMfg ?? target.canUseManufacturing;
+    const effectiveCad = patchCad ?? target.canUseCadDesign;
+    const patchTabs = d.userPatch.allowedTabs !== undefined
+      ? sanitizeAllowedTabs(d.userPatch.allowedTabs, {
+          enableShowroom: session.user.enableShowroom,
+          enableManufacturing: session.user.enableManufacturing,
+          aiEnabled: session.user.aiEnabled,
+          canUseShowroom: effectiveShowroom,
+          canUseManufacturing: effectiveMfg,
+          canUseCadDesign: effectiveCad,
+        })
+      : undefined;
     const updated = await prisma.user.update({
       where: { id: target.id },
       data: {

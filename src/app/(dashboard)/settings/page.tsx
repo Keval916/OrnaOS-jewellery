@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ALL_APP_TABS, filterAppTabs, NO_APP_TABS } from "@/lib/permissions/tabs";
 
 interface ManagedUser {
   id: string;
@@ -57,12 +58,16 @@ export default function SettingsPage() {
     defaultGstPct: string;
   } | null>(null);
   const [actor, setActor] = useState<{
+    id: string;
     role: string;
     canUseShowroom: boolean;
     canUseManufacturing: boolean;
     canUseCadDesign: boolean;
-  }>({ role: "OWNER", canUseShowroom: true, canUseManufacturing: true, canUseCadDesign: true });
+  }>({ id: "", role: "OWNER", canUseShowroom: true, canUseManufacturing: true, canUseCadDesign: true });
   const isSuperadmin = actor.role === "SUPERADMIN";
+  const canGrantShowroom = isSuperadmin || Boolean(company?.enableShowroom && actor.canUseShowroom);
+  const canGrantManufacturing = isSuperadmin || Boolean(company?.enableManufacturing && actor.canUseManufacturing);
+  const canGrantCad = isSuperadmin || Boolean(company?.enableManufacturing && actor.canUseManufacturing && actor.canUseCadDesign);
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [backups, setBackups] = useState<Array<{ id: string; fileName: string; sizeBytes: string; status: string; createdAt: string }>>([]);
   const [auditLogs, setAuditLogs] = useState<AuditRow[]>([]);
@@ -82,6 +87,16 @@ export default function SettingsPage() {
   });
 
   const [editUser, setEditUser] = useState<ManagedUser | null>(null);
+  const availableEditTabs = editUser
+    ? filterAppTabs(ALL_APP_TABS, {
+        enableShowroom: isSuperadmin || company?.enableShowroom === true,
+        enableManufacturing: isSuperadmin || company?.enableManufacturing === true,
+        aiEnabled: isSuperadmin || company?.aiEnabled === true,
+        canUseShowroom: isSuperadmin || editUser.canUseShowroom,
+        canUseManufacturing: isSuperadmin || editUser.canUseManufacturing,
+        canUseCadDesign: isSuperadmin || editUser.canUseCadDesign,
+      })
+    : [];
   const [resetTarget, setResetTarget] = useState<ManagedUser | null>(null);
   const [resetPassword, setResetPassword] = useState("");
   const [otpState, setOtpState] = useState({
@@ -192,6 +207,7 @@ export default function SettingsPage() {
           canUseShowroom: editUser.canUseShowroom,
           canUseManufacturing: editUser.canUseManufacturing,
           canUseCadDesign: editUser.canUseCadDesign,
+          ...(editUser.role !== "OWNER" && editUser.role !== "SUPERADMIN" ? { allowedTabs: editUser.allowedTabs ?? [] } : {}),
           canApproveSensitive: editUser.canApproveSensitive,
           isActive: editUser.isActive,
         },
@@ -396,25 +412,25 @@ export default function SettingsPage() {
                 <select className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
                   {isSuperadmin && <option value="OWNER">Owner (Customer Admin)</option>}
                   <option value="MANAGER">Manager</option>
-                  {(isSuperadmin || actor.canUseManufacturing) && <option value="SUPERVISOR">Supervisor (Workshop)</option>}
-                  {(isSuperadmin || actor.canUseShowroom) && <option value="SALESPERSON">Salesperson</option>}
-                  {(isSuperadmin || actor.canUseManufacturing) && <option value="KARIGAR">Karigar / Workshop</option>}
+                  {canGrantManufacturing && <option value="SUPERVISOR">Supervisor (Workshop)</option>}
+                  {canGrantShowroom && <option value="SALESPERSON">Salesperson</option>}
+                  {canGrantManufacturing && <option value="KARIGAR">Karigar / Workshop</option>}
                   <option value="ACCOUNTANT">Accountant</option>
                 </select>
                 <div className="space-y-1.5 pt-1">
-                  {(isSuperadmin || actor.canUseShowroom) && (
+                  {canGrantShowroom && (
                     <label className="flex items-center gap-2">
                       <input type="checkbox" checked={newUser.canUseShowroom} onChange={(e) => setNewUser({ ...newUser, canUseShowroom: e.target.checked })} />
                       Showroom Access
                     </label>
                   )}
-                  {(isSuperadmin || actor.canUseManufacturing) && (
+                  {canGrantManufacturing && (
                     <label className="flex items-center gap-2">
                       <input type="checkbox" checked={newUser.canUseManufacturing} onChange={(e) => setNewUser({ ...newUser, canUseManufacturing: e.target.checked })} />
                       Manufacturing / Workshop Access
                     </label>
                   )}
-                  {(isSuperadmin || actor.canUseCadDesign) && (
+                  {canGrantCad && (
                     <label className="flex items-center gap-2">
                       <input type="checkbox" checked={newUser.canUseCadDesign} onChange={(e) => setNewUser({ ...newUser, canUseCadDesign: e.target.checked })} />
                       3D CAD Design Access
@@ -432,17 +448,21 @@ export default function SettingsPage() {
                 {users.map((u) => (
                   <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3">
                     {(() => {
+                      const isPlatformSuperadmin = u.role === "SUPERADMIN";
                       const ownerTabs = u.role === "OWNER" ? u.allowedTabs ?? [] : [];
                       const hasOwnerMenuRestriction = ownerTabs.length > 0;
+                      const companyHasShowroom = isPlatformSuperadmin || (company?.enableShowroom ?? true);
+                      const companyHasManufacturing = isPlatformSuperadmin || (company?.enableManufacturing ?? true);
                       const ownerHasShowroom = hasOwnerMenuRestriction
-                        ? ownerTabs.some((href) => href.startsWith("/showroom"))
-                        : u.canUseShowroom;
+                        ? companyHasShowroom && u.canUseShowroom && ownerTabs.some((href) => href.startsWith("/showroom"))
+                        : companyHasShowroom && u.canUseShowroom;
                       const ownerHasWorkshop = hasOwnerMenuRestriction
-                        ? ownerTabs.some((href) => href.startsWith("/manufacturing") && href !== "/manufacturing/designs")
-                        : u.canUseManufacturing;
+                        ? companyHasManufacturing && u.canUseManufacturing && ownerTabs.some((href) => href.startsWith("/manufacturing") && href !== "/manufacturing/designs")
+                        : companyHasManufacturing && u.canUseManufacturing;
                       const ownerHasCad = hasOwnerMenuRestriction
-                        ? ownerTabs.includes("/manufacturing/designs")
-                        : u.canUseCadDesign;
+                        ? companyHasManufacturing && u.canUseManufacturing && u.canUseCadDesign && ownerTabs.includes("/manufacturing/designs")
+                        : companyHasManufacturing && u.canUseManufacturing && u.canUseCadDesign;
+                      const ownerHasAi = isPlatformSuperadmin || (Boolean(company?.aiEnabled) && (!hasOwnerMenuRestriction || ownerTabs.includes("/ai-center") || ownerTabs.includes("/vision")));
                       return (
                         <>
                     <div className="space-y-0.5">
@@ -455,14 +475,15 @@ export default function SettingsPage() {
                         <Badge variant={u.role === "SUPERADMIN" ? "gold" : "default"}>
                           {u.role === "SUPERADMIN" ? "SUPERADMIN (YOU)" : u.role}
                         </Badge>
-                        {ownerHasShowroom && <Badge variant="gold">Showroom</Badge>}
-                        {ownerHasWorkshop && <Badge variant="secondary">Workshop</Badge>}
-                        {ownerHasCad && <Badge variant="secondary">3D CAD</Badge>}
-                        {u.role !== "OWNER" && u.canApproveSensitive && <Badge variant="success">Approver</Badge>}
+                        {(isPlatformSuperadmin || ownerHasShowroom) && <Badge variant="gold">Showroom</Badge>}
+                        {(isPlatformSuperadmin || ownerHasWorkshop) && <Badge variant="secondary">Workshop</Badge>}
+                        {(isPlatformSuperadmin || ownerHasCad) && <Badge variant="secondary">3D CAD</Badge>}
+                        {u.role === "OWNER" && ownerHasAi && <Badge variant="secondary">AI</Badge>}
+                        {(isPlatformSuperadmin || (u.role !== "OWNER" && u.canApproveSensitive)) && <Badge variant="success">Approver</Badge>}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      {isSuperadmin && (
+                      {u.id !== actor.id && u.role !== "SUPERADMIN" && (isSuperadmin || (actor.role === "OWNER" && u.role !== "OWNER")) && (
                         <Button size="sm" variant="outline" onClick={() => setEditUser(u)}>
                           <Pencil className="h-3.5 w-3.5" /> Edit
                         </Button>
@@ -861,26 +882,26 @@ export default function SettingsPage() {
                 <select className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={editUser.role} onChange={(e) => setEditUser({ ...editUser, role: e.target.value })}>
                   {(isSuperadmin || editUser.role === "OWNER") && <option value="OWNER">Owner (Customer Admin)</option>}
                   <option value="MANAGER">Manager</option>
-                  {(isSuperadmin || actor.canUseManufacturing) && <option value="SUPERVISOR">Supervisor (Workshop)</option>}
-                  {(isSuperadmin || actor.canUseShowroom) && <option value="SALESPERSON">Salesperson</option>}
-                  {(isSuperadmin || actor.canUseManufacturing) && <option value="KARIGAR">Karigar / Workshop</option>}
+                  {canGrantManufacturing && <option value="SUPERVISOR">Supervisor (Workshop)</option>}
+                  {canGrantShowroom && <option value="SALESPERSON">Salesperson</option>}
+                  {canGrantManufacturing && <option value="KARIGAR">Karigar / Workshop</option>}
                   <option value="ACCOUNTANT">Accountant</option>
                 </select>
               </div>
               <div className="space-y-1.5">
-                {(isSuperadmin || actor.canUseShowroom) && (
+                {canGrantShowroom && (
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={editUser.canUseShowroom} onChange={(e) => setEditUser({ ...editUser, canUseShowroom: e.target.checked })} />
                     Showroom Access
                   </label>
                 )}
-                {(isSuperadmin || actor.canUseManufacturing) && (
+                {canGrantManufacturing && (
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={editUser.canUseManufacturing} onChange={(e) => setEditUser({ ...editUser, canUseManufacturing: e.target.checked })} />
                     Manufacturing / Workshop Access
                   </label>
                 )}
-                {(isSuperadmin || actor.canUseCadDesign) && (
+                {canGrantCad && (
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={editUser.canUseCadDesign} onChange={(e) => setEditUser({ ...editUser, canUseCadDesign: e.target.checked })} />
                     3D CAD Design Access
@@ -895,6 +916,43 @@ export default function SettingsPage() {
                   Account Active
                 </label>
               </div>
+
+              {editUser.role !== "OWNER" && editUser.role !== "SUPERADMIN" && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-slate-800">Sidebar menu access</p>
+                      <p className="text-[11px] text-slate-500">Choose menus for this employee. The Owner cannot change their own menu access.</p>
+                    </div>
+                    <Button type="button" size="sm" variant="outline" onClick={() => setEditUser({ ...editUser, allowedTabs: [] })}>All menus</Button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {availableEditTabs.map((tab) => {
+                        const allowedTabs = editUser.allowedTabs ?? [];
+                        const checked = !allowedTabs.includes(NO_APP_TABS) && (allowedTabs.length === 0 || allowedTabs.includes(tab.href));
+                        return (
+                          <label key={tab.href} className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2 py-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(event) => {
+                                const availableHrefs = availableEditTabs.map((item) => item.href);
+                                const current = allowedTabs.length === 0
+                                  ? availableHrefs
+                                  : allowedTabs.filter((href) => availableHrefs.includes(href));
+                                const next = event.target.checked
+                                  ? [...new Set([...current, tab.href])]
+                                  : current.filter((href) => href !== tab.href);
+                                setEditUser({ ...editUser, allowedTabs: next.length > 0 ? next : [NO_APP_TABS] });
+                              }}
+                            />
+                            <span className="truncate text-[11px]">{tab.label}</span>
+                          </label>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={() => setEditUser(null)}>Cancel</Button>
