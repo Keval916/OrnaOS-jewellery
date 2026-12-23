@@ -263,6 +263,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Owner cannot deactivate their own active account." }, { status: 400 });
     }
     const isSuper = session.user.role === "SUPERADMIN";
+    if (!isSuper && d.userPatch.allowedTabs !== undefined) {
+      return NextResponse.json({ error: "Only Platform Superadmin can assign sidebar menus." }, { status: 403 });
+    }
     if (!isSuper && d.userPatch.role === "OWNER" && target.role !== "OWNER") {
       return NextResponse.json({ error: "Only Platform Superadmin can promote a user to Owner." }, { status: 403 });
     }

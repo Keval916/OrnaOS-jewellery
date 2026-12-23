@@ -77,11 +77,7 @@ export default function LicensePage() {
       });
       const result = await response.json();
       if (!response.ok) {
-<<<<<<< HEAD
         setMessage(formatLicenseError(result.error) || "License was not accepted.");
-=======
-        setMessage(typeof result?.error === "string" && result.error ? result.error : "License was not accepted.");
->>>>>>> ffe5bf7a5c7e2b2c80dc1148f42a4f41530dd9a8
         return;
       }
       setMessage("Signed license installed.");

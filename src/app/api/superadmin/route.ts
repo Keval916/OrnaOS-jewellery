@@ -3,7 +3,7 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { getActiveSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { assertLicenseSigningConfigured, issueCompanyLicense } from "@/lib/license-issuer";
+import { ALL_APP_TABS } from "@/lib/permissions/tabs";
 
 function requireSuperadmin(role?: string) {
   return role === "SUPERADMIN";
@@ -39,7 +39,7 @@ export async function GET() {
       _count: { select: { users: true } },
       users: {
         where: { role: { in: ["OWNER", "SUPERADMIN"] } },
-        select: { id: true, name: true, email: true, role: true, isActive: true },
+        select: { id: true, name: true, email: true, role: true, isActive: true, allowedTabs: true },
         take: 3,
       },
     },
@@ -100,19 +100,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Account email "${email}" already exists.` }, { status: 409 });
   }
 
-<<<<<<< HEAD
-  const enableShowroom = d.edition === "COMBINED" || d.edition === "SHOWROOM_ONLY";
-  const enableManufacturing = d.edition === "COMBINED" || d.edition === "MANUFACTURING_ONLY";
-  try {
-    assertLicenseSigningConfigured();
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "License signing is unavailable." }, { status: 503 });
-  }
-=======
   // Every new customer gets the full product; owners pick menus per user in their own dashboard.
   const enableShowroom = true;
   const enableManufacturing = true;
->>>>>>> ffe5bf7a5c7e2b2c80dc1148f42a4f41530dd9a8
   const passwordHash = await bcrypt.hash(d.ownerPassword, 12);
 
   const created = await prisma.$transaction(async (tx) => {
@@ -142,34 +132,21 @@ export async function POST(req: Request) {
       },
       select: { id: true, name: true, email: true, role: true },
     });
-    const license = issueCompanyLicense({
-      companyId: company.id,
-      companyName: company.name,
-      installationId: company.installationId,
-      edition: d.edition,
-      aiEnabled: d.aiEnabled,
-    });
-    await tx.licenseRecord.create({
-      data: {
-        companyId: company.id,
-        keyId: license.keyId,
-        payload: license.payload,
-        signature: license.signature,
-      },
-    });
-    return { company, owner, license };
+    return { company, owner };
   });
 
   return NextResponse.json(created, { status: 201 });
 }
 
 const patchTenantSchema = z.object({
-  companyId: z.string().min(1),
+  companyId: z.string().min(1).optional(),
+  userId: z.string().min(1).optional(),
+  allowedTabs: z.array(z.string()).optional(),
   name: z.string().min(2).optional(),
   enableShowroom: z.boolean().optional(),
   enableManufacturing: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
-});
+}).refine((data) => Boolean(data.companyId) || Boolean(data.userId), "companyId or userId is required");
 
 export async function PATCH(req: Request) {
   const session = await getActiveSession();
@@ -183,7 +160,25 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { companyId, ...data } = parsed.data;
+  const { companyId, userId, allowedTabs, ...data } = parsed.data;
+  if (userId) {
+    if (!allowedTabs) return NextResponse.json({ error: "allowedTabs is required for user menu updates." }, { status: 400 });
+    const target = await prisma.user.findFirst({
+      where: { id: userId, role: "OWNER", companyId: { not: session.user.companyId } },
+      select: { id: true, companyId: true, company: { select: { enableShowroom: true, enableManufacturing: true } } },
+    });
+    if (!target) return NextResponse.json({ error: "Customer Owner not found." }, { status: 404 });
+    const validTabs = new Set(ALL_APP_TABS.map((tab) => tab.href));
+    const sanitizedTabs = Array.from(new Set(allowedTabs)).filter((href) => {
+      if (!validTabs.has(href)) return false;
+      if (href.startsWith("/showroom") && !target.company.enableShowroom) return false;
+      if (href.startsWith("/manufacturing") && !target.company.enableManufacturing) return false;
+      return true;
+    });
+    const user = await prisma.user.update({ where: { id: target.id }, data: { allowedTabs: sanitizedTabs }, select: { id: true, allowedTabs: true } });
+    return NextResponse.json({ user });
+  }
+  if (!companyId) return NextResponse.json({ error: "companyId is required." }, { status: 400 });
   const company = await prisma.company.update({
     where: { id: companyId },
     data,

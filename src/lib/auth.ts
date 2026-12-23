@@ -311,11 +311,7 @@ type ModuleAccessUser = {
 };
 
 export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): boolean {
-<<<<<<< HEAD
-  const licenseAllows = user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM_MANAGED" || user.licensedModules?.includes(module) === true;
-=======
   const licenseAllows = user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedModules?.includes(module) === true;
->>>>>>> ffe5bf7a5c7e2b2c80dc1148f42a4f41530dd9a8
   if (!licenseAllows) return false;
   if (module === "SHOWROOM") return user.enableShowroom && user.canUseShowroom;
   if (module === "MANUFACTURING" || module === "KARIGAR") {
@@ -325,9 +321,5 @@ export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): 
 }
 
 export function hasAiFeatureAccess(user: ModuleAccessUser & { aiEnabled: boolean; licensedAiFeatures?: readonly LicenseAiFeature[] }, feature: LicenseAiFeature) {
-<<<<<<< HEAD
-  return user.aiEnabled && (user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM_MANAGED" || user.licensedAiFeatures?.includes(feature) === true);
-=======
   return user.aiEnabled && (user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedAiFeatures?.includes(feature) === true);
->>>>>>> ffe5bf7a5c7e2b2c80dc1148f42a4f41530dd9a8
 }

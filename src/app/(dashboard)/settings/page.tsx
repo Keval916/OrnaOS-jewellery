@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { Settings, Database, Users, ShieldCheck, KeyRound, History, Pencil, Lock, AlertTriangle } from "lucide-react";
@@ -10,7 +10,6 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ALL_APP_TABS, DEFAULT_KARIGAR_TABS } from "@/lib/permissions/tabs";
 
 interface ManagedUser {
   id: string;
@@ -193,7 +192,6 @@ export default function SettingsPage() {
           canUseShowroom: editUser.canUseShowroom,
           canUseManufacturing: editUser.canUseManufacturing,
           canUseCadDesign: editUser.canUseCadDesign,
-          allowedTabs: editUser.allowedTabs ?? [],
           canApproveSensitive: editUser.canApproveSensitive,
           isActive: editUser.isActive,
         },
@@ -278,7 +276,7 @@ export default function SettingsPage() {
                 <ShieldCheck className="h-4 w-4 text-[#4F46E5]" /> Super Admin (Owner) Module Access Matrix
               </CardTitle>
               <CardDescription>
-                Manage access across all 3 core modules — Showroom, Workshop / Manufacturing, and Sales &amp; Billing —
+                Manage access across all 3 core modules â€” Showroom, Workshop / Manufacturing, and Sales &amp; Billing â€”
                 for every role (Owner, Manager, Salesperson, Karigar, Accountant). Owner always retains full Super Admin authority.
               </CardDescription>
             </CardHeader>
@@ -450,9 +448,11 @@ export default function SettingsPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <Button size="sm" variant="outline" onClick={() => setEditUser(u)}>
-                        <Pencil className="h-3.5 w-3.5" /> Edit
-                      </Button>
+                      {isSuperadmin && (
+                        <Button size="sm" variant="outline" onClick={() => setEditUser(u)}>
+                          <Pencil className="h-3.5 w-3.5" /> Edit
+                        </Button>
+                      )}
                       <Button size="sm" variant="outline" onClick={() => { setResetTarget(u); setResetPassword(""); }}>
                         <Lock className="h-3.5 w-3.5" /> Reset Password
                       </Button>
@@ -601,14 +601,14 @@ export default function SettingsPage() {
                   </div>
                   <div className="mt-2.5 flex justify-end">
                     <Button size="sm" variant="outline" asChild>
-                      <a href="/settings/pdf-designer">Open Full PDF Designer &amp; Live A4 Preview →</a>
+                      <a href="/settings/pdf-designer">Open Full PDF Designer &amp; Live A4 Preview â†’</a>
                     </Button>
                   </div>
                 </div>
               </div>
               ) : (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
-                  <strong>PDF Invoice Design &amp; Company Logo:</strong> Locked — only the Company Owner can edit PDF branding and logo settings.
+                  <strong>PDF Invoice Design &amp; Company Logo:</strong> Locked â€” only the Company Owner can edit PDF branding and logo settings.
                 </div>
               )}
 
@@ -629,7 +629,7 @@ export default function SettingsPage() {
             <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
                 <p className="font-semibold text-slate-900">Your Account Session Protection</p>
-                <p className="text-[11px] text-slate-500">Uses DB-verified `tokenVersion` — clicking below signs out every old device immediately.</p>
+                <p className="text-[11px] text-slate-500">Uses DB-verified `tokenVersion` â€” clicking below signs out every old device immediately.</p>
               </div>
               <Button
                 type="button"
@@ -653,7 +653,7 @@ export default function SettingsPage() {
           <Card className="mt-4 max-w-2xl border-emerald-200 bg-emerald-50/20">
             <CardHeader>
               <CardTitle className="flex items-center gap-1.5 text-sm">
-                <Lock className="h-4 w-4 text-emerald-700" /> My Account Security — Change Password (OTP Verified)
+                <Lock className="h-4 w-4 text-emerald-700" /> My Account Security â€” Change Password (OTP Verified)
               </CardTitle>
               <CardDescription className="text-xs">
                 Received an initial password from Platform Superadmin? Change it privately here with a 6-digit OTP so only <strong>you</strong> know your password.
@@ -778,7 +778,7 @@ export default function SettingsPage() {
                     <div>
                       <p className="font-mono font-semibold">{b.fileName}</p>
                       <p className="text-slate-500">
-                        {new Date(b.createdAt).toLocaleString("en-IN")} • {formatBytes(b.sizeBytes)}
+                        {new Date(b.createdAt).toLocaleString("en-IN")} â€¢ {formatBytes(b.sizeBytes)}
                       </p>
                     </div>
                     <Badge variant="success">{b.status}</Badge>
@@ -878,66 +878,6 @@ export default function SettingsPage() {
                   Account Active
                 </label>
               </div>
-
-              {/* Per-Tab Granular Access Checklist — Superadmin can pick exact menus for any Owner or Staff */}
-              {editUser.role !== "SUPERADMIN" && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-semibold text-slate-900">Allowed Sidebar Tabs (Custom Access)</p>
-                      <p className="text-[11px] text-slate-500">
-                        Select exact tabs this user can see. Leave empty for role defaults.
-                      </p>
-                    </div>
-                    <div className="flex gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-[11px]"
-                        onClick={() => setEditUser({ ...editUser, allowedTabs: [...DEFAULT_KARIGAR_TABS] })}
-                      >
-                        Karigar Default
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-[11px]"
-                        onClick={() => setEditUser({ ...editUser, allowedTabs: [] })}
-                      >
-                        Clear
-                      </Button>
-                    </div>
-                  </div>
-                  {(["Core & AI", "Showroom & Sales", "Manufacturing & Workshop", "Administration"] as const).map((grp) => (
-                    <div key={grp} className="space-y-1">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{grp}</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {ALL_APP_TABS.filter((t) => t.group === grp).map((tab) => {
-                          const current = editUser.allowedTabs ?? [];
-                          const checked = current.includes(tab.href);
-                          return (
-                            <label key={tab.href} className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2 py-1.5 cursor-pointer hover:border-[#4F46E5]/50">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={(e) => {
-                                  const next = e.target.checked
-                                    ? Array.from(new Set([...current, tab.href]))
-                                    : current.filter((h) => h !== tab.href);
-                                  setEditUser({ ...editUser, allowedTabs: next });
-                                }}
-                              />
-                              <span className="truncate text-[11px]">{tab.label}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={() => setEditUser(null)}>Cancel</Button>
