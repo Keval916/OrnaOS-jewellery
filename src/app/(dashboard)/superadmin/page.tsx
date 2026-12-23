@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2 } from "lucide-react";
+import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2, Copy, Download } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +26,8 @@ interface TenantRow {
 
 export default function SuperadminPage() {
   const [companies, setCompanies] = useState<TenantRow[]>([]);
+  const [canDeleteCompanies, setCanDeleteCompanies] = useState(false);
+  const [newLicenseJson, setNewLicenseJson] = useState<Record<string, string>>({});
   const [stats, setStats] = useState<{ totalCompanies: number; totalUsers: number; combinedCount: number; showroomOnlyCount: number; mfgOnlyCount: number } | null>(null);
   const [denied, setDenied] = useState(false);
   const [msg, setMsg] = useState("");
@@ -53,6 +55,7 @@ export default function SuperadminPage() {
     if (res.ok) {
       const data = await res.json();
       setCompanies(data.companies || []);
+      setCanDeleteCompanies(data.canDeleteCompanies === true);
       setStats(data.stats || null);
     }
   }
@@ -76,6 +79,9 @@ export default function SuperadminPage() {
       if (!res.ok) {
         setErr(typeof json.error === "string" ? json.error : "Could not create customer account.");
         return;
+      }
+      if (json.company?.id && json.license) {
+        setNewLicenseJson((current) => ({ ...current, [json.company.id]: JSON.stringify(json.license, null, 2) }));
       }
       setMsg(`Created "${form.companyName}" with Owner login: ${form.ownerEmail}`);
       setForm({
@@ -244,19 +250,56 @@ export default function SuperadminPage() {
                       {c.users.map((u) => `${u.email} (${u.role})`).join(", ") || "None"}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="gold">{c.edition}</Badge>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={saving}
-                      aria-label={`Delete ${c.name}`}
-                      onClick={() => void deleteCompany(c)}
-                      className="h-7 border-red-200 px-2 text-red-700 hover:bg-red-50 hover:text-red-800"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> Delete
-                    </Button>
+                  <div className="flex flex-col items-end gap-1">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="gold">{c.edition}</Badge>
+                      {canDeleteCompanies && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={saving}
+                          aria-label={`Delete ${c.name}`}
+                          onClick={() => void deleteCompany(c)}
+                          className="h-7 border-red-200 px-2 text-red-700 hover:bg-red-50 hover:text-red-800"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </Button>
+                      )}
+                    </div>
+                    {newLicenseJson[c.id] && (
+                      <div className="flex gap-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(newLicenseJson[c.id]);
+                            setMsg(`Signed license JSON for ${c.name} copied to clipboard.`);
+                          }}
+                          className="h-7 border-indigo-200 px-2 text-indigo-700 hover:bg-indigo-50"
+                        >
+                          <Copy className="h-3.5 w-3.5" /> Copy JSON
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const blob = new Blob([newLicenseJson[c.id]], { type: "application/json" });
+                            const url = URL.createObjectURL(blob);
+                            const link = document.createElement("a");
+                            link.href = url;
+                            link.download = `${c.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-license.json`;
+                            link.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                          className="h-7 px-2"
+                        >
+                          <Download className="h-3.5 w-3.5" /> .json
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-4 pt-1 border-t border-slate-100">

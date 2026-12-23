@@ -18,6 +18,27 @@ type LicenseOverview = {
   importedAt: string | null;
 };
 
+function formatLicenseError(error: unknown): string | null {
+  if (typeof error === "string") return error;
+  if (!error || typeof error !== "object") return null;
+
+  const details = error as { formErrors?: unknown; fieldErrors?: Record<string, unknown> };
+  const messages: string[] = [];
+  if (Array.isArray(details.formErrors)) {
+    messages.push(...details.formErrors.filter((message): message is string => typeof message === "string"));
+  }
+  if (details.fieldErrors && typeof details.fieldErrors === "object") {
+    for (const [field, fieldMessages] of Object.entries(details.fieldErrors)) {
+      if (Array.isArray(fieldMessages)) {
+        for (const message of fieldMessages) {
+          if (typeof message === "string") messages.push(`${field}: ${message}`);
+        }
+      }
+    }
+  }
+  return messages.length ? messages.join(" ") : null;
+}
+
 export default function LicensePage() {
   const [overview, setOverview] = useState<LicenseOverview | null>(null);
   const [licenseText, setLicenseText] = useState("");
@@ -56,7 +77,7 @@ export default function LicensePage() {
       });
       const result = await response.json();
       if (!response.ok) {
-        setMessage(result.error || "License was not accepted.");
+        setMessage(formatLicenseError(result.error) || "License was not accepted.");
         return;
       }
       setMessage("Signed license installed.");

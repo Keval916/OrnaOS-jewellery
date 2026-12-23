@@ -3,9 +3,16 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { getActiveSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { assertLicenseSigningConfigured, issueCompanyLicense } from "@/lib/license-issuer";
 
 function requireSuperadmin(role?: string) {
   return role === "SUPERADMIN";
+}
+
+const COMPANY_DELETE_ADMIN_EMAIL = "kevalsoni254@gmail.com";
+
+function canDeleteCompanies(email?: string | null) {
+  return email?.trim().toLowerCase() === COMPANY_DELETE_ADMIN_EMAIL;
 }
 
 export async function GET() {
@@ -40,6 +47,7 @@ export async function GET() {
 
   const totalUsers = companies.reduce((sum, c) => sum + c._count.users, 0);
   return NextResponse.json({
+    canDeleteCompanies: canDeleteCompanies(session.user.email),
     companies: companies.map((c) => ({
       ...c,
       userCount: c._count.users,
@@ -95,6 +103,11 @@ export async function POST(req: Request) {
 
   const enableShowroom = d.edition === "COMBINED" || d.edition === "SHOWROOM_ONLY";
   const enableManufacturing = d.edition === "COMBINED" || d.edition === "MANUFACTURING_ONLY";
+  try {
+    assertLicenseSigningConfigured();
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "License signing is unavailable." }, { status: 503 });
+  }
   const passwordHash = await bcrypt.hash(d.ownerPassword, 12);
 
   const created = await prisma.$transaction(async (tx) => {
@@ -124,7 +137,22 @@ export async function POST(req: Request) {
       },
       select: { id: true, name: true, email: true, role: true },
     });
-    return { company, owner };
+    const license = issueCompanyLicense({
+      companyId: company.id,
+      companyName: company.name,
+      installationId: company.installationId,
+      edition: d.edition,
+      aiEnabled: d.aiEnabled,
+    });
+    await tx.licenseRecord.create({
+      data: {
+        companyId: company.id,
+        keyId: license.keyId,
+        payload: license.payload,
+        signature: license.signature,
+      },
+    });
+    return { company, owner, license };
   });
 
   return NextResponse.json(created, { status: 201 });
@@ -168,6 +196,9 @@ export async function DELETE(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!requireSuperadmin(session.user.role)) {
     return NextResponse.json({ error: "Forbidden: Platform Superadmin access only" }, { status: 403 });
+  }
+  if (!canDeleteCompanies(session.user.email)) {
+    return NextResponse.json({ error: "Only the primary Platform Superadmin can delete customer companies." }, { status: 403 });
   }
 
   const parsed = deleteTenantSchema.safeParse(await req.json());

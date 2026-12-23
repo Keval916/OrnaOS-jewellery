@@ -28,7 +28,7 @@ export const LICENSE_AI_FEATURES = [
 
 export type LicenseModule = (typeof LICENSE_MODULES)[number];
 export type LicenseAiFeature = (typeof LICENSE_AI_FEATURES)[number];
-export type LicenseStatus = "VALID" | "EXPIRED" | "MISSING" | "INVALID" | "DEV_BYPASS";
+export type LicenseStatus = "VALID" | "EXPIRED" | "MISSING" | "INVALID" | "DEV_BYPASS" | "PLATFORM_MANAGED";
 
 export const licensePayloadSchema = z.object({
   version: z.literal(1),
@@ -161,6 +161,19 @@ export function resolveCompanyLicense(
   value: unknown,
   company: { id: string; name: string; installationId: string },
 ): LicenseVerification {
+  // Vercel hosts the multi-tenant SaaS deployment. Its platform superadmin
+  // grants modules through Company and User entitlement flags, so a separate
+  // offline signed license is not required for these managed tenants.
+  if (value == null && process.env.VERCEL === "1") {
+    return {
+      status: "PLATFORM_MANAGED",
+      modules: [...LICENSE_MODULES],
+      aiFeatures: [...LICENSE_AI_FEATURES],
+      maxUsers: null,
+      maxBranches: null,
+      payload: null,
+    };
+  }
   if (value == null && process.env.NODE_ENV !== "production") {
     return {
       status: "DEV_BYPASS",
