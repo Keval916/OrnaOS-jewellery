@@ -1,14 +1,8 @@
-import { execFile } from "child_process";
-import fs from "fs/promises";
-import path from "path";
-import { promisify } from "util";
 import { prisma } from "@/lib/prisma";
 import { computeInventoryAndSalesIntelligence } from "@/lib/ai/intelligence";
-import { getBackupRoot } from "@/lib/storage";
 import { D } from "@/lib/decimal";
 import { resolveCompanyLicense } from "@/lib/license";
-
-const execFileAsync = promisify(execFile);
+import { buildTenantBackup } from "@/lib/backup/tenant-export";
 
 function dayBucket(date = new Date()): string {
   return date.toISOString().slice(0, 10);
@@ -20,36 +14,19 @@ function quarterHourBucket(date = new Date()): string {
 }
 
 async function runDatabaseBackup(companyId: string, createdBy: string) {
-  const backupRoot = getBackupRoot();
-  await fs.mkdir(backupRoot, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const fileName = `ornaos-backup-${stamp}.sql`;
-  const filePath = path.join(backupRoot, fileName);
-
-  const pgBinDir = path.resolve(process.cwd(), process.env.PG_BIN_DIR || "./runtime/pgsql/bin");
-  const pgDumpExe = process.platform === "win32" ? path.join(pgBinDir, "pg_dump.exe") : "pg_dump";
-
-  try {
-    if (process.platform === "win32") await fs.access(pgDumpExe);
-    else await execFileAsync(pgDumpExe, ["--version"], { timeout: 10000 });
-    const rawDbUrl = process.env.DATABASE_URL || "postgresql://postgres:ornaos_local@localhost:5432/ornaos";
-    const dbUrl = rawDbUrl.split("?")[0];
-    await execFileAsync(pgDumpExe, [dbUrl, "-f", filePath], { timeout: 60000 });
-  } catch (error) {
-    await fs.rm(filePath, { force: true });
-    throw new Error(`Full PostgreSQL backup failed; no backup was recorded. ${error instanceof Error ? error.message : ""}`);
-  }
-
-  const stat = await fs.stat(filePath);
+  const archive = await buildTenantBackup(companyId);
+  const fileData = Uint8Array.from(archive.fileData);
   const record = await prisma.backupRecord.create({
     data: {
       companyId,
-      fileName,
-      filePath,
-      sizeBytes: BigInt(stat.size),
-      status: "PG_DUMP_COMPLETED",
+      fileName: archive.fileName,
+      filePath: `database://${archive.fileName}`,
+      fileData,
+      sizeBytes: BigInt(fileData.byteLength),
+      status: "TENANT_JSON_GZIP",
       createdBy,
     },
+    select: { id: true, companyId: true, fileName: true, sizeBytes: true, status: true, createdBy: true, createdAt: true },
   });
   return record;
 }

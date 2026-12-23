@@ -4,6 +4,7 @@ import { getActiveSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { writeAuditLog } from "@/lib/ledger";
 import { runDatabaseBackup } from "@/lib/worker/engine";
+import { buildTenantBackup } from "@/lib/backup/tenant-export";
 import { sanitizeAppTabSelection, type AppTabAccess } from "@/lib/permissions/tabs";
 import bcrypt from "bcryptjs";
 
@@ -19,7 +20,7 @@ export async function GET() {
   }
 
   const companyId = session.user.companyId;
-  const [company, users, stages, backups, auditLogs] = await Promise.all([
+  const [company, users, stages, backups, backupAccessRequests, auditLogs] = await Promise.all([
     prisma.company.findUnique({ where: { id: companyId } }),
     prisma.user.findMany({
       where: { companyId },
@@ -47,6 +48,16 @@ export async function GET() {
       where: { companyId },
       orderBy: { createdAt: "desc" },
       take: 10,
+      select: {
+        id: true, fileName: true, sizeBytes: true, status: true, createdBy: true, createdAt: true,
+        accessRequest: { select: { requestedById: true, status: true } },
+      },
+    }),
+    prisma.backupAccessRequest.findMany({
+      where: { companyId },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: { id: true, reason: true, status: true, reviewNote: true, reviewedAt: true, consumedAt: true, createdAt: true },
     }),
     prisma.auditLog.findMany({
       where: { companyId },
@@ -67,7 +78,14 @@ export async function GET() {
     company,
     users,
     stages,
-    backups: backups.map((b) => ({ ...b, sizeBytes: b.sizeBytes.toString() })),
+    backups: backups.map((b) => ({
+      id: b.id, fileName: b.fileName, sizeBytes: b.sizeBytes.toString(), status: b.status, createdBy: b.createdBy, createdAt: b.createdAt,
+      downloadable: b.status === "TENANT_JSON_GZIP" && (
+        session.user.role === "SUPERADMIN" ||
+        (b.accessRequest?.requestedById === session.user.id && b.accessRequest.status === "USED")
+      ),
+    })),
+    backupAccessRequests,
     auditLogs,
   });
 }
@@ -80,6 +98,7 @@ const updateCompanySchema = z.object({
     "DELETE_USER",
     "RESET_PASSWORD",
     "RUN_BACKUP",
+    "REQUEST_BACKUP_ACCESS",
     "UPDATE_STAGES",
   ]),
   name: z.string().optional(),
@@ -101,6 +120,7 @@ const updateCompanySchema = z.object({
   maxReturnWithoutApproval: z.number().min(0).optional(),
   rateLockAlertDaysBefore: z.number().int().min(1).max(60).optional(),
   userId: z.string().optional(),
+  reason: z.string().trim().min(10).max(1000).optional(),
   newPassword: z.string().min(8).max(128).optional(),
   user: z
     .object({
@@ -415,16 +435,80 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "RUN_BACKUP") {
-    const record = await runDatabaseBackup(companyId, session.user.name || "Owner");
-    await writeAuditLog(prisma, {
-      companyId,
-      userId: session.user.id,
-      action: "MANUAL_BACKUP",
-      entityType: "BackupRecord",
-      entityId: record.id,
-      summary: `Created database backup ${record.fileName}`,
-    });
-    return NextResponse.json({ backup: { ...record, sizeBytes: record.sizeBytes.toString() } });
+    try {
+      if (session.user.role === "SUPERADMIN") {
+        const record = await runDatabaseBackup(companyId, session.user.name || "Platform Superadmin");
+        await writeAuditLog(prisma, {
+          companyId, userId: session.user.id, action: "MANUAL_BACKUP", entityType: "BackupRecord", entityId: record.id,
+          summary: `Created tenant database backup ${record.fileName}`,
+        });
+        return NextResponse.json({ backup: { ...record, sizeBytes: record.sizeBytes.toString() } });
+      }
+
+      const request = await prisma.backupAccessRequest.findFirst({
+        where: { companyId, requestedById: session.user.id, status: "APPROVED" },
+        orderBy: { reviewedAt: "desc" },
+      });
+      if (!request) return NextResponse.json({ error: "Backup access must be approved by Platform Superadmin before creating a backup." }, { status: 403 });
+      const archive = await buildTenantBackup(companyId);
+      const fileData = Uint8Array.from(archive.fileData);
+      const result = await prisma.$transaction(async (tx) => {
+        const claimed = await tx.backupAccessRequest.updateMany({ where: { id: request.id, companyId, requestedById: session.user.id, status: "APPROVED" }, data: { status: "USED", consumedAt: new Date() } });
+        if (claimed.count !== 1) return null;
+        const backup = await tx.backupRecord.create({
+          data: {
+            companyId, fileName: archive.fileName, filePath: `database://${archive.fileName}`, fileData, accessRequestId: request.id,
+            sizeBytes: BigInt(fileData.byteLength), status: "TENANT_JSON_GZIP", createdBy: session.user.name || session.user.email || "Owner",
+          },
+          select: { id: true, companyId: true, fileName: true, sizeBytes: true, status: true, createdBy: true, createdAt: true },
+        });
+        await writeAuditLog(tx, {
+          companyId, userId: session.user.id, action: "MANUAL_BACKUP", entityType: "BackupRecord", entityId: backup.id,
+          summary: `Created approved tenant backup ${backup.fileName}`,
+        });
+        return backup;
+      }, { timeout: 120_000 });
+      if (!result) return NextResponse.json({ error: "This backup approval has already been used. Request access again for another backup." }, { status: 409 });
+      return NextResponse.json({ backup: { ...result, sizeBytes: result.sizeBytes.toString() } });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unexpected backup error.";
+      return NextResponse.json({ error: `Could not create the company-only backup. ${message}` }, { status: 500 });
+    }
+  }
+
+  if (d.action === "REQUEST_BACKUP_ACCESS") {
+    if (session.user.role !== "OWNER") {
+      return NextResponse.json({ error: "Only the customer Owner can request a company backup." }, { status: 403 });
+    }
+    if (!d.reason) return NextResponse.json({ error: "Please explain why you need this backup (at least 10 characters)." }, { status: 400 });
+    let result: { existing: { status: string } } | { created: { id: string; reason: string; status: string; createdAt: Date } };
+    try {
+      result = await prisma.$transaction(async (tx) => {
+        const existing = await tx.backupAccessRequest.findFirst({
+          where: { companyId, status: { in: ["PENDING", "APPROVED"] } },
+          orderBy: { createdAt: "desc" },
+        });
+        if (existing) return { existing };
+        const created = await tx.backupAccessRequest.create({
+          data: { companyId, requestedById: session.user.id, reason: d.reason!, status: "PENDING" },
+          select: { id: true, reason: true, status: true, createdAt: true },
+        });
+        await writeAuditLog(tx, {
+          companyId, userId: session.user.id, action: "REQUEST_BACKUP_ACCESS", entityType: "BackupAccessRequest", entityId: created.id,
+          summary: "Owner requested approval to create and download a company-only database backup",
+        });
+        return { created };
+      }, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P2034") {
+        return NextResponse.json({ error: "A backup request was submitted at the same time. Refresh this page to see its status." }, { status: 409 });
+      }
+      throw error;
+    }
+    if ("existing" in result) {
+      return NextResponse.json({ error: result.existing.status === "APPROVED" ? "A backup request is already approved. Create the backup before requesting again." : "A backup request is already awaiting Superadmin review." }, { status: 409 });
+    }
+    return NextResponse.json({ request: result.created }, { status: 201 });
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

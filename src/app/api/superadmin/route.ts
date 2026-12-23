@@ -56,6 +56,15 @@ export async function GET() {
   });
 
   const totalUsers = companies.reduce((sum, c) => sum + c._count.users, 0);
+  const backupAccessRequests = await prisma.backupAccessRequest.findMany({
+    where: { companyId: { not: session.user.companyId }, status: "PENDING" },
+    include: {
+      company: { select: { id: true, name: true } },
+      requestedBy: { select: { id: true, name: true, email: true } },
+    },
+    orderBy: { createdAt: "asc" },
+    take: 100,
+  });
   return NextResponse.json({
     canDeleteCompanies: canDeleteCompanies(session.user.email),
     companies: companies.map((c) => ({
@@ -70,6 +79,7 @@ export async function GET() {
               ? "MANUFACTURING_ONLY"
               : "CUSTOM",
     })),
+    backupAccessRequests,
     stats: {
       totalCompanies: companies.length,
       totalUsers,
@@ -150,12 +160,15 @@ export async function POST(req: Request) {
 const patchTenantSchema = z.object({
   companyId: z.string().min(1).optional(),
   userId: z.string().min(1).optional(),
+  backupAccessRequestId: z.string().min(1).optional(),
+  decision: z.enum(["APPROVED", "DENIED"]).optional(),
+  reviewNote: z.string().trim().max(500).optional(),
   allowedTabs: z.array(z.string()).optional(),
   name: z.string().min(2).optional(),
   enableShowroom: z.boolean().optional(),
   enableManufacturing: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
-}).refine((data) => Boolean(data.companyId) || Boolean(data.userId), "companyId or userId is required");
+}).refine((data) => Boolean(data.companyId) || Boolean(data.userId) || Boolean(data.backupAccessRequestId), "companyId, userId or backupAccessRequestId is required");
 
 export async function PATCH(req: Request) {
   const session = await getActiveSession();
@@ -169,7 +182,36 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { companyId, userId, allowedTabs, ...data } = parsed.data;
+  const { companyId, userId, allowedTabs, backupAccessRequestId, decision, reviewNote, ...data } = parsed.data;
+  if (backupAccessRequestId) {
+    if (!decision) return NextResponse.json({ error: "An approve or deny decision is required." }, { status: 400 });
+    const result = await prisma.$transaction(async (tx) => {
+      const request = await tx.backupAccessRequest.findFirst({
+        where: { id: backupAccessRequestId, companyId: { not: session.user.companyId }, status: "PENDING" },
+        select: { id: true, companyId: true, requestedById: true, reason: true, status: true },
+      });
+      if (!request) return null;
+      const updatedCount = await tx.backupAccessRequest.updateMany({
+        where: { id: request.id, status: "PENDING" },
+        data: { status: decision, reviewedById: session.user.id, reviewedAt: new Date(), reviewNote: reviewNote || null },
+      });
+      if (updatedCount.count !== 1) return null;
+      await tx.auditLog.create({
+        data: {
+          companyId: request.companyId,
+          userId: session.user.id,
+          action: decision === "APPROVED" ? "APPROVE_BACKUP_ACCESS" : "DENY_BACKUP_ACCESS",
+          entityType: "BackupAccessRequest",
+          entityId: request.id,
+          summary: `${decision === "APPROVED" ? "Approved" : "Denied"} Owner database backup request`,
+          metadata: { reviewNote: reviewNote || "" },
+        },
+      });
+      return request;
+    });
+    if (!result) return NextResponse.json({ error: "This request was already reviewed or no longer exists." }, { status: 409 });
+    return NextResponse.json({ ok: true, decision, requestId: result.id });
+  }
   if (userId) {
     if (!allowedTabs) return NextResponse.json({ error: "allowedTabs is required for user menu updates." }, { status: 400 });
     const target = await prisma.user.findFirst({

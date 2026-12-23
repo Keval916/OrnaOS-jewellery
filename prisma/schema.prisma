@@ -85,6 +85,7 @@ model Company {
   automationLogs      AutomationLog[]
   scannedDocuments    ScannedDocument[]
   backupRecords       BackupRecord[]
+  backupAccessRequests BackupAccessRequest[]
   licenseRecord       LicenseRecord?
   auditLogs           AuditLog[]
   hardwareDevices     HardwareDevice[]
@@ -136,6 +137,8 @@ model User {
   stageLogs           JobCardStageLog[]
   createdSales        SaleInvoice[]
   createdJobCards     JobCard[]
+  backupRequestsCreated BackupAccessRequest[] @relation("BackupRequestor")
+  backupRequestsReviewed BackupAccessRequest[] @relation("BackupReviewer")
 
   @@index([companyId])
 }
@@ -924,11 +927,34 @@ model BackupRecord {
   fileName   String
   filePath   String
   sizeBytes  BigInt
+  fileData   Bytes?
+  accessRequestId String? @unique
+  accessRequest BackupAccessRequest? @relation(fields: [accessRequestId], references: [id], onDelete: SetNull)
   status     String   @default("COMPLETED")
   createdBy  String
   createdAt  DateTime @default(now())
 
   @@index([companyId, createdAt])
+}
+
+model BackupAccessRequest {
+  id             String   @id @default(cuid())
+  companyId      String
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  requestedById  String
+  requestedBy    User     @relation("BackupRequestor", fields: [requestedById], references: [id], onDelete: Cascade)
+  reason         String
+  status         String   @default("PENDING") // PENDING, APPROVED, DENIED, USED
+  reviewedById   String?
+  reviewedBy     User?    @relation("BackupReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt     DateTime?
+  reviewNote     String?
+  consumedAt     DateTime?
+  createdAt      DateTime @default(now())
+  backupRecord   BackupRecord?
+
+  @@index([companyId, status, createdAt])
+  @@index([status, createdAt])
 }
 
 

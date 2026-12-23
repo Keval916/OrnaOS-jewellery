@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useState } from "react";
-import { Settings, Database, Users, ShieldCheck, KeyRound, History, Pencil, Lock, AlertTriangle } from "lucide-react";
+import { Settings, Database, Users, ShieldCheck, KeyRound, History, Pencil, Lock, AlertTriangle, Download } from "lucide-react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,16 @@ interface AuditRow {
   summary: string;
   createdAt: string;
   user: { name: string; email: string } | null;
+}
+
+interface BackupAccessRequest {
+  id: string;
+  reason: string;
+  status: string;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  consumedAt: string | null;
+  createdAt: string;
 }
 
 function formatBytes(raw: string): string {
@@ -69,7 +79,11 @@ export default function SettingsPage() {
   const canGrantManufacturing = isSuperadmin || Boolean(company?.enableManufacturing && actor.canUseManufacturing);
   const canGrantCad = isSuperadmin || Boolean(company?.enableManufacturing && actor.canUseManufacturing && actor.canUseCadDesign);
   const [users, setUsers] = useState<ManagedUser[]>([]);
-  const [backups, setBackups] = useState<Array<{ id: string; fileName: string; sizeBytes: string; status: string; createdAt: string }>>([]);
+  const [backups, setBackups] = useState<Array<{ id: string; fileName: string; sizeBytes: string; status: string; createdAt: string; downloadable?: boolean }>>([]);
+  const [backupAccessRequests, setBackupAccessRequests] = useState<BackupAccessRequest[]>([]);
+  const [requestBackupOpen, setRequestBackupOpen] = useState(false);
+  const [backupReason, setBackupReason] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditRow[]>([]);
   const [msg, setMsg] = useState("");
   const [errMsg, setErrMsg] = useState("");
@@ -120,6 +134,7 @@ export default function SettingsPage() {
       setCompany(d.company);
         setUsers(d.users || []);
         setBackups(d.backups || []);
+        setBackupAccessRequests(d.backupAccessRequests || []);
         setAuditLogs(d.auditLogs || []);
       } else {
         setLoadErr(typeof d.error === "string" ? d.error : `Failed to load settings (HTTP ${res.status}).`);
@@ -143,7 +158,7 @@ export default function SettingsPage() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setErrMsg(typeof data.error === "string" ? data.error : "Action failed. Check input requirements (min 8-char password).");
+      setErrMsg(typeof data.error === "string" ? data.error : `Action failed (HTTP ${res.status}). Please try again.`);
       return false;
     }
     setMsg(okMessage);
@@ -235,7 +250,41 @@ export default function SettingsPage() {
   }
 
   async function runBackupNow() {
-    await postJson({ action: "RUN_BACKUP" }, "Local PostgreSQL backup saved in /backups.");
+    await postJson({ action: "RUN_BACKUP" }, "Company-only backup created. Use Download to save the archive.");
+  }
+
+  async function requestBackupAccess(e: React.FormEvent) {
+    e.preventDefault();
+    setBackupBusy(true);
+    try {
+      const ok = await postJson({ action: "REQUEST_BACKUP_ACCESS", reason: backupReason }, "Backup access request sent to Platform Superadmin.");
+      if (ok) {
+        setBackupReason("");
+        setRequestBackupOpen(false);
+      }
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function downloadBackup(backup: (typeof backups)[number]) {
+    setErrMsg("");
+    try {
+      const res = await fetch(`/api/settings/backups/${encodeURIComponent(backup.id)}`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setErrMsg(typeof data.error === "string" ? data.error : `Could not download backup (HTTP ${res.status}).`);
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = backup.fileName;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setErrMsg("Unable to download the backup. Check your connection and try again.");
+    }
   }
 
   if (loadErr) {
@@ -815,11 +864,26 @@ export default function SettingsPage() {
         <TabsContent value="backups">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-1.5"><Database className="h-4 w-4 text-[#4F46E5]" /> Local Database Backups</CardTitle>
-              <CardDescription>Full PostgreSQL pg_dump files saved locally in /backups</CardDescription>
+              <CardTitle className="flex items-center gap-1.5"><Database className="h-4 w-4 text-[#4F46E5]" /> Company Database Backups</CardTitle>
+              <CardDescription>Archives contain this company&apos;s records only. Password hashes and licence records are excluded; Owner downloads require Superadmin approval.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
-              <Button onClick={runBackupNow}>Create Backup Now</Button>
+              {isSuperadmin ? (
+                <Button disabled={backupBusy} onClick={runBackupNow}>Create Company Backup</Button>
+              ) : (() => {
+                const pendingRequest = backupAccessRequests.find((request) => request.status === "PENDING");
+                const approvedRequest = backupAccessRequests.find((request) => request.status === "APPROVED");
+                if (approvedRequest) return <Button disabled={backupBusy} onClick={runBackupNow}>Create Approved Backup</Button>;
+                if (pendingRequest) return <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
+                  Backup request submitted on {new Date(pendingRequest.createdAt).toLocaleString("en-IN")}. Waiting for Platform Superadmin review.
+                </div>;
+                return <Button disabled={backupBusy} onClick={() => setRequestBackupOpen(true)}>Request Backup Access</Button>;
+              })()}
+              {!isSuperadmin && backupAccessRequests[0]?.status === "DENIED" && (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
+                  Latest request was denied{backupAccessRequests[0].reviewNote ? `: ${backupAccessRequests[0].reviewNote}` : "."} You can submit a new request with a reason.
+                </div>
+              )}
               <div className="space-y-2">
                 {backups.map((b) => (
                   <div key={b.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
@@ -828,12 +892,23 @@ export default function SettingsPage() {
                       <p className="text-slate-500">
                         {new Date(b.createdAt).toLocaleString("en-IN")} â€¢ {formatBytes(b.sizeBytes)}
                       </p>
+                      {!b.downloadable && <p className="mt-1 text-amber-700">{isSuperadmin ? "This legacy backup has no tenant-safe downloadable archive." : "Download is available only for a backup created after Superadmin approval."}</p>}
                     </div>
-                    <Badge variant="success">{b.status}</Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="success">{b.status}</Badge>
+                      {b.downloadable && <Button size="sm" variant="outline" onClick={() => void downloadBackup(b)}><Download className="h-3.5 w-3.5" /> Download</Button>}
+                    </div>
                   </div>
                 ))}
                 {backups.length === 0 && <p className="text-slate-400">No backups created yet.</p>}
               </div>
+              {!isSuperadmin && backupAccessRequests.length > 0 && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <p className="font-semibold text-slate-700">Latest access request: {backupAccessRequests[0].status}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-slate-600">{backupAccessRequests[0].reason}</p>
+                  {backupAccessRequests[0].reviewNote && <p className="mt-1 text-slate-500">Superadmin note: {backupAccessRequests[0].reviewNote}</p>}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -873,6 +948,34 @@ export default function SettingsPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={requestBackupOpen} onOpenChange={setRequestBackupOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Request Company Backup Access</DialogTitle>
+            <DialogDescription>Platform Superadmin approval is required before an archive can be created. The archive will contain only your company&apos;s records.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={requestBackupAccess} className="space-y-3">
+            <label className="block space-y-1 text-xs font-medium text-slate-700">
+              Reason for the backup
+              <textarea
+                className="min-h-28 w-full rounded-lg border border-slate-200 bg-white p-3 text-sm font-normal outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                minLength={10}
+                maxLength={1000}
+                required
+                value={backupReason}
+                onChange={(event) => setBackupReason(event.target.value)}
+                placeholder="Explain why you need a backup and how it will be used."
+              />
+              <span className="block text-[11px] font-normal text-slate-500">10 to 1000 characters ({backupReason.trim().length}/1000)</span>
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setRequestBackupOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={backupBusy || backupReason.trim().length < 10}>{backupBusy ? "Submitting..." : "Send Request"}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Edit User Modal */}
       <Dialog open={Boolean(editUser)} onOpenChange={() => setEditUser(null)}>

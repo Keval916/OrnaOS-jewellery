@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2, Copy, Download } from "lucide-react";
+import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2, Copy, Download, Database } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +35,15 @@ interface TenantRow {
   }>;
 }
 
+interface BackupAccessRequestRow {
+  id: string;
+  reason: string;
+  status: string;
+  createdAt: string;
+  company: { id: string; name: string };
+  requestedBy: { id: string; name: string; email: string };
+}
+
 function getOwnerAvailableTabs(company: TenantRow, owner?: TenantRow["users"][number]) {
   return filterAppTabs(ALL_APP_TABS, {
     enableShowroom: company.enableShowroom,
@@ -48,6 +57,7 @@ function getOwnerAvailableTabs(company: TenantRow, owner?: TenantRow["users"][nu
 
 export default function SuperadminPage() {
   const [companies, setCompanies] = useState<TenantRow[]>([]);
+  const [backupRequests, setBackupRequests] = useState<BackupAccessRequestRow[]>([]);
   const [canDeleteCompanies, setCanDeleteCompanies] = useState(false);
   const [stats, setStats] = useState<{ totalCompanies: number; totalUsers: number; combinedCount: number; showroomOnlyCount: number; mfgOnlyCount: number } | null>(null);
   const [denied, setDenied] = useState(false);
@@ -77,6 +87,7 @@ export default function SuperadminPage() {
     if (res.ok) {
       const data = await res.json();
       setCompanies(data.companies || []);
+      setBackupRequests(data.backupAccessRequests || []);
       setCanDeleteCompanies(data.canDeleteCompanies === true);
       setStats(data.stats || null);
     }
@@ -159,6 +170,28 @@ export default function SuperadminPage() {
         return;
       }
       setMsg(`Updated module access for ${company.name}.`);
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function decideBackupRequest(request: BackupAccessRequestRow, decision: "APPROVED" | "DENIED") {
+    setSaving(true);
+    setErr("");
+    setMsg("");
+    try {
+      const res = await fetch("/api/superadmin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ backupAccessRequestId: request.id, decision }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(typeof json.error === "string" ? json.error : "Could not review the backup request.");
+        return;
+      }
+      setMsg(`${decision === "APPROVED" ? "Approved" : "Denied"} the backup request for ${request.company.name}.`);
       await load();
     } finally {
       setSaving(false);
@@ -284,6 +317,30 @@ export default function SuperadminPage() {
         <div className="flex items-center gap-2 bg-red-50 px-3 py-2 border border-red-200 rounded-lg text-red-700 text-xs">
           <AlertTriangle className="w-4 h-4" /> {err}
         </div>
+      )}
+
+      {backupRequests.length > 0 && (
+        <Card className="border-amber-200">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-1.5 text-sm"><Database className="w-4 h-4 text-[#C9A35C]" /> Company Backup Access Requests ({backupRequests.length})</CardTitle>
+            <CardDescription className="text-xs">Owners need approval before they can create and download a company-only database archive.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {backupRequests.map((request) => (
+              <div key={request.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-slate-200 p-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="font-semibold text-slate-900">{request.company.name} · {request.requestedBy.name} ({request.requestedBy.email})</p>
+                  <p className="whitespace-pre-wrap text-slate-700">{request.reason}</p>
+                  <p className="text-[11px] text-slate-500">Requested {new Date(request.createdAt).toLocaleString("en-IN")}</p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button size="sm" disabled={saving} onClick={() => void decideBackupRequest(request, "APPROVED")}>Approve</Button>
+                  <Button size="sm" variant="outline" disabled={saving} className="border-red-200 text-red-700 hover:bg-red-50" onClick={() => void decideBackupRequest(request, "DENIED")}>Deny</Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
       )}
 
       <div className="gap-4 grid grid-cols-1 lg:grid-cols-12">
