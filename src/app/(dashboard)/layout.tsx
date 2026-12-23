@@ -10,8 +10,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const isKarigar = session.user.role === "KARIGAR";
-  const isOwner = session.user.role === "OWNER" || session.user.role === "SUPERADMIN";
-
   return (
     <AppShell
       user={{
@@ -24,7 +22,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
         aiEnabled: session.user.aiEnabled,
         showShowroom: !isKarigar && hasModuleAccess(session.user, "SHOWROOM"),
         showManufacturing: hasModuleAccess(session.user, "MANUFACTURING"),
-        showCadDesign: isOwner || Boolean(session.user.canUseCadDesign),
+        showCadDesign: session.user.role === "SUPERADMIN" ||
+          (hasModuleAccess(session.user, "MANUFACTURING") && Boolean(session.user.canUseCadDesign)),
         allowedTabs: session.user.allowedTabs ?? [],
         showReports: !isKarigar && hasModuleAccess(session.user, "REPORTS"),
         showAccounts: ["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role) && hasModuleAccess(session.user, "ACCOUNTS"),

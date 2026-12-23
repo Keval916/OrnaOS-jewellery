@@ -283,7 +283,7 @@ export default function SettingsPage() {
       <Tabs defaultValue="users">
         <TabsList>
           <TabsTrigger value="users">Users &amp; Passwords ({users.length})</TabsTrigger>
-          <TabsTrigger value="matrix">Super Admin Module Access Matrix</TabsTrigger>
+          <TabsTrigger value="matrix">{isSuperadmin ? "Superadmin Access Matrix" : "Module Access Matrix"}</TabsTrigger>
           <TabsTrigger value="company">{isSuperadmin ? "Company & Modules" : "Company Profile"}</TabsTrigger>
           <TabsTrigger value="backups">Backups ({backups.length})</TabsTrigger>
           <TabsTrigger value="audit">Audit Log ({auditLogs.length})</TabsTrigger>
@@ -293,11 +293,11 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-[#4F46E5]" /> Super Admin (Owner) Module Access Matrix
+                <ShieldCheck className="h-4 w-4 text-[#4F46E5]" />
+                {isSuperadmin ? "Superadmin Module Access Matrix" : "Module Access Matrix"}
               </CardTitle>
               <CardDescription>
-                Manage access across all 3 core modules â€” Showroom, Workshop / Manufacturing, and Sales &amp; Billing â€”
-                for every role (Owner, Manager, Salesperson, Karigar, Accountant). Owner always retains full Super Admin authority.
+                View and manage each account’s assigned modules. Company-level module access also applies to every account in this company.
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto text-xs">
@@ -316,6 +316,10 @@ export default function SettingsPage() {
                 <tbody className="divide-y divide-slate-100">
                   {users.map((u) => {
                     const isOwner = u.role === "OWNER";
+                    const isPlatformSuperadmin = u.role === "SUPERADMIN";
+                    const showroomGranted = isPlatformSuperadmin || Boolean(company.enableShowroom && u.canUseShowroom);
+                    const workshopGranted = isPlatformSuperadmin || Boolean(company.enableManufacturing && u.canUseManufacturing);
+                    const cadGranted = isPlatformSuperadmin || Boolean(company.enableManufacturing && u.canUseManufacturing && u.canUseCadDesign);
                     return (
                       <tr key={u.id} className="hover:bg-slate-50/60">
                         <td className="py-3 pr-4">
@@ -324,13 +328,13 @@ export default function SettingsPage() {
                         </td>
                         <td className="py-3 pr-4">
                           <Badge variant={isOwner ? "gold" : "secondary"}>
-                            {isOwner ? "SUPER ADMIN (OWNER)" : u.role}
+                            {u.role}
                           </Badge>
                         </td>
                         <td className="py-3 text-center">
                           <Switch
-                            checked={isOwner ? true : u.canUseShowroom}
-                            disabled={isOwner}
+                            checked={showroomGranted}
+                            disabled={isOwner || isPlatformSuperadmin || !company.enableShowroom}
                             onCheckedChange={(v) =>
                               void postJson(
                                 { action: "UPDATE_USER", userId: u.id, userPatch: { canUseShowroom: v } },
@@ -341,8 +345,8 @@ export default function SettingsPage() {
                         </td>
                         <td className="py-3 text-center">
                           <Switch
-                            checked={isOwner ? true : u.canUseManufacturing}
-                            disabled={isOwner}
+                            checked={workshopGranted}
+                            disabled={isOwner || isPlatformSuperadmin || !company.enableManufacturing}
                             onCheckedChange={(v) =>
                               void postJson(
                                 { action: "UPDATE_USER", userId: u.id, userPatch: { canUseManufacturing: v } },
@@ -353,8 +357,8 @@ export default function SettingsPage() {
                         </td>
                         <td className="py-3 text-center">
                           <Switch
-                            checked={isOwner ? true : u.canUseCadDesign}
-                            disabled={isOwner}
+                            checked={cadGranted}
+                            disabled={isOwner || isPlatformSuperadmin || !company.enableManufacturing || !u.canUseManufacturing}
                             onCheckedChange={(v) =>
                               void postJson(
                                 { action: "UPDATE_USER", userId: u.id, userPatch: { canUseCadDesign: v } },
@@ -365,8 +369,8 @@ export default function SettingsPage() {
                         </td>
                         <td className="py-3 text-center">
                           <Switch
-                            checked={isOwner ? true : u.canApproveSensitive}
-                            disabled={isOwner}
+                            checked={isPlatformSuperadmin || u.canApproveSensitive}
+                            disabled={isOwner || isPlatformSuperadmin}
                             onCheckedChange={(v) =>
                               void postJson(
                                 { action: "UPDATE_USER", userId: u.id, userPatch: { canApproveSensitive: v } },
@@ -378,7 +382,7 @@ export default function SettingsPage() {
                         <td className="py-3 text-center">
                           <Switch
                             checked={u.isActive}
-                            disabled={isOwner}
+                            disabled={isOwner || isPlatformSuperadmin}
                             onCheckedChange={(v) =>
                               void postJson(
                                 { action: "UPDATE_USER", userId: u.id, userPatch: { isActive: v } },
