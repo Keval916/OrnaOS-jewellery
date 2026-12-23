@@ -1,6 +1,7 @@
 import { createPrivateKey, createPublicKey, randomBytes, sign, type KeyObject } from "node:crypto";
 import {
   LICENSE_AI_FEATURES,
+  LICENSE_MODULES,
   canonicalLicensePayload,
   getLicenseKeyId,
   licensePayloadSchema,
@@ -15,9 +16,6 @@ export type LicenseCompanyInput = {
   id: string;
   name: string;
   installationId: string;
-  enableShowroom: boolean;
-  enableManufacturing: boolean;
-  aiEnabled: boolean;
 };
 
 // Limits written into every generated licence. Change here if plans differ.
@@ -25,25 +23,11 @@ const DEFAULT_MAX_USERS = 25;
 const DEFAULT_MAX_BRANCHES = 1;
 
 /**
- * Builds the licence payload from the company's current entitlements.
+ * Builds the licence payload for a company. The licence always carries the full module and AI list;
+ * the owner chooses which menus each user sees inside their own dashboard.
  * Each call gets a new licenseId and issuedAt, so every licence is unique.
  */
 export function buildCompanyLicensePayload(company: LicenseCompanyInput, now: Date = new Date()): LicensePayload {
-  if (!company.enableShowroom && !company.enableManufacturing) {
-    throw new LicenseIssueError("Enable Showroom or Manufacturing for this company before generating a licence.");
-  }
-
-  const edition = company.enableShowroom && company.enableManufacturing
-    ? "COMPLETE"
-    : company.enableShowroom
-      ? "SHOWROOM"
-      : "MANUFACTURING";
-
-  const modules: string[] = ["CORE", "INVENTORY", "ACCOUNTS", "REPORTS"];
-  if (company.enableShowroom) modules.push("SHOWROOM");
-  if (company.enableManufacturing) modules.push("MANUFACTURING", "KARIGAR", "CAD_DESIGN");
-  if (company.aiEnabled) modules.push("AI_ASSISTANT", "AI_VOICE", "AI_AUTOMATION", "AI_VISION");
-
   const stamp = now.toISOString().slice(0, 10).replace(/-/g, "");
   const suffix = randomBytes(4).toString("hex").toUpperCase();
 
@@ -53,9 +37,9 @@ export function buildCompanyLicensePayload(company: LicenseCompanyInput, now: Da
     customerId: company.id,
     companyId: company.id,
     companyName: company.name,
-    edition,
-    modules,
-    aiFeatures: company.aiEnabled ? [...LICENSE_AI_FEATURES] : [],
+    edition: "COMPLETE",
+    modules: [...LICENSE_MODULES],
+    aiFeatures: [...LICENSE_AI_FEATURES],
     maxUsers: DEFAULT_MAX_USERS,
     maxBranches: DEFAULT_MAX_BRANCHES,
     installationId: company.installationId,

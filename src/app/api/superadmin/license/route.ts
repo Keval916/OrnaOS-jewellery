@@ -17,14 +17,7 @@ export async function GET(req: Request) {
 
   const company = await prisma.company.findUnique({
     where: { id: companyId },
-    select: {
-      id: true,
-      name: true,
-      installationId: true,
-      enableShowroom: true,
-      enableManufacturing: true,
-      aiEnabled: true,
-    },
+    select: { id: true, name: true, installationId: true },
   });
   if (!company) return NextResponse.json({ error: "Company not found" }, { status: 404 });
 
