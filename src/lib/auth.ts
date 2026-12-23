@@ -226,6 +226,8 @@ export async function getActiveSession() {
         enableShowroom: true,
         enableManufacturing: true,
         aiEnabled: true,
+        manualModules: true,
+        manualAiFeatures: true,
         primaryColor: true,
         accentColor: true,
         tagline: true,
@@ -267,11 +269,11 @@ export async function getActiveSession() {
         maxBranches: null,
         payload: null,
       }
-    : resolveCompanyLicense(licenseEnvelope, {
-        id: company.id,
-        name: company.name,
-        installationId: company.installationId,
-      });
+    : resolveCompanyLicense(
+        licenseEnvelope,
+        { id: company.id, name: company.name, installationId: company.installationId },
+        { modules: company.manualModules, aiFeatures: company.manualAiFeatures },
+      );
   return {
     ...session,
     user: {

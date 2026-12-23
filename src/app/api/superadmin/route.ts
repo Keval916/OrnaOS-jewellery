@@ -3,6 +3,8 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { getActiveSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { writeAuditLog } from "@/lib/ledger";
+import { LICENSE_AI_FEATURES, LICENSE_MODULES } from "@/lib/license";
 
 function requireSuperadmin(role?: string) {
   return role === "SUPERADMIN";
@@ -22,6 +24,8 @@ export async function GET() {
       installationId: true,
       name: true,
       city: true,
+      manualModules: true,
+      manualAiFeatures: true,
       phone: true,
       gstNumber: true,
       enableShowroom: true,
@@ -106,6 +110,9 @@ export async function POST(req: Request) {
         enableShowroom,
         enableManufacturing,
         aiEnabled: true,
+        // Owner starts with every menu; the Platform Superadmin can untick any of them.
+        manualModules: [...LICENSE_MODULES],
+        manualAiFeatures: [...LICENSE_AI_FEATURES],
       },
     });
     const owner = await tx.user.create({
@@ -135,6 +142,8 @@ const patchTenantSchema = z.object({
   enableShowroom: z.boolean().optional(),
   enableManufacturing: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
+  manualModules: z.array(z.enum(LICENSE_MODULES)).max(LICENSE_MODULES.length).optional(),
+  manualAiFeatures: z.array(z.enum(LICENSE_AI_FEATURES)).max(LICENSE_AI_FEATURES.length).optional(),
 });
 
 export async function PATCH(req: Request) {
@@ -154,6 +163,21 @@ export async function PATCH(req: Request) {
     where: { id: companyId },
     data,
   });
+
+  if (data.manualModules !== undefined || data.manualAiFeatures !== undefined) {
+    await writeAuditLog(prisma, {
+      companyId,
+      userId: session.user.id,
+      action: "SUPERADMIN_UPDATE_MENU_ACCESS",
+      entityType: "Company",
+      entityId: companyId,
+      summary: "Platform Superadmin updated menu access for this company",
+      metadata: {
+        modules: data.manualModules ?? null,
+        aiFeatures: data.manualAiFeatures ?? null,
+      },
+    });
+  }
   return NextResponse.json({ company });
 }
 
