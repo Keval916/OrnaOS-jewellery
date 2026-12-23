@@ -3,6 +3,8 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { getActiveSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { LICENSE_AI_FEATURES, LICENSE_MODULES } from "@/lib/license-modules";
+import { writeAuditLog } from "@/lib/ledger";
 
 function requireSuperadmin(role?: string) {
   return role === "SUPERADMIN";
@@ -27,6 +29,8 @@ export async function GET() {
       enableShowroom: true,
       enableManufacturing: true,
       aiEnabled: true,
+      manualModules: true,
+      manualAiFeatures: true,
       createdAt: true,
       _count: { select: { users: true } },
       users: {
@@ -136,6 +140,8 @@ const patchTenantSchema = z.object({
   enableShowroom: z.boolean().optional(),
   enableManufacturing: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
+  manualModules: z.array(z.enum(LICENSE_MODULES)).optional(),
+  manualAiFeatures: z.array(z.enum(LICENSE_AI_FEATURES)).optional(),
 });
 
 export async function PATCH(req: Request) {
@@ -155,6 +161,16 @@ export async function PATCH(req: Request) {
     where: { id: companyId },
     data,
   });
+  if (data.manualModules !== undefined || data.manualAiFeatures !== undefined) {
+    await writeAuditLog(prisma, {
+      companyId,
+      userId: session.user.id,
+      action: "SUPERADMIN_UPDATE_MENU_ACCESS",
+      entityType: "Company",
+      entityId: companyId,
+      summary: `Menus [${(data.manualModules ?? []).join(", ")}] AI [${(data.manualAiFeatures ?? []).join(", ")}]`,
+    });
+  }
   return NextResponse.json({ company });
 }
 

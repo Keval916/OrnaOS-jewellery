@@ -1,34 +1,12 @@
 import { createHash, createPublicKey, verify as verifySignature, type KeyObject } from "node:crypto";
 import { z } from "zod";
 
-export const LICENSE_MODULES = [
-  "CORE",
-  "SHOWROOM",
-  "MANUFACTURING",
-  "KARIGAR",
-  "INVENTORY",
-  "ACCOUNTS",
-  "REPORTS",
-  "CAD_DESIGN",
-  "AI_ASSISTANT",
-  "AI_VOICE",
-  "AI_AUTOMATION",
-  "AI_VISION",
-] as const;
+export { LICENSE_AI_FEATURES, LICENSE_MODULES } from "./license-modules";
+export type { LicenseAiFeature, LicenseModule } from "./license-modules";
+import { LICENSE_AI_FEATURES, LICENSE_MODULES } from "./license-modules";
+import type { LicenseAiFeature, LicenseModule } from "./license-modules";
 
-export const LICENSE_AI_FEATURES = [
-  "AI_TEXT",
-  "AI_VOICE_INPUT",
-  "AI_VOICE_OUTPUT",
-  "AI_AUTOMATION",
-  "AI_VISION",
-  "AI_CAD_GENERATION",
-  "AI_ADVANCED_ANALYTICS",
-] as const;
-
-export type LicenseModule = (typeof LICENSE_MODULES)[number];
-export type LicenseAiFeature = (typeof LICENSE_AI_FEATURES)[number];
-export type LicenseStatus = "VALID" | "EXPIRED" | "MISSING" | "INVALID" | "DEV_BYPASS";
+export type LicenseStatus = "VALID" | "EXPIRED" | "MISSING" | "INVALID" | "DEV_BYPASS" | "MANUAL";
 
 export const licensePayloadSchema = z.object({
   version: z.literal(1),
@@ -160,12 +138,23 @@ export function verifyCompanyLicense(
 export function resolveCompanyLicense(
   value: unknown,
   company: { id: string; name: string; installationId: string },
+  manual?: { modules: string[]; aiFeatures: string[] },
 ): LicenseVerification {
   if (value == null && process.env.NODE_ENV !== "production") {
     return {
       status: "DEV_BYPASS",
       modules: [...LICENSE_MODULES],
       aiFeatures: [...LICENSE_AI_FEATURES],
+      maxUsers: null,
+      maxBranches: null,
+      payload: null,
+    };
+  }
+  if (value == null && manual && (manual.modules.length > 0 || manual.aiFeatures.length > 0)) {
+    return {
+      status: "MANUAL",
+      modules: manual.modules.filter((m): m is LicenseModule => (LICENSE_MODULES as readonly string[]).includes(m)),
+      aiFeatures: manual.aiFeatures.filter((f): f is LicenseAiFeature => (LICENSE_AI_FEATURES as readonly string[]).includes(f)),
       maxUsers: null,
       maxBranches: null,
       payload: null,

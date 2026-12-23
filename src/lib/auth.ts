@@ -224,6 +224,8 @@ export async function getActiveSession() {
         enableShowroom: true,
         enableManufacturing: true,
         aiEnabled: true,
+        manualModules: true,
+        manualAiFeatures: true,
         primaryColor: true,
         accentColor: true,
         tagline: true,
@@ -255,11 +257,11 @@ export async function getActiveSession() {
   const licenseEnvelope = licenseRecord
     ? { keyId: licenseRecord.keyId, payload: licenseRecord.payload, signature: licenseRecord.signature }
     : null;
-  const license = resolveCompanyLicense(licenseEnvelope, {
-    id: company.id,
-    name: company.name,
-    installationId: company.installationId,
-  });
+  const license = resolveCompanyLicense(
+    licenseEnvelope,
+    { id: company.id, name: company.name, installationId: company.installationId },
+    { modules: company.manualModules, aiFeatures: company.manualAiFeatures },
+  );
   return {
     ...session,
     user: {
