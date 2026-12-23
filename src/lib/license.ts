@@ -28,7 +28,7 @@ export const LICENSE_AI_FEATURES = [
 
 export type LicenseModule = (typeof LICENSE_MODULES)[number];
 export type LicenseAiFeature = (typeof LICENSE_AI_FEATURES)[number];
-export type LicenseStatus = "VALID" | "EXPIRED" | "MISSING" | "INVALID" | "DEV_BYPASS";
+export type LicenseStatus = "VALID" | "EXPIRED" | "MISSING" | "INVALID" | "DEV_BYPASS" | "PLATFORM";
 
 export const licensePayloadSchema = z.object({
   version: z.literal(1),
