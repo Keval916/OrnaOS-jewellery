@@ -110,6 +110,15 @@ model Company {
   stockTransfers      StockTransfer[]
   rfidTags            RfidTag[]
   approvalRequests    ApprovalRequest[]
+  goldWalletEntries   GoldWalletEntry[]
+  goldMeltBatches     GoldMeltBatch[]
+  goldLineageLinks    GoldLineageLink[]
+  trayCountSessions   TrayCountSession[]
+  showroomVisits      ShowroomVisit[]
+  familyGiftPlans     FamilyGiftPlan[]
+  stoneCertificates   StoneCertificate[]
+  karigarRouteAssignments KarigarRouteAssignment[]
+  publicBookingToken  String? @unique
 }
 
 model User {
@@ -273,6 +282,7 @@ model Product {
   wastagePct       Decimal          @default(0) @db.Decimal(7, 4)
   huidCode         String?
   locationTray     String?
+  inventoryCostInr Decimal?         @db.Decimal(14, 2)
   stockQty         Int              @default(1)
   reorderLevel     Int              @default(1)
   status           ProductStatus    @default(IN_STOCK)
@@ -289,6 +299,8 @@ model Product {
   movements        InventoryMovement[]
   saleItems        SaleItem[]
   purchaseItems    PurchaseItem[]
+  goldLineageLinks GoldLineageLink[]
+  stoneCertificates StoneCertificate[]
 
   @@unique([companyId, code])
   @@unique([companyId, barcodeValue])
@@ -351,6 +363,9 @@ model Customer {
   exchanges    OldGoldExchange[]
   payments     PaymentRecord[]
   loyaltyEntries LoyaltyTransaction[]
+  goldWalletEntries GoldWalletEntry[]
+  familyGiftPlans FamilyGiftPlan[]
+  showroomVisits ShowroomVisit[]
 
   @@index([companyId, phone])
 }
@@ -390,6 +405,9 @@ model SaleInvoice {
   discountAmount Decimal  @default(0) @db.Decimal(14, 2)
   gstAmount      Decimal  @default(0) @db.Decimal(14, 2)
   oldGoldCredit  Decimal  @default(0) @db.Decimal(14, 2)
+  walletGramsUsed Decimal @default(0) @db.Decimal(14, 4)
+  walletRatePerGram Decimal @default(0) @db.Decimal(14, 2)
+  walletMakingWaived Boolean @default(false)
   grandTotal     Decimal  @db.Decimal(14, 2)
   paidAmount     Decimal  @db.Decimal(14, 2)
   balanceDue     Decimal  @default(0) @db.Decimal(14, 2)
@@ -403,6 +421,7 @@ model SaleInvoice {
   items          SaleItem[]
   returns        SalesReturn[]
   oldGold        OldGoldExchange[]
+  walletEntries  GoldWalletEntry[]
 
   @@unique([companyId, invoiceNo])
   @@index([companyId, soldAt])
@@ -462,6 +481,8 @@ model OldGoldExchange {
   creditValue    Decimal      @db.Decimal(14, 2)
   receivedBy     String
   createdAt      DateTime     @default(now())
+  goldLineageLinks GoldLineageLink[]
+  walletEntries  GoldWalletEntry[]
 
   @@unique([companyId, exchangeNo])
 }
@@ -653,6 +674,8 @@ model Karigar {
   jobCards        JobCard[]
   movements       MaterialMovement[]
   scrapRecoveries ScrapRecovery[]
+  stageLogs       JobCardStageLog[]
+  routeAssignments KarigarRouteAssignment[]
 
   @@unique([companyId, code])
   @@index([companyId, isActive])
@@ -735,6 +758,7 @@ model JobCard {
   stageLogs         JobCardStageLog[]
   movements         MaterialMovement[]
   scrapRecoveries   ScrapRecovery[]
+  routeAssignments KarigarRouteAssignment[]
 
   @@unique([companyId, jobCardNo])
   @@unique([companyId, barcodeValue])
@@ -749,6 +773,8 @@ model JobCardStageLog {
   toStage        String
   workerId       String
   worker         User     @relation(fields: [workerId], references: [id])
+  karigarId      String?
+  karigar        Karigar? @relation(fields: [karigarId], references: [id])
   incomingWtG    Decimal  @db.Decimal(14, 4)
   outgoingWtG    Decimal  @db.Decimal(14, 4)
   scrapWtG       Decimal  @default(0) @db.Decimal(14, 4)
@@ -1483,6 +1509,7 @@ model Branch {
 
   outgoingTransfers StockTransfer[] @relation("FromBranch")
   incomingTransfers StockTransfer[] @relation("ToBranch")
+  goldWalletEntries GoldWalletEntry[]
 
   @@unique([companyId, code])
   @@index([companyId])
@@ -1536,6 +1563,169 @@ model RfidTag {
 
   @@unique([companyId, epcCode])
   @@index([companyId, status, counterZone])
+}
+
+// Append-only customer fine-gold wallet. Positive fineGrams are credits and
+// negative values are redemptions; rates are captured when an entry is posted.
+model GoldWalletEntry {
+  id                String   @id @default(cuid())
+  companyId         String
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customerId        String
+  customer          Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  branchId          String?
+  branch            Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  sourceExchangeId  String?  @unique
+  sourceExchange    OldGoldExchange? @relation(fields: [sourceExchangeId], references: [id], onDelete: Restrict)
+  saleInvoiceId     String?
+  saleInvoice       SaleInvoice? @relation(fields: [saleInvoiceId], references: [id], onDelete: Restrict)
+  entryType         String   // OLD_GOLD_CREDIT, SALE_REDEMPTION, ADJUSTMENT, REFUND
+  fineGrams         Decimal  @db.Decimal(14, 4)
+  ratePerGram24k    Decimal  @db.Decimal(14, 2)
+  valueInr          Decimal  @db.Decimal(14, 2)
+  makingChargeWaived Boolean @default(false)
+  note              String?
+  createdBy         String
+  createdAt         DateTime @default(now())
+
+  @@index([companyId, customerId, createdAt])
+}
+
+model GoldMeltBatch {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  batchCode String
+  notes     String?
+  createdBy String
+  createdAt DateTime @default(now())
+  links     GoldLineageLink[]
+
+  @@unique([companyId, batchCode])
+  @@index([companyId, createdAt])
+}
+
+// One row ties a measured fine-gold allocation from a customer exchange to a
+// product. Multiple rows can describe mixed batches without claiming a whole
+// item came from one source.
+model GoldLineageLink {
+  id                String          @id @default(cuid())
+  companyId         String
+  company           Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  batchId           String
+  batch             GoldMeltBatch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  sourceExchangeId  String
+  sourceExchange    OldGoldExchange @relation(fields: [sourceExchangeId], references: [id], onDelete: Restrict)
+  productId         String
+  product           Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  fineGrams         Decimal         @db.Decimal(14, 4)
+  certificateToken  String          @unique @default(cuid())
+  createdBy         String
+  createdAt         DateTime        @default(now())
+
+  @@index([companyId, sourceExchangeId])
+  @@index([companyId, productId])
+}
+
+model TrayCountSession {
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  trayCode      String
+  phase         String   // OPEN, CLOSE
+  expectedCount Int
+  observedCount Int
+  imageData     Bytes?
+  modelVersion  String?
+  confidence    Decimal? @db.Decimal(5, 2)
+  mismatch      Boolean
+  reviewedAt    DateTime?
+  createdBy     String
+  createdAt     DateTime @default(now())
+
+  @@index([companyId, trayCode, createdAt])
+}
+
+model ShowroomVisit {
+  id             String   @id @default(cuid())
+  companyId      String
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName   String
+  customerPhone  String
+  startsAt       DateTime
+  endsAt         DateTime
+  productIds     String[] @default([])
+  productSnapshot Json
+  lockedTotalInr Decimal  @db.Decimal(14, 2)
+  status         String   @default("BOOKED") // BOOKED, PREPARING, ARRIVED, COMPLETED, CANCELLED
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([companyId, startsAt])
+  @@index([companyId, startsAt, status])
+  @@index([companyId, customerPhone])
+}
+
+model FamilyGiftPlan {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  personName   String
+  relationship String
+  occasion     String
+  occasionAt   DateTime
+  budgetInr    Decimal  @db.Decimal(14, 2)
+  preferences  String[] @default([])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([companyId, occasionAt])
+}
+
+model KarigarRouteAssignment {
+  id         String   @id @default(cuid())
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  jobCardId  String
+  jobCard    JobCard  @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  karigarId  String
+  karigar    Karigar  @relation(fields: [karigarId], references: [id], onDelete: Restrict)
+  stageKey   String
+  score      Decimal  @db.Decimal(7, 3)
+  reason     String
+  createdBy  String
+  createdAt  DateTime @default(now())
+
+  @@index([companyId, stageKey, createdAt])
+}
+
+model StoneCertificate {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  labName         String?
+  certificateNo   String?
+  carat           Decimal? @db.Decimal(9, 3)
+  colorGrade      String?
+  clarityGrade    String?
+  cutGrade        String?
+  shape           String?
+  rawOcrText      String
+  imageData       Bytes?
+  ocrConfidence   Decimal? @db.Decimal(5, 2)
+  verifiedBy      String?
+  verifiedAt      DateTime?
+  createdBy       String
+  createdAt       DateTime @default(now())
+
+  @@index([companyId, certificateNo])
+  @@index([companyId, colorGrade, clarityGrade, cutGrade])
 }
 
 model ApprovalRequest {

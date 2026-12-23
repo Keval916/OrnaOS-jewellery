@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { D, calculateJewelleryPrice, toFineWeight } from "@/lib/decimal";
 import { generateDocNo } from "@/lib/utils";
 import { appendFinancialLedger, appendMetalLedger, writeAuditLog } from "@/lib/ledger";
+import { Prisma } from "@prisma/client";
 
 export async function GET() {
   const session = await getActiveSession();
@@ -61,6 +62,7 @@ const createSaleSchema = z.object({
     })
     .optional()
     .nullable(),
+  walletRedemption: z.object({ fineGrams: z.number().positive().max(100000), waiveMakingCharges: z.boolean().default(false) }).optional().nullable(),
   returnData: z
     .object({
       saleInvoiceId: z.string(),
@@ -224,6 +226,9 @@ export async function POST(req: Request) {
 
   const company = await prisma.company.findUnique({ where: { id: companyId } });
   const gstPct = Number(company?.defaultGstPct ?? 3);
+  if (d.walletRedemption && !d.customerId) {
+    return NextResponse.json({ error: "Select a customer before redeeming fine grams from their wallet." }, { status: 400 });
+  }
 
   try {
     const invoice = await prisma.$transaction(async (tx) => {
@@ -235,6 +240,20 @@ export async function POST(req: Request) {
       if (d.customerId) {
         const customer = await tx.customer.findFirst({ where: { id: d.customerId, companyId }, select: { id: true } });
         if (!customer) throw new Error("Customer not found");
+      }
+      let walletGrams = D(0);
+      let walletValueInr = D(0);
+      let walletRatePerGram = D(0);
+      if (d.walletRedemption) {
+        // Lock the customer row so concurrent invoices cannot spend the same grams.
+        await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Customer" WHERE "id" = ${d.customerId!} AND "companyId" = ${companyId} FOR UPDATE`);
+        const balance = await tx.goldWalletEntry.aggregate({ where: { companyId, customerId: d.customerId! }, _sum: { fineGrams: true } });
+        walletGrams = D(d.walletRedemption.fineGrams).toDecimalPlaces(4);
+        if (walletGrams.gt(D(balance._sum.fineGrams ?? 0))) throw new Error(`Wallet balance is only ${D(balance._sum.fineGrams ?? 0).toFixed(4)} fine grams.`);
+        const liveRate = await tx.metalRate.findFirst({ where: { companyId, metalType: "GOLD", purityPct: { gte: 99 } }, orderBy: { effectiveAt: "desc" } });
+        if (!liveRate) throw new Error("A current 24K gold rate is required to redeem wallet grams.");
+        walletRatePerGram = D(liveRate.ratePerGram);
+        walletValueInr = walletGrams.mul(walletRatePerGram).toDecimalPlaces(2);
       }
       const preparedItems: Array<{
         productId: string;
@@ -269,8 +288,10 @@ export async function POST(req: Request) {
           gstPct,
         });
 
-        const lineSubtotal = D(price.taxableAmount).mul(line.qty);
-        const lineGst = D(price.gstAmount).mul(line.qty);
+        const makingCharge = d.walletRedemption?.waiveMakingCharges ? D(0) : D(price.makingCharge);
+        const lineTaxable = D(price.metalValue).plus(makingCharge).plus(D(price.stoneCharge));
+        const lineSubtotal = lineTaxable.mul(line.qty).toDecimalPlaces(2);
+        const lineGst = lineTaxable.mul(gstPct).div(100).toDecimalPlaces(2).mul(line.qty).toDecimalPlaces(2);
         subtotal = subtotal.plus(lineSubtotal);
         totalGst = totalGst.plus(lineGst);
 
@@ -284,7 +305,7 @@ export async function POST(req: Request) {
           purityPct: product.purityPct.toString(),
           ratePerGram: D(line.ratePerGram).toFixed(2),
           metalValue: D(price.metalValue).mul(line.qty).toFixed(2),
-          makingCharge: D(price.makingCharge).mul(line.qty).toFixed(2),
+          makingCharge: makingCharge.mul(line.qty).toFixed(2),
           stoneCharge: D(price.stoneCharge).mul(line.qty).toFixed(2),
           lineTotal: lineSubtotal.toFixed(2),
         });
@@ -320,7 +341,8 @@ export async function POST(req: Request) {
       }
 
       const discount = D(d.discountAmount).toDecimalPlaces(2);
-      const grandTotal = subtotal.minus(discount).plus(totalGst).minus(oldGoldCredit).toDecimalPlaces(2);
+      const grandTotal = subtotal.minus(discount).plus(totalGst).minus(oldGoldCredit).minus(walletValueInr).toDecimalPlaces(2);
+      if (d.walletRedemption && grandTotal.lt(0)) throw new Error("Wallet redemption cannot exceed the remaining invoice total. Reduce the grams used.");
       const safeGrandTotal = grandTotal.lt(0) ? D(0) : grandTotal;
       const paid = D(d.paidAmount).toDecimalPlaces(2);
       const balanceDue = safeGrandTotal.minus(paid).gt(0) ? safeGrandTotal.minus(paid) : D(0);
@@ -335,6 +357,9 @@ export async function POST(req: Request) {
           discountAmount: discount.toFixed(2),
           gstAmount: totalGst.toFixed(2),
           oldGoldCredit: oldGoldCredit.toFixed(2),
+          walletGramsUsed: walletGrams.toFixed(4),
+          walletRatePerGram: walletRatePerGram.toFixed(2),
+          walletMakingWaived: Boolean(d.walletRedemption?.waiveMakingCharges),
           grandTotal: safeGrandTotal.toFixed(2),
           paidAmount: paid.toFixed(2),
           balanceDue: balanceDue.toFixed(2),
@@ -346,6 +371,10 @@ export async function POST(req: Request) {
         },
         include: { items: true, customer: true },
       });
+
+      if (d.walletRedemption) {
+        await tx.goldWalletEntry.create({ data: { companyId, customerId: d.customerId!, saleInvoiceId: createdInv.id, entryType: "SALE_REDEMPTION", fineGrams: walletGrams.negated().toFixed(4), ratePerGram24k: walletRatePerGram.toFixed(2), valueInr: walletValueInr.toFixed(2), makingChargeWaived: d.walletRedemption.waiveMakingCharges, note: `Redeemed on ${invoiceNo}`, createdBy: session.user.name || "Staff" } });
+      }
 
       if (d.oldGold) {
         const exCount = await tx.oldGoldExchange.count({ where: { companyId } });
