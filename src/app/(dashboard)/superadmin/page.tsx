@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2 } from "lucide-react";
+import { ShieldCheck, Building2, Plus, CheckCircle2, AlertTriangle, Users, Lock, Trash2, Copy } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +31,7 @@ export default function SuperadminPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
+  const [copyingId, setCopyingId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     companyName: "",
@@ -131,6 +132,36 @@ export default function SuperadminPage() {
       await load();
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function copyLicenseJson(company: TenantRow) {
+    setErr("");
+    setMsg("");
+    setCopyingId(company.id);
+    try {
+      const res = await fetch(`/api/superadmin/license?companyId=${encodeURIComponent(company.id)}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(typeof json.error === "string" ? json.error : "Could not generate the licence.");
+        return;
+      }
+      const text = `${JSON.stringify(json.license, null, 2)}\n`;
+      try {
+        await navigator.clipboard.writeText(text);
+        setMsg(`Licence JSON for ${company.name} copied. Send it to the customer to install on their licence page.`);
+      } catch {
+        // Clipboard blocked: download the same file instead.
+        const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = typeof json.fileName === "string" ? json.fileName : "licence.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        setMsg(`Clipboard was blocked, so the licence JSON for ${company.name} was downloaded instead.`);
+      }
+    } finally {
+      setCopyingId(null);
     }
   }
 
@@ -244,19 +275,32 @@ export default function SuperadminPage() {
                       {c.users.map((u) => `${u.email} (${u.role})`).join(", ") || "None"}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-start gap-2">
                     <Badge variant="gold">{c.edition}</Badge>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={saving}
-                      aria-label={`Delete ${c.name}`}
-                      onClick={() => void deleteCompany(c)}
-                      className="h-7 border-red-200 px-2 text-red-700 hover:bg-red-50 hover:text-red-800"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> Delete
-                    </Button>
+                    <div className="flex flex-col items-end gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={saving}
+                        aria-label={`Delete ${c.name}`}
+                        onClick={() => void deleteCompany(c)}
+                        className="h-7 border-red-200 px-2 text-red-700 hover:bg-red-50 hover:text-red-800"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={saving || copyingId === c.id}
+                        aria-label={`Copy licence JSON for ${c.name}`}
+                        onClick={() => void copyLicenseJson(c)}
+                        className="h-7 px-2"
+                      >
+                        <Copy className="h-3.5 w-3.5" /> {copyingId === c.id ? "Generating..." : "Copy JSON"}
+                      </Button>
+                    </div>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-4 pt-1 border-t border-slate-100">
