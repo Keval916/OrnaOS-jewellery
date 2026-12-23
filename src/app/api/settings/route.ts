@@ -60,7 +60,14 @@ export async function GET() {
       select: { id: true, reason: true, status: true, reviewNote: true, reviewedAt: true, consumedAt: true, createdAt: true },
     }),
     prisma.auditLog.findMany({
-      where: { companyId },
+      where: {
+        companyId,
+        // Keep Platform Superadmin activity private from tenant Owners. This
+        // is enforced in the API response, not only hidden in the UI.
+        ...(session.user.role === "SUPERADMIN"
+          ? {}
+          : { user: { isNot: { role: "SUPERADMIN" } } }),
+      },
       include: { user: { select: { name: true, email: true } } },
       orderBy: { createdAt: "desc" },
       take: 50,
