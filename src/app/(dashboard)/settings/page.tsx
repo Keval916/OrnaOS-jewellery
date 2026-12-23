@@ -431,6 +431,20 @@ export default function SettingsPage() {
               <div className="lg:col-span-2 space-y-2.5">
                 {users.map((u) => (
                   <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3">
+                    {(() => {
+                      const ownerTabs = u.role === "OWNER" ? u.allowedTabs ?? [] : [];
+                      const hasOwnerMenuRestriction = ownerTabs.length > 0;
+                      const ownerHasShowroom = hasOwnerMenuRestriction
+                        ? ownerTabs.some((href) => href.startsWith("/showroom"))
+                        : u.canUseShowroom;
+                      const ownerHasWorkshop = hasOwnerMenuRestriction
+                        ? ownerTabs.some((href) => href.startsWith("/manufacturing") && href !== "/manufacturing/designs")
+                        : u.canUseManufacturing;
+                      const ownerHasCad = hasOwnerMenuRestriction
+                        ? ownerTabs.includes("/manufacturing/designs")
+                        : u.canUseCadDesign;
+                      return (
+                        <>
                     <div className="space-y-0.5">
                       <p className="font-semibold flex items-center gap-1.5 text-slate-900">
                         <ShieldCheck className="h-3.5 w-3.5 text-[#4F46E5]" /> {u.name}
@@ -441,10 +455,10 @@ export default function SettingsPage() {
                         <Badge variant={u.role === "SUPERADMIN" ? "gold" : "default"}>
                           {u.role === "SUPERADMIN" ? "SUPERADMIN (YOU)" : u.role}
                         </Badge>
-                        {u.canUseShowroom && <Badge variant="gold">Showroom</Badge>}
-                        {u.canUseManufacturing && <Badge variant="secondary">Workshop</Badge>}
-                        {u.canUseCadDesign && <Badge variant="secondary">3D CAD</Badge>}
-                        {u.canApproveSensitive && <Badge variant="success">Approver</Badge>}
+                        {ownerHasShowroom && <Badge variant="gold">Showroom</Badge>}
+                        {ownerHasWorkshop && <Badge variant="secondary">Workshop</Badge>}
+                        {ownerHasCad && <Badge variant="secondary">3D CAD</Badge>}
+                        {u.role !== "OWNER" && u.canApproveSensitive && <Badge variant="success">Approver</Badge>}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -471,6 +485,9 @@ export default function SettingsPage() {
                         </Button>
                       )}
                     </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>

@@ -143,7 +143,10 @@ export async function POST(req: Request) {
   const body = await req.json();
   const parsed = updateCompanySchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    const message = parsed.error.issues
+      .map((issue) => `${issue.path.length ? `${issue.path.join(".")}: ` : ""}${issue.message}`)
+      .join("; ");
+    return NextResponse.json({ error: message || "Settings request is invalid." }, { status: 400 });
   }
 
   const companyId = session.user.companyId;
