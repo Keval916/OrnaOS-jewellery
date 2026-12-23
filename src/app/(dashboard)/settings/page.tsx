@@ -495,7 +495,7 @@ export default function SettingsPage() {
                       <Button size="sm" variant="outline" onClick={() => { setResetTarget(u); setResetPassword(""); }}>
                         <Lock className="h-3.5 w-3.5" /> Reset Password
                       </Button>
-                      {u.role !== "SUPERADMIN" && (
+                      {u.id !== actor.id && u.role !== "SUPERADMIN" && (isSuperadmin || u.role !== "OWNER") && (
                         <Button
                           size="sm"
                           variant="outline"

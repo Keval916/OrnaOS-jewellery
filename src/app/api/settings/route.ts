@@ -355,6 +355,12 @@ export async function POST(req: Request) {
     if (target.id === session.user.id) {
       return NextResponse.json({ error: "Owner cannot delete their own active account." }, { status: 400 });
     }
+    if (target.role === "OWNER" && session.user.role !== "SUPERADMIN") {
+      return NextResponse.json(
+        { error: "Only Platform Superadmin can delete a Company Owner account." },
+        { status: 403 },
+      );
+    }
     try {
       await prisma.user.delete({ where: { id: target.id } });
     } catch {
@@ -367,7 +373,7 @@ export async function POST(req: Request) {
       action: "DELETE_USER",
       entityType: "User",
       entityId: target.id,
-      summary: `Owner deleted/deactivated user ${target.email}`,
+      summary: `${session.user.role} deleted/deactivated user ${target.email}`,
     });
     return NextResponse.json({ ok: true });
   }
