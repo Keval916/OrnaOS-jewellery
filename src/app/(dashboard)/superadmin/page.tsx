@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { LICENSE_AI_FEATURES, LICENSE_MODULES } from "@/lib/license-modules";
 
 interface TenantRow {
   id: string;
@@ -18,6 +19,8 @@ interface TenantRow {
   enableShowroom: boolean;
   enableManufacturing: boolean;
   aiEnabled: boolean;
+  manualModules: string[];
+  manualAiFeatures: string[];
   edition: string;
   userCount: number;
   createdAt: string;
@@ -31,6 +34,7 @@ export default function SuperadminPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
+  const [grants, setGrants] = useState<Record<string, { modules: string[]; ai: string[] }>>({});
 
   const [form, setForm] = useState({
     companyName: "",
@@ -105,6 +109,33 @@ export default function SuperadminPage() {
       setMsg("Updated customer edition entitlements.");
       setTimeout(() => setMsg(""), 3000);
       await load();
+    }
+  }
+
+  function currentGrants(c: TenantRow) {
+    return grants[c.id] ?? { modules: c.manualModules, ai: c.manualAiFeatures };
+  }
+
+  function toggleGrant(c: TenantRow, kind: "modules" | "ai", value: string) {
+    const cur = currentGrants(c);
+    const list = kind === "modules" ? cur.modules : cur.ai;
+    const next = list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
+    setGrants({ ...grants, [c.id]: kind === "modules" ? { ...cur, modules: next } : { ...cur, ai: next } });
+  }
+
+  async function saveGrants(c: TenantRow) {
+    const cur = currentGrants(c);
+    const res = await fetch("/api/superadmin", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ companyId: c.id, manualModules: cur.modules, manualAiFeatures: cur.ai }),
+    });
+    if (res.ok) {
+      setErr("");
+      setMsg(`Menu access saved for ${c.name}. The customer must log out and back in.`);
+      await load();
+    } else {
+      setErr("Could not save menu access.");
     }
   }
 
@@ -272,6 +303,29 @@ export default function SuperadminPage() {
                     <Switch checked={c.aiEnabled} onCheckedChange={(v) => void toggleFlag(c.id, { aiEnabled: v })} />
                     <span>AI</span>
                   </label>
+                </div>
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <p className="font-semibold text-slate-700">Menu access (used when no signed licence key is installed)</p>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                    {LICENSE_MODULES.map((m) => (
+                      <label key={m} className="flex items-center gap-1.5">
+                        <input type="checkbox" checked={currentGrants(c).modules.includes(m)} onChange={() => toggleGrant(c, "modules", m)} />
+                        <span>{m}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="font-semibold text-slate-700">AI features</p>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                    {LICENSE_AI_FEATURES.map((f) => (
+                      <label key={f} className="flex items-center gap-1.5">
+                        <input type="checkbox" checked={currentGrants(c).ai.includes(f)} onChange={() => toggleGrant(c, "ai", f)} />
+                        <span>{f}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex justify-end">
+                    <Button type="button" size="sm" disabled={saving} onClick={() => void saveGrants(c)}>Save menu access</Button>
+                  </div>
                 </div>
               </div>
             ))}

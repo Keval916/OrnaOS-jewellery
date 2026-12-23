@@ -52,6 +52,8 @@ model Company {
   maxReturnWithoutApproval   Decimal @default(10000.00) @db.Decimal(14, 2)
   rateLockAlertDaysBefore    Int     @default(3)
   isDemo              Boolean  @default(false)
+  manualModules       String[] @default([])
+  manualAiFeatures    String[] @default([])
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
