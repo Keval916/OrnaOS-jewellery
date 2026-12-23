@@ -164,9 +164,13 @@ export default function SettingsPage() {
         ...(actor.role === "OWNER"
           ? { logoPath: company.logoPath ?? null, pdfTemplate: company.pdfTemplate || "ROYAL_GOLD" }
           : {}),
-        enableShowroom: company.enableShowroom,
-        enableManufacturing: company.enableManufacturing,
-        aiEnabled: company.aiEnabled,
+        ...(isSuperadmin
+          ? {
+              enableShowroom: company.enableShowroom,
+              enableManufacturing: company.enableManufacturing,
+              aiEnabled: company.aiEnabled,
+            }
+          : {}),
         varianceTolerancePct: Number(company.varianceTolerancePct),
         defaultGstPct: Number(company.defaultGstPct),
       },
@@ -280,7 +284,7 @@ export default function SettingsPage() {
         <TabsList>
           <TabsTrigger value="users">Users &amp; Passwords ({users.length})</TabsTrigger>
           <TabsTrigger value="matrix">Super Admin Module Access Matrix</TabsTrigger>
-          <TabsTrigger value="company">Company &amp; Modules</TabsTrigger>
+          <TabsTrigger value="company">{isSuperadmin ? "Company & Modules" : "Company Profile"}</TabsTrigger>
           <TabsTrigger value="backups">Backups ({backups.length})</TabsTrigger>
           <TabsTrigger value="audit">Audit Log ({auditLogs.length})</TabsTrigger>
         </TabsList>
@@ -539,20 +543,22 @@ export default function SettingsPage() {
                   <Input type="number" step="0.1" value={company.defaultGstPct} onChange={(e) => setCompany({ ...company, defaultGstPct: e.target.value })} />
                 </div>
               </div>
-              <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">Showroom Management Module</span>
-                  <Switch checked={company.enableShowroom} onCheckedChange={(v) => setCompany({ ...company, enableShowroom: v })} />
+              {isSuperadmin && (
+                <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium">Showroom Management Module</span>
+                    <Switch checked={company.enableShowroom} onCheckedChange={(v) => setCompany({ ...company, enableShowroom: v })} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium">Manufacturing &amp; 3D CAD Module</span>
+                    <Switch checked={company.enableManufacturing} onCheckedChange={(v) => setCompany({ ...company, enableManufacturing: v })} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium">AI Features (Assistant / Voice / Vision)</span>
+                    <Switch checked={company.aiEnabled} onCheckedChange={(v) => setCompany({ ...company, aiEnabled: v })} />
+                  </div>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">Manufacturing &amp; 3D CAD Module</span>
-                  <Switch checked={company.enableManufacturing} onCheckedChange={(v) => setCompany({ ...company, enableManufacturing: v })} />
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">AI Features (Assistant / Voice / Vision)</span>
-                  <Switch checked={company.aiEnabled} onCheckedChange={(v) => setCompany({ ...company, aiEnabled: v })} />
-                </div>
-              </div>
+              )}
               {actor.role === "OWNER" ? (
               <div className="space-y-3 rounded-lg border border-indigo-100 bg-indigo-50/30 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

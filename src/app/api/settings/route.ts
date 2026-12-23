@@ -161,6 +161,16 @@ export async function POST(req: Request) {
   if (d.action === "UPDATE_COMPANY") {
     const isSuper = session.user.role === "SUPERADMIN";
     const isOwner = session.user.role === "OWNER";
+    if (!isSuper && (
+      d.enableShowroom !== undefined ||
+      d.enableManufacturing !== undefined ||
+      d.aiEnabled !== undefined
+    )) {
+      return NextResponse.json(
+        { error: "Only Platform Superadmin can change company module access." },
+        { status: 403 },
+      );
+    }
     const touchesPdfBranding =
       d.logoPath !== undefined ||
       d.pdfTemplate !== undefined ||
