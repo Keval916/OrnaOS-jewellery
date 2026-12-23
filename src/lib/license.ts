@@ -161,5 +161,16 @@ export function resolveCompanyLicense(
     };
   }
   if (value == null) return { status: "MISSING", modules: [], aiFeatures: [], maxUsers: null, maxBranches: null, payload: null };
-  return verifyCompanyLicense(value, company);
+  const verified = verifyCompanyLicense(value, company);
+  if (verified.status === "INVALID" && manual && (manual.modules.length > 0 || manual.aiFeatures.length > 0)) {
+    return {
+      status: "MANUAL",
+      modules: manual.modules.filter((m): m is LicenseModule => (LICENSE_MODULES as readonly string[]).includes(m)),
+      aiFeatures: manual.aiFeatures.filter((f): f is LicenseAiFeature => (LICENSE_AI_FEATURES as readonly string[]).includes(f)),
+      maxUsers: null,
+      maxBranches: null,
+      payload: null,
+    };
+  }
+  return verified;
 }
