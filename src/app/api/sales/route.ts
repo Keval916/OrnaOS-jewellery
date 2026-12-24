@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { D, calculateJewelleryPrice, toFineWeight } from "@/lib/decimal";
+import { D, toFineWeight } from "@/lib/decimal";
+import { computeInvoiceTotals, customerPriceRuleFrom, priceLine, resolveGstPct, type CustomerPriceRule, type LinePriceResult } from "@/lib/pricing/engine";
 import { generateDocNo } from "@/lib/utils";
 import { appendFinancialLedger, appendMetalLedger, writeAuditLog } from "@/lib/ledger";
 import { Prisma } from "@prisma/client";
@@ -225,7 +226,6 @@ export async function POST(req: Request) {
   }
 
   const company = await prisma.company.findUnique({ where: { id: companyId } });
-  const gstPct = Number(company?.defaultGstPct ?? 3);
   if (d.walletRedemption && !d.customerId) {
     return NextResponse.json({ error: "Select a customer before redeeming fine grams from their wallet." }, { status: 400 });
   }
@@ -235,12 +235,25 @@ export async function POST(req: Request) {
       const invCount = await tx.saleInvoice.count({ where: { companyId } });
       const invoiceNo = generateDocNo("INV", invCount + 1);
 
-      let subtotal = D(0);
-      let totalGst = D(0);
+      let customerRule: CustomerPriceRule | null = null;
       if (d.customerId) {
-        const customer = await tx.customer.findFirst({ where: { id: d.customerId, companyId }, select: { id: true } });
+        const customer = await tx.customer.findFirst({
+          where: { id: d.customerId, companyId },
+          select: {
+            id: true,
+            priceList: true,
+            makingDiscountPct: true,
+            makingOverrideType: true,
+            makingOverrideVal: true,
+            wastageOverridePct: true,
+            rateAdjustmentPerGram: true,
+            gstOverridePct: true,
+          },
+        });
         if (!customer) throw new Error("Customer not found");
+        customerRule = customerPriceRuleFrom(customer);
       }
+      const pricedLines: LinePriceResult[] = [];
       let walletGrams = D(0);
       let walletValueInr = D(0);
       let walletRatePerGram = D(0);
@@ -278,22 +291,20 @@ export async function POST(req: Request) {
           throw new Error(`Insufficient stock for ${product?.code ?? line.productId}`);
         }
 
-        const price = calculateJewelleryPrice({
-          netWeightG: product.netWeightG,
-          ratePerGram: line.ratePerGram,
-          makingChargeType: product.makingChargeType,
-          makingChargeVal: product.makingChargeVal,
-          stoneCharges: product.stoneCharges,
-          wastagePct: product.wastagePct,
-          gstPct,
+        const priced = priceLine({
+          product: {
+            netWeightG: product.netWeightG,
+            makingChargeType: product.makingChargeType,
+            makingChargeVal: product.makingChargeVal,
+            stoneCharges: product.stoneCharges,
+            wastagePct: product.wastagePct,
+          },
+          qty: line.qty,
+          marketRatePerGram: line.ratePerGram,
+          rule: customerRule,
+          waiveMaking: Boolean(d.walletRedemption?.waiveMakingCharges),
         });
-
-        const makingCharge = d.walletRedemption?.waiveMakingCharges ? D(0) : D(price.makingCharge);
-        const lineTaxable = D(price.metalValue).plus(makingCharge).plus(D(price.stoneCharge));
-        const lineSubtotal = lineTaxable.mul(line.qty).toDecimalPlaces(2);
-        const lineGst = lineTaxable.mul(gstPct).div(100).toDecimalPlaces(2).mul(line.qty).toDecimalPlaces(2);
-        subtotal = subtotal.plus(lineSubtotal);
-        totalGst = totalGst.plus(lineGst);
+        pricedLines.push(priced);
 
         preparedItems.push({
           productId: product.id,
@@ -303,11 +314,11 @@ export async function POST(req: Request) {
           netWeightG: product.netWeightG.toString(),
           purityLabel: product.purityLabel,
           purityPct: product.purityPct.toString(),
-          ratePerGram: D(line.ratePerGram).toFixed(2),
-          metalValue: D(price.metalValue).mul(line.qty).toFixed(2),
-          makingCharge: makingCharge.mul(line.qty).toFixed(2),
-          stoneCharge: D(price.stoneCharge).mul(line.qty).toFixed(2),
-          lineTotal: lineSubtotal.toFixed(2),
+          ratePerGram: priced.ratePerGram,
+          metalValue: D(priced.metalValue).mul(line.qty).toFixed(2),
+          makingCharge: D(priced.makingCharge).mul(line.qty).toFixed(2),
+          stoneCharge: D(priced.stoneCharge).mul(line.qty).toFixed(2),
+          lineTotal: priced.lineTaxable,
         });
 
         const nextQty = product.stockQty - line.qty;
@@ -340,12 +351,23 @@ export async function POST(req: Request) {
         oldGoldCredit = fineWt.mul(D(d.oldGold.ratePerGram24k)).toDecimalPlaces(2);
       }
 
-      const discount = D(d.discountAmount).toDecimalPlaces(2);
-      const grandTotal = subtotal.minus(discount).plus(totalGst).minus(oldGoldCredit).minus(walletValueInr).toDecimalPlaces(2);
-      if (d.walletRedemption && grandTotal.lt(0)) throw new Error("Wallet redemption cannot exceed the remaining invoice total. Reduce the grams used.");
-      const safeGrandTotal = grandTotal.lt(0) ? D(0) : grandTotal;
+      // Discount reduces the taxable value before GST; old gold and wallet settle after tax.
+      const totals = computeInvoiceTotals({
+        lines: pricedLines,
+        discount: d.discountAmount,
+        gstPct: resolveGstPct(company?.defaultGstPct ?? 3, customerRule),
+        oldGoldCredit,
+        walletValue: walletValueInr,
+      });
+      if (D(totals.creditDue).gt(0)) {
+        throw new Error(d.walletRedemption
+          ? "Wallet redemption cannot exceed the remaining invoice total. Reduce the grams used."
+          : `Old gold credit exceeds this bill by ₹${totals.creditDue}. Reduce the old gold value or record the excess as a refund.`);
+      }
+      const discount = D(totals.discount);
+      const payable = D(totals.payable);
       const paid = D(d.paidAmount).toDecimalPlaces(2);
-      const balanceDue = safeGrandTotal.minus(paid).gt(0) ? safeGrandTotal.minus(paid) : D(0);
+      const balanceDue = payable.minus(paid).gt(0) ? payable.minus(paid) : D(0);
 
       const createdInv = await tx.saleInvoice.create({
         data: {
@@ -353,14 +375,14 @@ export async function POST(req: Request) {
           invoiceNo,
           customerId: d.customerId || null,
           createdById: session.user.id,
-          subtotal: subtotal.toFixed(2),
+          subtotal: totals.taxableBeforeDiscount,
           discountAmount: discount.toFixed(2),
-          gstAmount: totalGst.toFixed(2),
+          gstAmount: totals.gstAmount,
           oldGoldCredit: oldGoldCredit.toFixed(2),
           walletGramsUsed: walletGrams.toFixed(4),
           walletRatePerGram: walletRatePerGram.toFixed(2),
           walletMakingWaived: Boolean(d.walletRedemption?.waiveMakingCharges),
-          grandTotal: safeGrandTotal.toFixed(2),
+          grandTotal: payable.toFixed(2),
           paidAmount: paid.toFixed(2),
           balanceDue: balanceDue.toFixed(2),
           paymentMode: d.paymentMode,
@@ -460,7 +482,7 @@ export async function POST(req: Request) {
         action: "CREATE_SALE_INVOICE",
         entityType: "SaleInvoice",
         entityId: createdInv.id,
-        summary: `Created POS Invoice ${invoiceNo} for INR ${safeGrandTotal.toFixed(2)}`,
+        summary: `Created POS Invoice ${invoiceNo} for INR ${payable.toFixed(2)}`,
       });
 
       return createdInv;

@@ -353,6 +353,13 @@ model Customer {
   birthDate       DateTime?
   anniversaryDate DateTime?
   loyaltyPoints   Int      @default(0)
+  priceList             String?  @db.VarChar(16)
+  makingDiscountPct     Decimal? @db.Decimal(7, 4)
+  makingOverrideType    String?  @db.VarChar(16)
+  makingOverrideVal     Decimal? @db.Decimal(14, 4)
+  wastageOverridePct    Decimal? @db.Decimal(7, 4)
+  rateAdjustmentPerGram Decimal? @db.Decimal(14, 2)
+  gstOverridePct        Decimal? @db.Decimal(7, 4)
   isDemo       Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
