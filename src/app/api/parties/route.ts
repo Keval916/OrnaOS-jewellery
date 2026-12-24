@@ -14,7 +14,7 @@ export async function GET() {
   }
 
   const companyId = session.user.companyId;
-  const [customers, suppliers, payments] = await Promise.all([
+  const [customers, suppliers, payments, company] = await Promise.all([
     prisma.customer.findMany({ where: { companyId }, orderBy: { createdAt: "desc" } }),
     prisma.supplier.findMany({ where: { companyId }, orderBy: { createdAt: "desc" } }),
     prisma.paymentRecord.findMany({
@@ -23,9 +23,10 @@ export async function GET() {
       orderBy: { paidAt: "desc" },
       take: 50,
     }),
+    prisma.company.findUnique({ where: { id: companyId }, select: { defaultGstPct: true } }),
   ]);
 
-  return NextResponse.json({ customers, suppliers, payments });
+  return NextResponse.json({ customers, suppliers, payments, defaultGstPct: Number(company?.defaultGstPct ?? 3) });
 }
 
 const customerPriceRulesSchema = z.object({
@@ -45,6 +46,20 @@ const customerPriceRulesSchema = z.object({
   }
 }).optional();
 
+/** Maps validated price rules to Customer columns. undefined = leave unchanged, null = clear. */
+function priceRuleData(rules: z.infer<typeof customerPriceRulesSchema>) {
+  const data: Record<string, string | null> = {};
+  if (!rules) return data;
+  if (rules.priceList !== undefined) data.priceList = rules.priceList;
+  if (rules.makingDiscountPct !== undefined) data.makingDiscountPct = rules.makingDiscountPct === null ? null : String(rules.makingDiscountPct);
+  if (rules.makingOverrideType !== undefined) data.makingOverrideType = rules.makingOverrideType;
+  if (rules.makingOverrideVal !== undefined) data.makingOverrideVal = rules.makingOverrideVal === null ? null : String(rules.makingOverrideVal);
+  if (rules.wastageOverridePct !== undefined) data.wastageOverridePct = rules.wastageOverridePct === null ? null : String(rules.wastageOverridePct);
+  if (rules.rateAdjustmentPerGram !== undefined) data.rateAdjustmentPerGram = rules.rateAdjustmentPerGram === null ? null : String(rules.rateAdjustmentPerGram);
+  if (rules.gstOverridePct !== undefined) data.gstOverridePct = rules.gstOverridePct === null ? null : String(rules.gstOverridePct);
+  return data;
+}
+
 const partyActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("CREATE_CUSTOMER"),
@@ -53,6 +68,7 @@ const partyActionSchema = z.discriminatedUnion("action", [
     city: z.string().optional(),
     address: z.string().optional(),
     gstNumber: z.string().optional(),
+    priceRules: customerPriceRulesSchema,
   }),
   z.object({
     action: z.literal("UPDATE_CUSTOMER"),
@@ -117,7 +133,7 @@ export async function POST(req: Request) {
 
   if (d.action === "CREATE_CUSTOMER") {
     const customer = await prisma.customer.create({
-      data: { companyId, name: d.name, phone: d.phone, city: d.city, address: d.address, gstNumber: d.gstNumber },
+      data: { companyId, name: d.name, phone: d.phone, city: d.city, address: d.address, gstNumber: d.gstNumber, ...priceRuleData(d.priceRules) },
     });
     return NextResponse.json({ customer });
   }
@@ -125,20 +141,9 @@ export async function POST(req: Request) {
   if (d.action === "UPDATE_CUSTOMER") {
     const existing = await prisma.customer.findFirst({ where: { id: d.id, companyId } });
     if (!existing) return NextResponse.json({ error: "Customer not found" }, { status: 404 });
-    const ruleData: Record<string, string | null> = {};
-    if (d.priceRules) {
-      const r = d.priceRules;
-      if (r.priceList !== undefined) ruleData.priceList = r.priceList;
-      if (r.makingDiscountPct !== undefined) ruleData.makingDiscountPct = r.makingDiscountPct === null ? null : String(r.makingDiscountPct);
-      if (r.makingOverrideType !== undefined) ruleData.makingOverrideType = r.makingOverrideType;
-      if (r.makingOverrideVal !== undefined) ruleData.makingOverrideVal = r.makingOverrideVal === null ? null : String(r.makingOverrideVal);
-      if (r.wastageOverridePct !== undefined) ruleData.wastageOverridePct = r.wastageOverridePct === null ? null : String(r.wastageOverridePct);
-      if (r.rateAdjustmentPerGram !== undefined) ruleData.rateAdjustmentPerGram = r.rateAdjustmentPerGram === null ? null : String(r.rateAdjustmentPerGram);
-      if (r.gstOverridePct !== undefined) ruleData.gstOverridePct = r.gstOverridePct === null ? null : String(r.gstOverridePct);
-    }
     const customer = await prisma.customer.update({
       where: { id: d.id },
-      data: { name: d.name, phone: d.phone, city: d.city ?? null, address: d.address ?? null, gstNumber: d.gstNumber ?? null, ...ruleData },
+      data: { name: d.name, phone: d.phone, city: d.city ?? null, address: d.address ?? null, gstNumber: d.gstNumber ?? null, ...priceRuleData(d.priceRules) },
     });
     return NextResponse.json({ customer });
   }

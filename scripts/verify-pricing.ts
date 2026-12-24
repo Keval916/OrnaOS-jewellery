@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { calculateJewelleryPrice } from "../src/lib/decimal";
 import { computeInvoiceTotals, customerPriceRuleFrom, priceLine, resolveGstPct, type CustomerPriceRule, type PricedProduct } from "../src/lib/pricing/engine";
+import { EMPTY_PRICE_RULES, hasPriceRules, priceRulesFromCustomer, priceRulesPayload, validatePriceRules } from "../src/lib/pricing/price-rules-form";
 
 let checks = 0;
 function check(label: string, actual: unknown, expected: unknown) {
@@ -283,8 +284,36 @@ function layer4() {
   checks += 5;
 }
 
+// ---------- Layer 5: price-rule form round trip ----------
+function layer5() {
+  // G1: an empty form clears every field (null), it does not leave them unchanged (undefined).
+  const cleared = priceRulesPayload(EMPTY_PRICE_RULES);
+  check("G1 empty form sends nulls", Object.values(cleared).every((v) => v === null), true);
+  check("G2 empty form is valid", validatePriceRules(EMPTY_PRICE_RULES), null);
+  check("G3 blank customer has no rules", hasPriceRules({ makingDiscountPct: null, gstOverridePct: null }), false);
+
+  // G4: the same customer as fixture F3, saved as Decimal strings, read into the form, sent, and priced.
+  const stored = { priceList: "WORKSHOP", makingDiscountPct: "10.0000", makingOverrideType: "PERCENTAGE", makingOverrideVal: "12.0000", wastageOverridePct: "5.0000", rateAdjustmentPerGram: "-50.00", gstOverridePct: "1.5000" };
+  const form = priceRulesFromCustomer(stored);
+  check("G4 customer has rules", hasPriceRules(stored), true);
+  check("G5 form round trip keeps values", priceRulesPayload(form).makingOverrideVal, 12);
+  const sent = priceRulesPayload(form);
+  const rule = customerPriceRuleFrom({ ...sent });
+  const p3: PricedProduct = { netWeightG: "8.0000", makingChargeType: "PER_GRAM", makingChargeVal: "999", stoneCharges: "0", wastagePct: "10" };
+  const priced = priceLine({ product: p3, qty: 1, marketRatePerGram: "7200", rule });
+  check("G6 round-tripped rule metal", priced.metalValue, "60060.00");
+  check("G7 round-tripped rule making", priced.makingCharge, "6486.48");
+  check("G8 round-tripped GST", resolveGstPct(3, rule).toFixed(4), "1.5000");
+
+  // G9: invalid input is refused before it reaches the server.
+  check("G9 non-number refused", validatePriceRules({ ...EMPTY_PRICE_RULES, makingDiscountPct: "abc" }), "makingDiscountPct must be a number");
+  check("G10 override needs value", validatePriceRules({ ...EMPTY_PRICE_RULES, makingOverrideType: "PER_GRAM" }), "Making override needs a value");
+  check("G11 percent override capped", validatePriceRules({ ...EMPTY_PRICE_RULES, makingOverrideType: "PERCENTAGE", makingOverrideVal: "150" }), "Percentage making override cannot exceed 100");
+}
+
 layer1();
 layer2(20261224, 3000);
 layer4();
+layer5();
 layer3(7, 1000);
 console.log(`PRICING VERIFY OK: ${checks} checks passed (fixtures + 3000 reference invoices + 1000 regression products)`);
