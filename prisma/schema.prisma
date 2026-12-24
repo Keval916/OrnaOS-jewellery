@@ -27,6 +27,33 @@ enum LanguageCode {
   hi
 }
 
+enum StoneStatus {
+  AVAILABLE
+  ON_MEMO
+  WITH_KARIGAR
+  SET
+  RETURNED
+  SOLD
+  LOST
+  RETURNED_TO_SUPPLIER
+}
+
+enum StoneMovementType {
+  PURCHASE_RECEIPT
+  MEMO_RECEIPT
+  CUSTOMER_RECEIPT
+  OPENING_BALANCE
+  JOB_ISSUE
+  JOB_RETURN
+  STONE_SET
+  MEMO_OUT
+  MEMO_RETURN
+  SALE
+  LOSS
+  SUPPLIER_RETURN
+  BRANCH_TRANSFER
+}
+
 model Company {
   id                  String   @id @default(cuid())
   installationId      String   @unique @default(cuid())
@@ -120,6 +147,8 @@ model Company {
   showroomVisits      ShowroomVisit[]
   familyGiftPlans     FamilyGiftPlan[]
   stoneCertificates   StoneCertificate[]
+  stones              Stone[]
+  stoneMovements      StoneMovement[]
   karigarRouteAssignments KarigarRouteAssignment[]
   publicBookingToken  String? @unique
 }
@@ -151,6 +180,7 @@ model User {
   createdJobCards     JobCard[]
   backupRequestsCreated BackupAccessRequest[] @relation("BackupRequestor")
   backupRequestsReviewed BackupAccessRequest[] @relation("BackupReviewer")
+  stoneMovementsRecorded StoneMovement[] @relation("StoneMovementRecorder")
 
   @@index([companyId])
 }
@@ -376,6 +406,8 @@ model Customer {
   goldWalletEntries GoldWalletEntry[]
   familyGiftPlans FamilyGiftPlan[]
   showroomVisits ShowroomVisit[]
+  stones         Stone[]
+  stoneMovements StoneMovement[]
 
   @@index([companyId, phone])
 }
@@ -398,6 +430,8 @@ model Supplier {
 
   purchases    PurchaseEntry[]
   payments     PaymentRecord[]
+  stones       Stone[]
+  stoneMovements StoneMovement[]
 
   @@index([companyId, name])
 }
@@ -769,6 +803,8 @@ model JobCard {
   movements         MaterialMovement[]
   scrapRecoveries   ScrapRecovery[]
   routeAssignments KarigarRouteAssignment[]
+  stones            Stone[]
+  stoneMovements    StoneMovement[]
 
   @@unique([companyId, jobCardNo])
   @@unique([companyId, barcodeValue])
@@ -1520,6 +1556,9 @@ model Branch {
   outgoingTransfers StockTransfer[] @relation("FromBranch")
   incomingTransfers StockTransfer[] @relation("ToBranch")
   goldWalletEntries GoldWalletEntry[]
+  stones            Stone[]
+  stoneMovementsFrom StoneMovement[] @relation("StoneMovementFromBranch")
+  stoneMovementsTo   StoneMovement[] @relation("StoneMovementToBranch")
 
   @@unique([companyId, code])
   @@index([companyId])
@@ -1736,6 +1775,82 @@ model StoneCertificate {
 
   @@index([companyId, certificateNo])
   @@index([companyId, colorGrade, clarityGrade, cutGrade])
+}
+
+// Individually tagged loose stones. Current fields are a rebuildable projection;
+// every stock/status/location change must also append a StoneMovement event.
+model Stone {
+  id                 String      @id @default(cuid())
+  companyId          String
+  company            Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stoneNo            String
+  stoneType          String      @default("DIAMOND") // DIAMOND, GEMSTONE, OTHER
+  certificateNo      String?
+  carat              Decimal     @db.Decimal(12, 4)
+  shape              String?
+  colorGrade         String?
+  clarityGrade       String?
+  cutGrade           String?
+  labName            String?
+  lotNo              String?
+  sourceType         String      @default("PURCHASE") // PURCHASE, MEMO, CUSTOMER, OPENING_BALANCE
+  ownershipType      String      @default("BUSINESS") // BUSINESS, CUSTOMER
+  customerId         String?
+  customer           Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  supplierId         String?
+  supplier           Supplier?   @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  branchId           String?
+  branch             Branch?     @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  currentJobCardId   String?
+  currentJobCard     JobCard?    @relation(fields: [currentJobCardId], references: [id], onDelete: SetNull)
+  costInr            Decimal     @default(0) @db.Decimal(14, 2)
+  currentStatus      StoneStatus @default(AVAILABLE)
+  notes              String?
+  createdBy          String
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  movements          StoneMovement[]
+
+  @@unique([companyId, stoneNo])
+  @@index([companyId, currentStatus, stoneNo])
+  @@index([companyId, certificateNo])
+  @@index([companyId, shape, carat])
+  @@index([companyId, currentJobCardId])
+}
+
+// Append-only stock history. There are deliberately no update/delete workflows.
+model StoneMovement {
+  id              String            @id @default(cuid())
+  companyId       String
+  company         Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stoneId         String
+  stone           Stone             @relation(fields: [stoneId], references: [id], onDelete: Restrict)
+  movementType    StoneMovementType
+  fromStatus      StoneStatus?
+  toStatus        StoneStatus
+  fromBranchId    String?
+  fromBranch      Branch?           @relation("StoneMovementFromBranch", fields: [fromBranchId], references: [id], onDelete: SetNull)
+  toBranchId      String?
+  toBranch        Branch?           @relation("StoneMovementToBranch", fields: [toBranchId], references: [id], onDelete: SetNull)
+  supplierId      String?
+  supplier        Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  customerId      String?
+  customer        Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  jobCardId       String?
+  jobCard         JobCard?          @relation(fields: [jobCardId], references: [id], onDelete: SetNull)
+  costInr         Decimal?          @db.Decimal(14, 2)
+  reference       String?
+  notes           String?
+  recordedById    String
+  recordedBy      User              @relation("StoneMovementRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  idempotencyKey  String?           @unique
+  createdAt       DateTime          @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([companyId, stoneId, createdAt])
+  @@index([companyId, movementType, createdAt])
+  @@index([companyId, jobCardId, createdAt])
 }
 
 model ApprovalRequest {

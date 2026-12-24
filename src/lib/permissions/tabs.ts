@@ -54,6 +54,7 @@ export const ALL_APP_TABS: AppTabDefinition[] = [
   // Showroom & Sales
   { href: "/showroom/pos", label: "POS Billing", group: "Showroom & Sales" },
   { href: "/showroom/catalogue", label: "Product Catalogue", group: "Showroom & Sales" },
+  { href: "/showroom/stone-store", label: "Stone Store", group: "Showroom & Sales" },
   { href: "/showroom/sales", label: "Sales & Returns", group: "Showroom & Sales" },
   { href: "/showroom/purchases", label: "Purchases & OCR", group: "Showroom & Sales" },
   { href: "/showroom/exchange-repairs", label: "Old Gold & Repairs", group: "Showroom & Sales" },
