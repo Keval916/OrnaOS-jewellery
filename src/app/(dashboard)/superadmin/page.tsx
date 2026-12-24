@@ -19,6 +19,7 @@ interface TenantRow {
   enableShowroom: boolean;
   enableManufacturing: boolean;
   aiEnabled: boolean;
+  enableTally: boolean;
   edition: string;
   userCount: number;
   createdAt: string;
@@ -155,7 +156,7 @@ export default function SuperadminPage() {
     }
   }
 
-  async function toggleCompanyEntitlement(company: TenantRow, patch: Partial<Pick<TenantRow, "enableShowroom" | "enableManufacturing" | "aiEnabled">>) {
+  async function toggleCompanyEntitlement(company: TenantRow, patch: Partial<Pick<TenantRow, "enableShowroom" | "enableManufacturing" | "aiEnabled" | "enableTally">>) {
     setErr("");
     setSaving(true);
     try {
@@ -400,6 +401,10 @@ export default function SuperadminPage() {
                       <label className="inline-flex items-center gap-1.5">
                         <Switch checked={c.aiEnabled} disabled={saving} onCheckedChange={(enabled) => void toggleCompanyEntitlement(c, { aiEnabled: enabled })} />
                         AI
+                      </label>
+                      <label className="inline-flex items-center gap-1.5">
+                        <Switch checked={c.enableTally} disabled={saving} onCheckedChange={(enabled) => void toggleCompanyEntitlement(c, { enableTally: enabled })} />
+                        Tally books
                       </label>
                     </div>
                   </div>

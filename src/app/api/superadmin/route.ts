@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { getActiveSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sanitizeAppTabSelection } from "@/lib/permissions/tabs";
+import { writeAuditLog } from "@/lib/ledger";
 
 function requireSuperadmin(role?: string) {
   return role === "SUPERADMIN";
@@ -35,6 +36,7 @@ export async function GET() {
       enableShowroom: true,
       enableManufacturing: true,
       aiEnabled: true,
+      enableTally: true,
       createdAt: true,
       _count: { select: { users: true } },
       users: {
@@ -168,6 +170,7 @@ const patchTenantSchema = z.object({
   enableShowroom: z.boolean().optional(),
   enableManufacturing: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
+  enableTally: z.boolean().optional(),
 }).refine((data) => Boolean(data.companyId) || Boolean(data.userId) || Boolean(data.backupAccessRequestId), "companyId, userId or backupAccessRequestId is required");
 
 export async function PATCH(req: Request) {
@@ -238,9 +241,19 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ user });
   }
   if (!companyId) return NextResponse.json({ error: "companyId is required." }, { status: 400 });
-  const company = await prisma.company.update({
-    where: { id: companyId },
-    data,
+  const company = await prisma.$transaction(async (tx) => {
+    const updated = await tx.company.update({ where: { id: companyId }, data });
+    if (data.enableTally !== undefined) {
+      await writeAuditLog(tx, {
+        companyId,
+        userId: session.user.id,
+        action: data.enableTally ? "TALLY_ENABLED" : "TALLY_DISABLED",
+        entityType: "Company",
+        entityId: companyId,
+        summary: `Platform superadmin turned Tally books ${data.enableTally ? "ON" : "OFF"}`,
+      });
+    }
+    return updated;
   });
   return NextResponse.json({ company });
 }

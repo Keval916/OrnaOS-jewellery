@@ -62,6 +62,7 @@ export interface ShellUser {
   allowedTabs: string[];
   showReports: boolean;
   showAccounts: boolean;
+  showTally: boolean;
   showAiAssistant: boolean;
   showAiAutomation: boolean;
   showVoice: boolean;
@@ -301,6 +302,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           : []),
         ...(user.showAccounts
           ? [{ href: "/accounts", label: t(lang, "accounts"), icon: BookOpen }]
+          : []),
+        ...(user.showTally
+          ? [{ href: "/tally", label: "Tally Books", icon: Calculator }]
           : []),
         ...(user.role === "OWNER" || user.role === "SUPERADMIN" ? [
           { href: "/settings", label: t(lang, "settings"), icon: Settings },

@@ -46,6 +46,9 @@ model Company {
   enableShowroom      Boolean  @default(true)
   enableManufacturing Boolean  @default(true)
   aiEnabled           Boolean  @default(true)
+  enableTally         Boolean  @default(false)
+  ledgerAccounts      LedgerAccount[]
+  vouchers            Voucher[]
   varianceTolerancePct Decimal @default(1.5000) @db.Decimal(8, 4)
   defaultGstPct       Decimal  @default(3.0000) @db.Decimal(8, 4)
   maxDiscountWithoutApproval Decimal @default(5000.00) @db.Decimal(14, 2)
@@ -1757,3 +1760,49 @@ model ApprovalRequest {
   @@index([companyId, status, createdAt])
 }
 
+model LedgerAccount {
+  id             String        @id @default(cuid())
+  companyId      String
+  company        Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code           String
+  name           String
+  group          String        @db.VarChar(16)
+  openingBalance Decimal       @default(0) @db.Decimal(14, 2) // positive = Debit, negative = Credit
+  customerId     String?
+  supplierId     String?
+  createdAt      DateTime      @default(now())
+  lines          VoucherLine[]
+
+  @@unique([companyId, code])
+  @@index([companyId, group])
+}
+
+model Voucher {
+  id          String        @id @default(cuid())
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  voucherType String        @db.VarChar(16)
+  voucherNo   String
+  voucherDate DateTime
+  narration   String?
+  totalAmount Decimal       @db.Decimal(14, 2)
+  createdById String?
+  createdAt   DateTime      @default(now())
+  lines       VoucherLine[]
+
+  @@unique([companyId, voucherNo])
+  @@index([companyId, voucherDate])
+}
+
+model VoucherLine {
+  id        String        @id @default(cuid())
+  voucherId String
+  voucher   Voucher       @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  accountId String
+  account   LedgerAccount @relation(fields: [accountId], references: [id])
+  debit     Decimal       @default(0) @db.Decimal(14, 2)
+  credit    Decimal       @default(0) @db.Decimal(14, 2)
+
+  @@index([accountId])
+  @@index([voucherId])
+}

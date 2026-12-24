@@ -30,6 +30,7 @@ declare module "next-auth" {
       enableShowroom: boolean;
       enableManufacturing: boolean;
       aiEnabled: boolean;
+      enableTally?: boolean;
       licensedModules?: LicenseModule[];
       licensedAiFeatures?: LicenseAiFeature[];
       licenseStatus?: LicenseStatus;
@@ -226,6 +227,7 @@ export async function getActiveSession() {
         enableShowroom: true,
         enableManufacturing: true,
         aiEnabled: true,
+        enableTally: true,
         primaryColor: true,
         accentColor: true,
         tagline: true,
@@ -287,6 +289,7 @@ export async function getActiveSession() {
       enableShowroom: company.enableShowroom,
       enableManufacturing: company.enableManufacturing,
       aiEnabled: company.aiEnabled,
+      enableTally: company.enableTally,
       licensedModules: license.modules,
       licensedAiFeatures: license.aiFeatures,
       licenseStatus: license.status,
@@ -320,6 +323,15 @@ export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): 
     return user.enableManufacturing && user.canUseManufacturing;
   }
   return true;
+}
+
+/**
+ * Tally books are switched on per company by the Platform Superadmin only.
+ * The company owner cannot turn them on. Only owners, accountants and the superadmin can open them.
+ */
+export function hasTallyAccess(user: { role: UserRole; enableTally?: boolean }): boolean {
+  if (user.enableTally !== true) return false;
+  return user.role === "OWNER" || user.role === "ACCOUNTANT" || user.role === "SUPERADMIN";
 }
 
 export function hasAiFeatureAccess(user: ModuleAccessUser & { aiEnabled: boolean; licensedAiFeatures?: readonly LicenseAiFeature[] }, feature: LicenseAiFeature) {
