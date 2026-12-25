@@ -23,6 +23,7 @@ export async function GET() {
     maxUsers: session.user.licenseMaxUsers ?? null,
     maxBranches: session.user.licenseMaxBranches ?? null,
     license: record ? record.payload : null,
+    signedLicense: record ? { keyId: record.keyId, payload: record.payload, signature: record.signature } : null,
     importedAt: record?.importedAt ?? null,
   });
 }

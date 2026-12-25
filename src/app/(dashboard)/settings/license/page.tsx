@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BadgeCheck, KeyRound, Upload } from "lucide-react";
+import { BadgeCheck, Copy, Download, KeyRound, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -15,6 +15,7 @@ type LicenseOverview = {
   maxUsers: number | null;
   maxBranches: number | null;
   license: { licenseId?: string; edition?: string; expiresAt?: string | null; maintenanceExpiresAt?: string | null } | null;
+  signedLicense: { keyId: string; payload: unknown; signature: string } | null;
   importedAt: string | null;
 };
 
@@ -95,6 +96,30 @@ export default function LicensePage() {
     if (file) setLicenseText(await file.text());
   }
 
+  async function copyIds() {
+    const text = `Company: ${overview?.companyName}\nCompany ID: ${overview?.companyId}\nInstallation ID: ${overview?.installationId}`;
+    await navigator.clipboard.writeText(text);
+    setMessage("Copied Company ID & Installation ID — send these to Nexovio Superadmin for your signed license.");
+  }
+
+  async function copyInstalledLicense() {
+    if (!overview?.signedLicense) return;
+    await navigator.clipboard.writeText(JSON.stringify(overview.signedLicense, null, 2));
+    setMessage("Copied installed signed license JSON to clipboard.");
+  }
+
+  function downloadInstalledLicense() {
+    if (!overview?.signedLicense) return;
+    const blob = new Blob([JSON.stringify(overview.signedLicense, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${overview.license?.licenseId || "ornaos-license"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setMessage("Downloaded installed signed license JSON.");
+  }
+
   if (!overview) {
     return <main className="p-6 text-sm text-slate-600">{message || "Loading license status..."}</main>;
   }
@@ -128,6 +153,21 @@ export default function LicensePage() {
           <div className="sm:col-span-2"><span className="text-slate-500">AI features</span><p>{overview.aiFeatures.length ? overview.aiFeatures.join(", ") : "None"}</p></div>
           <div><span className="text-slate-500">Expires</span><p>{overview.license?.expiresAt || "No expiry"}</p></div>
           <div><span className="text-slate-500">Maintenance through</span><p>{overview.license?.maintenanceExpiresAt || "Not specified"}</p></div>
+          <div className="sm:col-span-2 flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+            <Button type="button" variant="outline" size="sm" onClick={() => void copyIds()}>
+              <Copy className="h-3.5 w-3.5" /> Copy Company &amp; Installation IDs
+            </Button>
+            {overview.signedLicense && (
+              <>
+                <Button type="button" variant="outline" size="sm" onClick={() => void copyInstalledLicense()}>
+                  <Copy className="h-3.5 w-3.5" /> Copy License JSON
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={downloadInstalledLicense}>
+                  <Download className="h-3.5 w-3.5" /> Download .json
+                </Button>
+              </>
+            )}
+          </div>
         </CardContent>
       </Card>
 
