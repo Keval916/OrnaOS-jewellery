@@ -323,40 +323,34 @@ async function seedAndVerifyDatabase() {
   const shapes = ["Round", "Oval", "Princess", "Emerald", "Cushion"];
   const colours = ["D", "E", "F", "G"];
   const clarities = ["IF", "VVS1", "VVS2", "VS1"];
-  const statuses: Array<"IN_STOCK" | "ON_MEMO" | "WITH_KARIGAR" | "SET" | "LOST" | "RETURNED"> = [
-    "IN_STOCK", "IN_STOCK", "IN_STOCK", "IN_STOCK", "IN_STOCK", "IN_STOCK", "IN_STOCK", "IN_STOCK",
+  const ownerForStones = await prisma.user.findFirst({ where: { companyId } });
+  const statuses: Array<"AVAILABLE" | "ON_MEMO" | "WITH_KARIGAR" | "SET" | "LOST" | "RETURNED"> = [
+    "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE",
     "ON_MEMO", "ON_MEMO", "WITH_KARIGAR", "WITH_KARIGAR", "SET", "LOST", "RETURNED",
   ];
   let stonesCreated = 0;
   for (let i = 1; i <= 15; i++) {
-    const stockNo = `E2E-STN-${String(i).padStart(3, "0")}`;
-    const exists = await prisma.stone.findFirst({ where: { companyId, stockNo } });
-    if (exists) continue;
+    const stoneNo = `E2E-STN-${String(i).padStart(3, "0")}`;
+    const exists = await prisma.stone.findFirst({ where: { companyId, stoneNo } });
+    if (exists || !ownerForStones) continue;
     const st = statuses[i - 1];
     const ct = D(0.35 + i * 0.12).toFixed(4);
     const cost = D(22000 + i * 4500).toFixed(2);
-    const price = D(30000 + i * 6200).toFixed(2);
-    const k = karigarIds[i % karigarIds.length];
     const stone = await prisma.stone.create({
       data: {
         companyId,
-        stockNo,
+        stoneNo,
         certificateNo: `IGI-E2E-${9000 + i}`,
-        lab: i % 2 === 0 ? "IGI" : "GIA",
+        labName: i % 2 === 0 ? "IGI" : "GIA",
         shape: shapes[i % shapes.length],
         carat: ct,
-        colour: colours[i % colours.length],
-        clarity: clarities[i % clarities.length],
-        cut: "Excellent",
-        designStyles: i % 2 === 0 ? ["Solitaire Ring", "Pendant"] : ["Halo Ring", "Stud Earring"],
-        costINR: cost,
-        sellingPriceINR: price,
-        ownership: st === "ON_MEMO" ? "MEMO" : "OWNED",
-        status: st,
-        supplierName: "Surat Diamond Hub",
-        karigarId: st === "WITH_KARIGAR" || st === "LOST" ? k.id : null,
-        karigarName: st === "WITH_KARIGAR" || st === "LOST" ? k.name : null,
-        jobCardNo: st === "WITH_KARIGAR" || st === "LOST" ? `E2E-JC-${i}` : null,
+        colorGrade: colours[i % colours.length],
+        clarityGrade: clarities[i % clarities.length],
+        cutGrade: "Excellent",
+        costInr: cost,
+        sourceType: st === "ON_MEMO" ? "MEMO" : "PURCHASE",
+        ownershipType: "BUSINESS",
+        currentStatus: st,
         createdBy: "E2E Verify",
       },
     });
@@ -364,14 +358,12 @@ async function seedAndVerifyDatabase() {
       data: {
         companyId,
         stoneId: stone.id,
-        movementType: st === "ON_MEMO" ? "MEMO_IN" : "PURCHASE_IN",
+        movementType: st === "ON_MEMO" ? "MEMO_RECEIPT" : "PURCHASE_RECEIPT",
         fromStatus: null,
         toStatus: st,
-        referenceType: "E2E_SEED",
-        referenceId: stockNo,
-        karigarName: st === "WITH_KARIGAR" || st === "LOST" ? k.name : null,
+        reference: stoneNo,
         notes: `E2E seeded stone movement (${st})`,
-        createdBy: "E2E Verify",
+        recordedById: ownerForStones.id,
       },
     });
     stonesCreated++;
@@ -485,8 +477,8 @@ async function seedAndVerifyDatabase() {
   const liveVouchers = await prisma.ornaVoucher.findMany({ where: { companyId } });
   const liveStones = await prisma.stone.findMany({ where: { companyId } });
   const stoneCostSum = liveStones
-    .filter((s) => ["IN_STOCK", "ON_MEMO", "WITH_KARIGAR"].includes(s.status))
-    .reduce((a, s) => a.plus(D(s.costINR)), D(0));
+    .filter((s) => ["AVAILABLE", "ON_MEMO", "WITH_KARIGAR"].includes(s.currentStatus))
+    .reduce((a, s) => a.plus(D(s.costInr)), D(0));
 
   const liveStatements = computeAccountingStatements({
     vouchers: liveVouchers.map((v) => ({

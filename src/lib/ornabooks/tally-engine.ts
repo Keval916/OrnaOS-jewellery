@@ -77,6 +77,36 @@ function money(val: ReturnType<typeof D>): string {
   return val.toDecimalPlaces(2).toFixed(2);
 }
 
+export interface ManualLedgerLine {
+  ledgerName: string;
+  group?: TallyGroup;
+  side: "Dr" | "Cr";
+  amount: string | number;
+}
+
+const MANUAL_TAG = "[[TALLY_LINES:";
+
+export function encodeManualLinesNarration(humanNarration: string, lines: ManualLedgerLine[]): string {
+  return `${humanNarration.trim()} ${MANUAL_TAG}${JSON.stringify(lines)}]]`;
+}
+
+export function extractManualLines(narration: string): { cleanNarration: string; lines: ManualLedgerLine[] | null } {
+  const idx = narration.indexOf(MANUAL_TAG);
+  if (idx === -1) return { cleanNarration: narration, lines: null };
+  const endIdx = narration.lastIndexOf("]]");
+  if (endIdx === -1 || endIdx <= idx) return { cleanNarration: narration, lines: null };
+  const clean = narration.slice(0, idx).trim();
+  try {
+    const parsed = JSON.parse(narration.slice(idx + MANUAL_TAG.length, endIdx));
+    if (Array.isArray(parsed) && parsed.length >= 2) {
+      return { cleanNarration: clean || "Manual Tally Voucher", lines: parsed };
+    }
+  } catch {
+    // Fallback to standard postings
+  }
+  return { cleanNarration: clean || narration, lines: null };
+}
+
 /**
  * Generates strictly balanced Double-Entry (Dr = Cr) postings for any Tally voucher.
  * Exact Decimal.js arithmetic — zero floating-point drift.
@@ -95,6 +125,33 @@ export function buildVoucherPostings(v: VoucherForAccounting): {
   const sgst = gst.minus(cgst);
   const taxable = gross.minus(gst).gte(0) ? gross.minus(gst) : gross;
   const party = v.partyName?.trim() || "Walk-in Party";
+
+  // Manual multi-line Tally Dr/Cr voucher entry (exact accountant-entered lines)
+  const manual = extractManualLines(v.narration || "");
+  if (manual.lines) {
+    let mDr = D(0);
+    let mCr = D(0);
+    const mPostings: LedgerPosting[] = manual.lines.map((l) => {
+      const amt = D(l.amount).toDecimalPlaces(2);
+      const dr = l.side === "Dr" ? amt : D(0);
+      const cr = l.side === "Cr" ? amt : D(0);
+      mDr = mDr.plus(dr);
+      mCr = mCr.plus(cr);
+      const name = l.ledgerName.trim() || "Misc Ledger";
+      return {
+        ledgerName: name,
+        group: l.group ?? TALLY_LEDGER_GROUPS[name] ?? (l.side === "Dr" ? "Sundry Debtors" : "Sundry Creditors"),
+        debit: money(dr),
+        credit: money(cr),
+      };
+    });
+    return {
+      postings: mPostings,
+      totalDebit: money(mDr),
+      totalCredit: money(mCr),
+      isBalanced: mDr.minus(mCr).abs().lte(D("0.01")),
+    };
+  }
 
   const raw: Array<{ ledgerName: string; group: TallyGroup; dr: ReturnType<typeof D>; cr: ReturnType<typeof D> }> = [];
   const type = v.voucherType.toUpperCase();
@@ -393,7 +450,7 @@ export function buildDoubleEntryTallyXml(companyName: string, vouchers: VoucherF
             <VOUCHERNUMBER>${escapeXml(v.voucherNo)}</VOUCHERNUMBER>
             <VOUCHERTYPENAME>${escapeXml(tType)}</VOUCHERTYPENAME>
             <PARTYLEDGERNAME>${escapeXml(v.partyName)}</PARTYLEDGERNAME>
-            <NARRATION>${escapeXml(v.narration)}</NARRATION>
+            <NARRATION>${escapeXml(extractManualLines(v.narration || "").cleanNarration)}</NARRATION>
 ${entriesXml}
           </VOUCHER>
         </TALLYMESSAGE>`;

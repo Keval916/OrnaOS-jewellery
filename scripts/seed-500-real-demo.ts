@@ -135,38 +135,31 @@ async function main() {
   // 3. Seed 60 Certified Stones + Append-Only Movements
   let newStones = 0;
   for (let i = 1; i <= 60; i++) {
-    const stockNo = `REAL-STN-${String(i).padStart(3, "0")}`;
-    const exists = await prisma.stone.findFirst({ where: { companyId, stockNo } });
+    const stoneNo = `REAL-STN-${String(i).padStart(3, "0")}`;
+    const exists = await prisma.stone.findFirst({ where: { companyId, stoneNo } });
     if (exists) continue;
-    const statusPool: Array<"IN_STOCK" | "ON_MEMO" | "WITH_KARIGAR" | "SET" | "LOST" | "RETURNED"> = [
-      "IN_STOCK", "IN_STOCK", "IN_STOCK", "IN_STOCK", "IN_STOCK",
+    const statusPool: Array<"AVAILABLE" | "ON_MEMO" | "WITH_KARIGAR" | "SET" | "LOST" | "RETURNED"> = [
+      "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE",
       "WITH_KARIGAR", "WITH_KARIGAR", "SET", "ON_MEMO", "LOST",
     ];
     const st = statusPool[i % statusPool.length];
-    const k = karigars[i % karigars.length];
     const ct = D(0.25 + (i % 12) * 0.15).toFixed(4);
     const cost = D(18000 + i * 1750).toFixed(2);
-    const sell = D(25000 + i * 2450).toFixed(2);
     const s = await prisma.stone.create({
       data: {
         companyId,
-        stockNo,
+        stoneNo,
         certificateNo: `IGI-R-${20000 + i}`,
-        lab: i % 3 === 0 ? "GIA" : "IGI",
+        labName: i % 3 === 0 ? "GIA" : "IGI",
         shape: SHAPES[i % SHAPES.length],
         carat: ct,
-        colour: COLOURS[i % COLOURS.length],
-        clarity: CLARITIES[i % CLARITIES.length],
-        cut: "Excellent",
-        designStyles: i % 2 === 0 ? ["Solitaire Ring", "Pendant"] : ["Halo Earring", "Bridal Set"],
-        costINR: cost,
-        sellingPriceINR: sell,
-        ownership: st === "ON_MEMO" ? "MEMO" : "OWNED",
-        status: st,
-        supplierName: i % 2 === 0 ? "Surat Diamond Hub" : "Bhavnagar Gems",
-        karigarId: st === "WITH_KARIGAR" || st === "LOST" ? k.id : null,
-        karigarName: st === "WITH_KARIGAR" || st === "LOST" ? k.name : null,
-        jobCardNo: st === "WITH_KARIGAR" || st === "LOST" ? `REAL-JC-${String(i).padStart(3, "0")}` : null,
+        colorGrade: COLOURS[i % COLOURS.length],
+        clarityGrade: CLARITIES[i % CLARITIES.length],
+        cutGrade: "Excellent",
+        costInr: cost,
+        sourceType: st === "ON_MEMO" ? "MEMO" : "PURCHASE",
+        ownershipType: "BUSINESS",
+        currentStatus: st,
         createdBy: "Real Demo Seed",
       },
     });
@@ -174,14 +167,12 @@ async function main() {
       data: {
         companyId,
         stoneId: s.id,
-        movementType: st === "ON_MEMO" ? "MEMO_IN" : "PURCHASE_IN",
+        movementType: st === "ON_MEMO" ? "MEMO_RECEIPT" : "PURCHASE_RECEIPT",
         fromStatus: null,
         toStatus: st,
-        referenceType: "REAL_SEED",
-        referenceId: stockNo,
-        karigarName: st === "WITH_KARIGAR" || st === "LOST" ? k.name : null,
+        reference: stoneNo,
         notes: `Seeded real stone entry (${st})`,
-        createdBy: "Real Demo Seed",
+        recordedById: owner.id,
       },
     });
     newStones++;
@@ -321,8 +312,8 @@ async function main() {
   ]);
 
   const stoneVal = allStones
-    .filter((s) => ["IN_STOCK", "ON_MEMO", "WITH_KARIGAR"].includes(s.status))
-    .reduce((a, s) => a.plus(D(s.costINR)), D(0));
+    .filter((s) => ["AVAILABLE", "ON_MEMO", "WITH_KARIGAR"].includes(s.currentStatus))
+    .reduce((a, s) => a.plus(D(s.costInr)), D(0));
 
   const stmt = computeAccountingStatements({
     vouchers: allVouchers.map((v) => ({

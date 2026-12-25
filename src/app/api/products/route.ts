@@ -78,23 +78,23 @@ export async function GET(req: Request) {
 }
 
 const createProductSchema = z.object({
-  name: z.string().min(2),
-  category: z.string().min(2),
+  name: z.string().min(2).max(160),
+  category: z.string().min(2).max(64),
   metalType: z.enum(["GOLD", "SILVER", "PLATINUM"]).default("GOLD"),
-  purityLabel: z.string().min(2),
+  purityLabel: z.string().min(2).max(32),
   grossWeightG: z.number().positive(),
   stoneWeightG: z.number().min(0).default(0),
   makingChargeType: z.enum(["PER_GRAM", "FIXED", "PERCENTAGE"]).default("PER_GRAM"),
   makingChargeVal: z.number().min(0).default(550),
   stoneCharges: z.number().min(0).default(0),
   wastagePct: z.number().min(0).default(0),
-  huidCode: z.string().optional(),
-  locationTray: z.string().optional(),
+  huidCode: z.string().max(16).optional(),
+  locationTray: z.string().max(64).optional(),
   stockQty: z.number().int().min(1).default(1),
   reorderLevel: z.number().int().min(0).default(1),
-  description: z.string().optional(),
-  aiTags: z.array(z.string()).default([]),
-  aiDesignStyle: z.string().optional(),
+  description: z.string().max(1000).optional(),
+  aiTags: z.array(z.string().max(48)).max(20).default([]),
+  aiDesignStyle: z.string().max(120).optional(),
   imageBase64: z.string().optional(),
   imageName: z.string().optional(),
 });
@@ -117,7 +117,11 @@ export async function POST(req: Request) {
   }
 
   const count = await prisma.product.count({ where: { companyId } });
-  const code = generateDeterministicCode("ORN", d.category, count + 1);
+  let code = generateDeterministicCode("ORN", d.category, count + 1);
+  const existingCode = await prisma.product.findFirst({ where: { companyId, code }, select: { id: true } });
+  if (existingCode) {
+    code = `${code}-${Date.now().toString(36).toUpperCase().slice(-3)}`;
+  }
   const purityPct = inferPurityPercent(d.purityLabel);
 
   let imageCreate:
@@ -128,18 +132,33 @@ export async function POST(req: Request) {
   if (d.imageBase64) {
     const raw = d.imageBase64.includes(",") ? d.imageBase64.split(",")[1] : d.imageBase64;
     const buf = Buffer.from(raw, "base64");
-    const saved = await saveUploadedFile(companyId, "products", d.imageName || `${code}.png`, buf);
-    const existingDup = await prisma.productImage.findFirst({
-      where: { fileHash: saved.fileHash, product: { companyId } },
-      include: { product: { select: { code: true, name: true } } },
-    });
-    if (existingDup) {
-      duplicateImageWarning = `Possible duplicate catalogue image matches ${existingDup.product.code} (${existingDup.product.name})`;
+    const mimeMatch = d.imageBase64.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
+    const dataUrl = mimeMatch ? d.imageBase64 : `data:image/jpeg;base64,${raw}`;
+    let filePath = dataUrl;
+    let fileHash = "";
+    try {
+      const saved = await saveUploadedFile(companyId, "products", d.imageName || `${code}.png`, buf);
+      filePath = saved.relativePath;
+      fileHash = saved.fileHash;
+    } catch {
+      // Vercel / read-only filesystem fallback: store compact data URL directly
+      const crypto = await import("node:crypto");
+      fileHash = crypto.createHash("sha256").update(buf).digest("hex");
+      filePath = dataUrl;
+    }
+    if (fileHash) {
+      const existingDup = await prisma.productImage.findFirst({
+        where: { fileHash, product: { companyId } },
+        include: { product: { select: { code: true, name: true } } },
+      });
+      if (existingDup) {
+        duplicateImageWarning = `Possible duplicate catalogue image matches ${existingDup.product.code} (${existingDup.product.name})`;
+      }
     }
     imageCreate = {
       create: {
-        filePath: saved.relativePath,
-        fileHash: saved.fileHash,
+        filePath,
+        fileHash,
         isPrimary: true,
         aiCaption: d.aiDesignStyle,
       },
@@ -199,20 +218,20 @@ export async function POST(req: Request) {
 
 const updateProductSchema = z.object({
   id: z.string(),
-  name: z.string().min(2),
-  category: z.string().min(2),
-  purityLabel: z.string().min(2),
+  name: z.string().min(2).max(160),
+  category: z.string().min(2).max(64),
+  purityLabel: z.string().min(2).max(32),
   grossWeightG: z.number().positive(),
   stoneWeightG: z.number().min(0).default(0),
   makingChargeType: z.enum(["PER_GRAM", "FIXED", "PERCENTAGE"]),
   makingChargeVal: z.number().min(0),
   stoneCharges: z.number().min(0).default(0),
   wastagePct: z.number().min(0).default(0),
-  huidCode: z.string().optional().nullable(),
-  locationTray: z.string().optional().nullable(),
+  huidCode: z.string().max(16).optional().nullable(),
+  locationTray: z.string().max(64).optional().nullable(),
   stockQty: z.number().int().min(0),
   reorderLevel: z.number().int().min(0),
-  description: z.string().optional().nullable(),
+  description: z.string().max(1000).optional().nullable(),
 });
 
 export async function PATCH(req: Request) {

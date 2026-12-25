@@ -2,6 +2,30 @@
 
 import { useEffect, useState } from "react";
 import { Receipt, Printer, Undo2 } from "lucide-react";
+import { invoiceWhatsAppMessage, whatsAppLink } from "@/lib/whatsapp";
+
+function WhatsAppIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M16 3C8.82 3 3 8.82 3 16c0 2.31.61 4.56 1.77 6.54L3 29l6.65-1.74A12.94 12.94 0 0 0 16 29c7.18 0 13-5.82 13-13S23.18 3 16 3Z"
+        fill="#25D366"
+      />
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12.66 9.88c-.25-.56-.52-.57-.76-.58h-.65c-.23 0-.59.09-.9.43-.31.34-1.18 1.15-1.18 2.81 0 1.66 1.21 3.26 1.38 3.49.17.23 2.33 3.74 5.75 5.09 2.84 1.12 3.42.9 4.04.84.62-.06 1.99-.81 2.27-1.6.28-.79.28-1.46.2-1.6-.08-.14-.31-.23-.65-.4-.34-.17-1.99-.98-2.3-1.09-.31-.11-.53-.17-.76.17-.23.34-.87 1.09-1.07 1.32-.2.23-.39.25-.73.08-.34-.17-1.42-.52-2.71-1.67-1-.89-1.68-1.99-1.88-2.33-.2-.34-.02-.52.15-.69.15-.15.34-.39.51-.59.17-.2.23-.34.34-.56.11-.23.06-.42-.03-.59-.08-.17-.74-1.83-1.04-2.5Z"
+        fill="#FFFFFF"
+      />
+    </svg>
+  );
+}
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +40,7 @@ interface InvoiceRow {
   grandTotal: string;
   paidAmount: string;
   balanceDue: string;
-  customer: { name: string } | null;
+  customer: { name: string; phone?: string | null } | null;
   items: Array<{ productId: string; productCode: string; productName: string }>;
 }
 
@@ -122,6 +146,35 @@ export default function SalesAndReturnsPage() {
                           <Printer className="h-3 w-3" /> PDF
                         </a>
                       </Button>
+                      {(() => {
+                        const link = whatsAppLink(
+                          inv.customer?.phone,
+                          invoiceWhatsAppMessage({
+                            customerName: inv.customer?.name,
+                            invoiceNo: inv.invoiceNo,
+                            grandTotal: inv.grandTotal,
+                            balanceDue: inv.balanceDue,
+                          }),
+                        );
+                        return link ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 w-8 p-0 border-emerald-200 hover:bg-emerald-50 hover:border-emerald-300"
+                            asChild
+                          >
+                            <a
+                              href={link}
+                              target="_blank"
+                              rel="noreferrer"
+                              title="Send invoice on WhatsApp"
+                              aria-label="Send invoice on WhatsApp"
+                            >
+                              <WhatsAppIcon className="h-4 w-4" />
+                            </a>
+                          </Button>
+                        ) : null;
+                      })()}
                       <Button
                         size="sm"
                         variant="ghost"

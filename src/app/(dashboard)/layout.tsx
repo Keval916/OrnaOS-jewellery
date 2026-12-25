@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getActiveSession, hasAiFeatureAccess, hasModuleAccess } from "@/lib/auth";
+import { getActiveSession, hasAiFeatureAccess, hasModuleAccess, hasTallyAccess } from "@/lib/auth";
 import { AppShell } from "@/components/layout/AppShell";
 import type { Lang } from "@/lib/i18n/dictionaries";
 
@@ -10,8 +10,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const isKarigar = session.user.role === "KARIGAR";
-  const isOwner = session.user.role === "OWNER";
-
   return (
     <AppShell
       user={{
@@ -24,10 +22,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
         aiEnabled: session.user.aiEnabled,
         showShowroom: !isKarigar && hasModuleAccess(session.user, "SHOWROOM"),
         showManufacturing: hasModuleAccess(session.user, "MANUFACTURING"),
-        showCadDesign: isOwner || Boolean(session.user.canUseCadDesign),
+        showCadDesign: session.user.role === "SUPERADMIN" ||
+          (hasModuleAccess(session.user, "MANUFACTURING") && Boolean(session.user.canUseCadDesign)),
         allowedTabs: session.user.allowedTabs ?? [],
         showReports: !isKarigar && hasModuleAccess(session.user, "REPORTS"),
         showAccounts: ["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role) && hasModuleAccess(session.user, "ACCOUNTS"),
+        showTally: hasTallyAccess(session.user),
         showAiAssistant: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_ASSISTANT") && hasAiFeatureAccess(session.user, "AI_TEXT"),
         showAiAutomation: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_AUTOMATION") && hasAiFeatureAccess(session.user, "AI_AUTOMATION"),
         showVoice: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_VOICE") && hasAiFeatureAccess(session.user, "AI_VOICE_INPUT"),

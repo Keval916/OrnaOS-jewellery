@@ -1,12 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ShoppingBag, Barcode, Trash2, Printer, RefreshCw, CheckCircle2, Camera, X } from "lucide-react";
+import { ShoppingBag, Barcode, Trash2, Printer, RefreshCw, CheckCircle2, Camera, X, UserCheck, CreditCard } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { calculateJewelleryPrice, D, toFineWeight } from "@/lib/decimal";
+import { invoiceWhatsAppMessage, whatsAppLink } from "@/lib/whatsapp";
+
+function WhatsAppIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} aria-hidden="true">
+      <path d="M16 3C8.82 3 3 8.82 3 16c0 2.31.61 4.56 1.77 6.54L3 29l6.65-1.74A12.94 12.94 0 0 0 16 29c7.18 0 13-5.82 13-13S23.18 3 16 3Z" fill="#25D366" />
+      <path fillRule="evenodd" clipRule="evenodd" d="M12.66 9.88c-.25-.56-.52-.57-.76-.58h-.65c-.23 0-.59.09-.9.43-.31.34-1.18 1.15-1.18 2.81 0 1.66 1.21 3.26 1.38 3.49.17.23 2.33 3.74 5.75 5.09 2.84 1.12 3.42.9 4.04.84.62-.06 1.99-.81 2.27-1.6.28-.79.28-1.46.2-1.6-.08-.14-.31-.23-.65-.4-.34-.17-1.99-.98-2.3-1.09-.31-.11-.53-.17-.76.17-.23.34-.87 1.09-1.07 1.32-.2.23-.39.25-.73.08-.34-.17-1.42-.52-2.71-1.67-1-.89-1.68-1.99-1.88-2.33-.2-.34-.02-.52.15-.69.15-.15.34-.39.51-.59.17-.2.23-.34.34-.56.11-.23.06-.42-.03-.59-.08-.17-.74-1.83-1.04-2.5Z" fill="#FFFFFF" />
+    </svg>
+  );
+}
 
 interface ProductItem {
   id: string;
@@ -46,7 +56,14 @@ export default function PosBillingPage() {
     meltedPurityPct: "90.0",
     deductionPct: "2.0",
   });
-  const [lastInvoice, setLastInvoice] = useState<{ id: string; invoiceNo: string } | null>(null);
+  const [lastInvoice, setLastInvoice] = useState<{
+    id: string;
+    invoiceNo: string;
+    grandTotal: string;
+    balanceDue: string;
+    customerName: string;
+    customerPhone?: string | null;
+  } | null>(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [camOpen, setCamOpen] = useState(false);
@@ -246,7 +263,15 @@ export default function PosBillingPage() {
         setError(data.error || "Billing failed");
         return;
       }
-      setLastInvoice({ id: data.invoice.id, invoiceNo: data.invoice.invoiceNo });
+      const cust = customers.find((c) => c.id === customerId);
+      setLastInvoice({
+        id: data.invoice.id,
+        invoiceNo: data.invoice.invoiceNo,
+        grandTotal: data.invoice.grandTotal,
+        balanceDue: data.invoice.balanceDue,
+        customerName: cust?.name || "Walk-in Customer",
+        customerPhone: cust?.phone || null,
+      });
       setCart([]);
       setPaidAmount("");
       setDiscount("0");
@@ -259,6 +284,14 @@ export default function PosBillingPage() {
     }
   }
 
+  const cgstHalf = totalGst.div(2).toDecimalPlaces(2);
+  const sgstHalf = totalGst.minus(cgstHalf).toDecimalPlaces(2);
+  const effectivePaid = paidAmount.trim() === "" ? grandTotal : D(paidAmount || 0);
+  const balanceRemaining = D(Math.max(0, grandTotal.minus(effectivePaid).toNumber())).toDecimalPlaces(2);
+  const step1Done = cart.length > 0;
+  const step2Done = step1Done && (Boolean(customerId) || useOldGold);
+  const step3Done = step1Done && grandTotal.gt(0);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -268,31 +301,99 @@ export default function PosBillingPage() {
             Fast POS Billing
           </h1>
           <p className="text-xs text-slate-500">
-            Scan barcode or type SKU • Shortcut: <kbd className="rounded bg-slate-200 px-1">F2</kbd> focus scanner
+            Simple 4-step showroom checkout • Shortcut: <kbd className="rounded bg-slate-200 px-1">F2</kbd> focus barcode scanner
           </p>
         </div>
-        {lastInvoice && (
-          <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800">
-            <CheckCircle2 className="h-4 w-4" />
-            <span>Saved {lastInvoice.invoiceNo}</span>
-            <Button size="sm" variant="outline" asChild>
+      </div>
+
+      {/* Live 4-Step Visual Progress Bar */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+        <div className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${step1Done ? "border-emerald-200 bg-emerald-50/70" : "border-indigo-200 bg-indigo-50/60"}`}>
+          <span className={`h-6 w-6 shrink-0 rounded-full font-bold flex items-center justify-center text-[11px] text-white ${step1Done ? "bg-emerald-600" : "bg-[#4F46E5]"}`}>1</span>
+          <div>
+            <p className="font-semibold text-slate-900">Add Jewellery</p>
+            <p className="text-[10px] text-slate-600">{step1Done ? `${cart.length} item(s) added` : "Scan tag or click below"}</p>
+          </div>
+        </div>
+        <div className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${step2Done ? "border-emerald-200 bg-emerald-50/70" : "border-slate-200 bg-white"}`}>
+          <span className={`h-6 w-6 shrink-0 rounded-full font-bold flex items-center justify-center text-[11px] text-white ${step2Done ? "bg-emerald-600" : "bg-slate-400"}`}>2</span>
+          <div>
+            <p className="font-semibold text-slate-900">Customer &amp; Exchange</p>
+            <p className="text-[10px] text-slate-600">{useOldGold ? "Old gold applied" : customerId ? "Customer selected" : "Optional walk-in"}</p>
+          </div>
+        </div>
+        <div className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${step3Done ? "border-emerald-200 bg-emerald-50/70" : "border-slate-200 bg-white"}`}>
+          <span className={`h-6 w-6 shrink-0 rounded-full font-bold flex items-center justify-center text-[11px] text-white ${step3Done ? "bg-emerald-600" : "bg-slate-400"}`}>3</span>
+          <div>
+            <p className="font-semibold text-slate-900">Check Bill &amp; GST</p>
+            <p className="text-[10px] text-slate-600">{step3Done ? `Total ₹${Number(grandTotal.toFixed(2)).toLocaleString("en-IN")}` : "Auto-calculated"}</p>
+          </div>
+        </div>
+        <div className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${lastInvoice ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-white"}`}>
+          <span className={`h-6 w-6 shrink-0 rounded-full font-bold flex items-center justify-center text-[11px] text-white ${lastInvoice ? "bg-emerald-600" : "bg-slate-400"}`}>4</span>
+          <div>
+            <p className="font-semibold text-slate-900">Pay &amp; Print PDF</p>
+            <p className="text-[10px] text-slate-600">{lastInvoice ? `Saved ${lastInvoice.invoiceNo}` : "Cash / UPI / Card"}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Post-Sale Success Card */}
+      {lastInvoice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-900">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+            <div>
+              <p className="font-bold">Bill Created Successfully: {lastInvoice.invoiceNo}</p>
+              <p className="text-[11px] text-emerald-800">
+                Customer: {lastInvoice.customerName} • Grand Total: ₹{Number(lastInvoice.grandTotal).toLocaleString("en-IN")}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" asChild>
               <a href={`/api/sales/${lastInvoice.id}/pdf`} target="_blank" rel="noreferrer">
                 <Printer className="h-3.5 w-3.5" /> Print Invoice PDF
               </a>
             </Button>
+            {(() => {
+              const link = whatsAppLink(
+                lastInvoice.customerPhone,
+                invoiceWhatsAppMessage({
+                  customerName: lastInvoice.customerName,
+                  invoiceNo: lastInvoice.invoiceNo,
+                  grandTotal: lastInvoice.grandTotal,
+                  balanceDue: lastInvoice.balanceDue,
+                })
+              );
+              return link ? (
+                <Button size="sm" variant="outline" className="h-8 w-8 p-0 bg-white border-emerald-300" asChild>
+                  <a href={link} target="_blank" rel="noreferrer" title="Send invoice on WhatsApp">
+                    <WhatsAppIcon className="h-4 w-4" />
+                  </a>
+                </Button>
+              ) : null;
+            })()}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left: Scanner + Quick Catalogue */}
+        {/* Left: STEP 1 — Scanner + Quick Catalogue */}
         <div className="lg:col-span-7 space-y-4">
-          <Card>
-            <CardContent className="p-4">
+          <Card className="border-indigo-100">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Badge className="bg-[#4F46E5] text-white">STEP 1</Badge>
+                <CardTitle className="text-sm">Scan Tag or Type Jewellery Code</CardTitle>
+              </div>
+              <span className="text-[11px] text-slate-400">USB scanner ready</span>
+            </CardHeader>
+            <CardContent className="pt-1">
               <form onSubmit={handleScanSubmit} className="flex gap-2">
                 <div className="relative flex-1">
                   <Barcode className="absolute left-3 top-2.5 h-4 w-4 text-[#4F46E5]" />
@@ -307,7 +408,7 @@ export default function PosBillingPage() {
                 <Button type="submit">Add</Button>
                 <Button type="button" variant="outline" onClick={() => (camOpen ? stopCameraScan() : void startCameraScan())}>
                   {camOpen ? <X className="h-4 w-4" /> : <Camera className="h-4 w-4 text-[#4F46E5]" />}
-                  {camOpen ? "Close" : "Camera Scan"}
+                  {camOpen ? "Close" : "Camera"}
                 </Button>
               </form>
               {camOpen && (
@@ -320,8 +421,8 @@ export default function PosBillingPage() {
           </Card>
 
           <Card>
-            <CardHeader>
-              <CardTitle>In-Stock Quick Select (Live Gold/Silver Rates Applied)</CardTitle>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">Or Click an In-Stock Item to Add (Live Rates Applied)</CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto">
               {products.map((p) => {
@@ -362,15 +463,18 @@ export default function PosBillingPage() {
           </Card>
         </div>
 
-        {/* Right: Bill Summary & Payment */}
+        {/* Right: STEPS 2, 3, 4 — Customer, Totals & Payment */}
         <div className="lg:col-span-5 space-y-4">
           <Card>
-            <CardHeader>
-              <CardTitle>Current Bill ({cart.length} item(s))</CardTitle>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center justify-between text-sm">
+                <span className="flex items-center gap-2"><Badge variant="secondary">STEP 2</Badge> Customer &amp; Bill ({cart.length} item(s))</span>
+                <UserCheck className="h-4 w-4 text-slate-400" />
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
               <div>
-                <label className="font-medium text-slate-600">Customer</label>
+                <label className="font-medium text-slate-600">Select Customer</label>
                 <select
                   value={customerId}
                   onChange={(e) => setCustomerId(e.target.value)}
@@ -385,7 +489,7 @@ export default function PosBillingPage() {
                 </select>
               </div>
 
-              <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
+              <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto rounded-lg border border-slate-100 px-2.5">
                 {lineCalcs.map((line) => (
                   <div key={line.product.id} className="py-2 flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -396,11 +500,38 @@ export default function PosBillingPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center rounded-md border border-slate-200 bg-white">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCart((c) =>
+                              c
+                                .map((x) => (x.product.id === line.product.id ? { ...x, qty: x.qty - 1 } : x))
+                                .filter((x) => x.qty > 0)
+                            )
+                          }
+                          className="px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                          title="Decrease quantity"
+                        >
+                          −
+                        </button>
+                        <span className="px-2 text-[11px] font-bold tabular-nums">{line.qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => addProductToCart(line.product)}
+                          disabled={line.qty >= line.product.stockQty}
+                          className="px-1.5 py-0.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                          title={`Increase quantity (max stock: ${line.product.stockQty})`}
+                        >
+                          +
+                        </button>
+                      </div>
                       <span className="font-semibold tabular-nums">₹{Number(line.lineSub).toLocaleString("en-IN")}</span>
                       <button
                         type="button"
                         onClick={() => setCart((c) => c.filter((x) => x.product.id !== line.product.id))}
                         className="text-slate-400 hover:text-red-600 cursor-pointer"
+                        title="Remove item"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -408,12 +539,12 @@ export default function PosBillingPage() {
                   </div>
                 ))}
                 {cart.length === 0 && (
-                  <p className="py-6 text-center text-slate-400">Scan or click an item to start billing.</p>
+                  <p className="py-6 text-center text-slate-400">Add a ring, bangle, or earring from Step 1 to start the bill.</p>
                 )}
               </div>
 
               {/* Old Gold Exchange Toggle */}
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-2">
+              <div className="rounded-lg border border-amber-200/80 bg-amber-50/40 p-2.5 space-y-2">
                 <label className="flex items-center gap-2 font-medium text-slate-800 cursor-pointer">
                   <input
                     type="checkbox"
@@ -421,7 +552,7 @@ export default function PosBillingPage() {
                     onChange={(e) => setUseOldGold(e.target.checked)}
                   />
                   <RefreshCw className="h-3.5 w-3.5 text-[#C9A35C]" />
-                  Apply Old Gold Exchange Deduction
+                  Apply Old Gold Exchange (Optional)
                 </label>
                 {useOldGold && (
                   <div className="space-y-1.5">
@@ -448,22 +579,26 @@ export default function PosBillingPage() {
                         onChange={(e) => setOldGold({ ...oldGold, deductionPct: e.target.value })}
                       />
                     </div>
-                    <p className="text-[11px] text-slate-500 tabular-nums">
+                    <p className="text-[11px] text-slate-600 tabular-nums">
                       Live 24K Rate: ₹{rate24k}/g → Fine Gold Credit: <b>₹{oldGoldCredit.toFixed(2)}</b>
                     </p>
                   </div>
                 )}
               </div>
 
-              {/* Totals */}
+              {/* STEP 3 — Totals */}
               <div className="space-y-1.5 border-t border-slate-200 pt-2.5 tabular-nums">
+                <div className="flex items-center gap-2 mb-1">
+                  <Badge variant="secondary">STEP 3</Badge>
+                  <span className="font-semibold text-slate-700">Check Bill Amount &amp; GST</span>
+                </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Taxable Subtotal</span>
                   <span>₹{subtotal.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">GST (3%)</span>
-                  <span>₹{totalGst.toFixed(2)}</span>
+                  <span className="text-slate-500">CGST (1.5%) + SGST (1.5%)</span>
+                  <span>₹{cgstHalf.toFixed(2)} + ₹{sgstHalf.toFixed(2)}</span>
                 </div>
                 {useOldGold && (
                   <div className="flex justify-between text-emerald-700">
@@ -475,51 +610,75 @@ export default function PosBillingPage() {
                   <span className="text-slate-500">Discount (₹)</span>
                   <Input
                     type="number"
-                    value={discount}
+                    placeholder="Discount ₹"
+                    value={discount === "0" ? "" : discount}
                     onChange={(e) => setDiscount(e.target.value)}
                     className="w-28 h-7 text-right text-xs"
                   />
                 </div>
-                <div className="flex justify-between text-base font-bold text-[#4F46E5] pt-1 border-t border-slate-200">
+                <div className="flex justify-between text-base font-bold text-[#4F46E5] pt-1.5 border-t border-slate-200">
                   <span>Grand Total</span>
                   <span>₹{Number(grandTotal.toFixed(2)).toLocaleString("en-IN")}</span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-600 font-medium">Payment Mode</label>
-                  <select
-                    value={paymentMode}
-                    onChange={(e) => setPaymentMode(e.target.value as "UPI" | "CASH" | "CARD" | "BANK_TRANSFER")}
-                    className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs"
-                  >
-                    <option value="UPI">UPI</option>
-                    <option value="CASH">Cash</option>
-                    <option value="CARD">Card</option>
-                    <option value="BANK_TRANSFER">Bank Transfer</option>
-                  </select>
+              {/* STEP 4 — Collect Payment & Create Bill */}
+              <div className="space-y-2 border-t border-slate-200 pt-2.5">
+                <div className="flex items-center gap-2">
+                  <Badge variant="secondary">STEP 4</Badge>
+                  <span className="font-semibold text-slate-700 flex items-center gap-1"><CreditCard className="h-3.5 w-3.5" /> Collect Payment &amp; Print</span>
                 </div>
-                <div>
-                  <label className="text-slate-600 font-medium">Paid Amount (₹)</label>
-                  <Input
-                    type="number"
-                    placeholder={grandTotal.toFixed(2)}
-                    value={paidAmount}
-                    onChange={(e) => setPaidAmount(e.target.value)}
-                    className="mt-1"
-                  />
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-slate-600 font-medium">Payment Mode</label>
+                    <select
+                      value={paymentMode}
+                      onChange={(e) => setPaymentMode(e.target.value as "UPI" | "CASH" | "CARD" | "BANK_TRANSFER")}
+                      className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs"
+                    >
+                      <option value="UPI">UPI</option>
+                      <option value="CASH">Cash</option>
+                      <option value="CARD">Card</option>
+                      <option value="BANK_TRANSFER">Bank Transfer</option>
+                    </select>
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="text-slate-600 font-medium">Paid Amount (₹)</label>
+                      {grandTotal.gt(0) && (
+                        <button
+                          type="button"
+                          onClick={() => setPaidAmount(grandTotal.toFixed(2))}
+                          className="text-[10px] font-semibold text-[#4F46E5] hover:underline cursor-pointer"
+                        >
+                          Fill Full
+                        </button>
+                      )}
+                    </div>
+                    <Input
+                      type="number"
+                      placeholder={grandTotal.toFixed(2)}
+                      value={paidAmount}
+                      onChange={(e) => setPaidAmount(e.target.value)}
+                      className="mt-1"
+                    />
+                  </div>
                 </div>
-              </div>
+                {step1Done && balanceRemaining.gt(0) && (
+                  <p className="text-[11px] font-medium text-amber-700">
+                    Remaining balance due from customer: ₹{Number(balanceRemaining.toFixed(2)).toLocaleString("en-IN")}
+                  </p>
+                )}
 
-              <Button
-                className="w-full"
-                size="lg"
-                disabled={cart.length === 0 || submitting}
-                onClick={completeSale}
-              >
-                {submitting ? "Generating Invoice..." : "Complete Sale & Post Ledgers"}
-              </Button>
+                <Button
+                  className="w-full"
+                  size="lg"
+                  disabled={cart.length === 0 || submitting}
+                  onClick={completeSale}
+                >
+                  {submitting ? "Creating Invoice..." : "Create Bill & Save Invoice"}
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </div>

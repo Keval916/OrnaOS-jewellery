@@ -6,6 +6,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { UserRole, LanguageCode } from "@prisma/client";
 import {
+  LICENSE_AI_FEATURES,
+  LICENSE_MODULES,
   resolveCompanyLicense,
   type LicenseAiFeature,
   type LicenseModule,
@@ -28,11 +30,13 @@ declare module "next-auth" {
       enableShowroom: boolean;
       enableManufacturing: boolean;
       aiEnabled: boolean;
+      enableTally?: boolean;
       licensedModules?: LicenseModule[];
       licensedAiFeatures?: LicenseAiFeature[];
       licenseStatus?: LicenseStatus;
       licenseMaxUsers?: number | null;
       licenseMaxBranches?: number | null;
+      tokenVersion?: number;
     } & DefaultSession["user"];
   }
 }
@@ -223,6 +227,7 @@ export async function getActiveSession() {
         enableShowroom: true,
         enableManufacturing: true,
         aiEnabled: true,
+        enableTally: true,
         primaryColor: true,
         accentColor: true,
         tagline: true,
@@ -234,6 +239,8 @@ export async function getActiveSession() {
     prisma.user.findUnique({
       where: { id: session.user.id },
       select: {
+        isActive: true,
+        tokenVersion: true,
         preferredLanguage: true,
         role: true,
         canUseShowroom: true,
@@ -245,15 +252,28 @@ export async function getActiveSession() {
     }),
     prisma.licenseRecord.findUnique({ where: { companyId: session.user.companyId } }),
   ]);
-  if (!company) return null;
+  if (!company || !dbUser || !dbUser.isActive) return null;
+  // Enforce "Sign out all devices": reject stale tokens whose version < DB tokenVersion
+  const sessionTokenVersion = (session.user as { tokenVersion?: number }).tokenVersion ?? 0;
+  if (sessionTokenVersion < dbUser.tokenVersion) return null;
   const licenseEnvelope = licenseRecord
     ? { keyId: licenseRecord.keyId, payload: licenseRecord.payload, signature: licenseRecord.signature }
     : null;
-  const license = resolveCompanyLicense(licenseEnvelope, {
-    id: company.id,
-    name: company.name,
-    installationId: company.installationId,
-  });
+  // Platform Superadmin accounts run without a licence key; customer owners and staff still need one.
+  const license = dbUser.role === "SUPERADMIN"
+    ? {
+        status: "PLATFORM" as const,
+        modules: [...LICENSE_MODULES],
+        aiFeatures: [...LICENSE_AI_FEATURES],
+        maxUsers: null,
+        maxBranches: null,
+        payload: null,
+      }
+    : resolveCompanyLicense(licenseEnvelope, {
+        id: company.id,
+        name: company.name,
+        installationId: company.installationId,
+      });
   return {
     ...session,
     user: {
@@ -269,6 +289,7 @@ export async function getActiveSession() {
       enableShowroom: company.enableShowroom,
       enableManufacturing: company.enableManufacturing,
       aiEnabled: company.aiEnabled,
+      enableTally: company.enableTally,
       licensedModules: license.modules,
       licensedAiFeatures: license.aiFeatures,
       licenseStatus: license.status,
@@ -284,6 +305,7 @@ export function hasRole(role: UserRole, allowed: UserRole[]): boolean {
 }
 
 type ModuleAccessUser = {
+  role?: UserRole;
   enableShowroom: boolean;
   canUseShowroom: boolean;
   enableManufacturing: boolean;
@@ -293,7 +315,8 @@ type ModuleAccessUser = {
 };
 
 export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): boolean {
-  const licenseAllows = user.licenseStatus === "DEV_BYPASS" || user.licensedModules?.includes(module) === true;
+  if (user.role === "SUPERADMIN") return true;
+  const licenseAllows = user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedModules?.includes(module) === true;
   if (!licenseAllows) return false;
   if (module === "SHOWROOM") return user.enableShowroom && user.canUseShowroom;
   if (module === "MANUFACTURING" || module === "KARIGAR") {
@@ -302,6 +325,16 @@ export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): 
   return true;
 }
 
+/**
+ * Tally books are switched on per company by the Platform Superadmin only.
+ * The company owner cannot turn them on. Only owners, accountants and the superadmin can open them.
+ */
+export function hasTallyAccess(user: { role: UserRole; enableTally?: boolean }): boolean {
+  if (user.enableTally !== true) return false;
+  return user.role === "OWNER" || user.role === "ACCOUNTANT" || user.role === "SUPERADMIN";
+}
+
 export function hasAiFeatureAccess(user: ModuleAccessUser & { aiEnabled: boolean; licensedAiFeatures?: readonly LicenseAiFeature[] }, feature: LicenseAiFeature) {
-  return user.aiEnabled && (user.licenseStatus === "DEV_BYPASS" || user.licensedAiFeatures?.includes(feature) === true);
+  if (user.role === "SUPERADMIN") return true;
+  return user.aiEnabled && (user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedAiFeatures?.includes(feature) === true);
 }

@@ -7,13 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CustomerPriceRulesEditor, EMPTY_PRICE_RULES, hasPriceRules, priceRulesFromCustomer, priceRulesPayload, validatePriceRules, type PriceRuleForm } from "@/components/parties/CustomerPriceRulesEditor";
 
 export default function PartiesAndPaymentsPage() {
-  const [customers, setCustomers] = useState<Array<{ id: string; name: string; phone: string; city: string | null; balanceDue: string }>>([]);
+  const [customers, setCustomers] = useState<Array<{ id: string; name: string; phone: string; city: string | null; balanceDue: string } & Partial<Record<keyof PriceRuleForm, string | null>>>>([]);
+  const [companyGstPct, setCompanyGstPct] = useState(3);
   const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string; phone: string; city: string | null; balancePayable: string; metalPayableG: string }>>([]);
   const [payments, setPayments] = useState<Array<{ id: string; receiptNo: string; direction: string; partyType: string; amount: string; paymentMode: string; paidAt: string; customer: { name: string } | null; supplier: { name: string } | null }>>([]);
 
-  const [custForm, setCustForm] = useState({ id: "", name: "", phone: "", city: "" });
+  const [custForm, setCustForm] = useState({ id: "", name: "", phone: "", city: "", rules: EMPTY_PRICE_RULES });
   const [supForm, setSupForm] = useState({ id: "", name: "", phone: "", city: "", gstNumber: "" });
   const [partyError, setPartyError] = useState("");
   const [payForm, setPayForm] = useState({ direction: "IN" as "IN" | "OUT", partyType: "CUSTOMER" as "CUSTOMER" | "SUPPLIER", customerId: "", supplierId: "", amount: "", paymentMode: "UPI" as "CASH" | "UPI" | "CARD" | "BANK_TRANSFER", referenceNote: "" });
@@ -25,6 +27,7 @@ export default function PartiesAndPaymentsPage() {
       setCustomers(d.customers || []);
       setSuppliers(d.suppliers || []);
       setPayments(d.payments || []);
+      setCompanyGstPct(Number(d.defaultGstPct ?? 3));
     }
   }
 
@@ -75,21 +78,28 @@ export default function PartiesAndPaymentsPage() {
               <Input placeholder="Full Name *" value={custForm.name} onChange={(e) => setCustForm({ ...custForm, name: e.target.value })} />
               <Input placeholder="Phone *" value={custForm.phone} onChange={(e) => setCustForm({ ...custForm, phone: e.target.value })} />
               <Input placeholder="City" value={custForm.city} onChange={(e) => setCustForm({ ...custForm, city: e.target.value })} />
+              <CustomerPriceRulesEditor value={custForm.rules} onChange={(rules) => setCustForm({ ...custForm, rules })} companyGstPct={companyGstPct} />
               <div className="flex gap-2">
                 {custForm.id && (
-                  <Button variant="outline" onClick={() => setCustForm({ id: "", name: "", phone: "", city: "" })}>Cancel</Button>
+                  <Button variant="outline" onClick={() => setCustForm({ id: "", name: "", phone: "", city: "", rules: EMPTY_PRICE_RULES })}>Cancel</Button>
                 )}
                 <Button
                   className="flex-1"
                   onClick={async () => {
+                    const ruleError = validatePriceRules(custForm.rules);
+                    if (ruleError) {
+                      setPartyError(ruleError);
+                      return;
+                    }
                     const ok = await post({
                       action: custForm.id ? "UPDATE_CUSTOMER" : "CREATE_CUSTOMER",
                       ...(custForm.id ? { id: custForm.id } : {}),
                       name: custForm.name,
                       phone: custForm.phone,
                       city: custForm.city,
+                      priceRules: priceRulesPayload(custForm.rules),
                     });
-                    if (ok) setCustForm({ id: "", name: "", phone: "", city: "" });
+                    if (ok) setCustForm({ id: "", name: "", phone: "", city: "", rules: EMPTY_PRICE_RULES });
                   }}
                 >
                   {custForm.id ? "Update Customer" : "Save Customer"}
@@ -107,10 +117,11 @@ export default function PartiesAndPaymentsPage() {
                     <p className="text-slate-500">{c.phone} {c.city ? `• ${c.city}` : ""}</p>
                   </div>
                   <div className="flex items-center gap-1.5">
+                    {hasPriceRules(c) && <Badge variant="secondary">Custom price</Badge>}
                     <Badge variant={Number(c.balanceDue) > 0 ? "warning" : "success"}>
                       Due: ₹{Number(c.balanceDue).toLocaleString("en-IN")}
                     </Badge>
-                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setCustForm({ id: c.id, name: c.name, phone: c.phone, city: c.city || "" })}>
+                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setCustForm({ id: c.id, name: c.name, phone: c.phone, city: c.city || "", rules: priceRulesFromCustomer(c) })}>
                       <Pencil className="h-3.5 w-3.5 text-slate-500" />
                     </Button>
                     <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => post({ action: "DELETE_CUSTOMER", id: c.id })}>

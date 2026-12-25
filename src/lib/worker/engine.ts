@@ -1,14 +1,8 @@
-import { execFile } from "child_process";
-import fs from "fs/promises";
-import path from "path";
-import { promisify } from "util";
 import { prisma } from "@/lib/prisma";
 import { computeInventoryAndSalesIntelligence } from "@/lib/ai/intelligence";
-import { getBackupRoot } from "@/lib/storage";
 import { D } from "@/lib/decimal";
 import { resolveCompanyLicense } from "@/lib/license";
-
-const execFileAsync = promisify(execFile);
+import { buildTenantBackup } from "@/lib/backup/tenant-export";
 
 function dayBucket(date = new Date()): string {
   return date.toISOString().slice(0, 10);
@@ -20,36 +14,19 @@ function quarterHourBucket(date = new Date()): string {
 }
 
 async function runDatabaseBackup(companyId: string, createdBy: string) {
-  const backupRoot = getBackupRoot();
-  await fs.mkdir(backupRoot, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-  const fileName = `ornaos-backup-${stamp}.sql`;
-  const filePath = path.join(backupRoot, fileName);
-
-  const pgBinDir = path.resolve(process.cwd(), process.env.PG_BIN_DIR || "./runtime/pgsql/bin");
-  const pgDumpExe = process.platform === "win32" ? path.join(pgBinDir, "pg_dump.exe") : "pg_dump";
-
-  try {
-    if (process.platform === "win32") await fs.access(pgDumpExe);
-    else await execFileAsync(pgDumpExe, ["--version"], { timeout: 10000 });
-    const rawDbUrl = process.env.DATABASE_URL || "postgresql://postgres:ornaos_local@localhost:5432/ornaos";
-    const dbUrl = rawDbUrl.split("?")[0];
-    await execFileAsync(pgDumpExe, [dbUrl, "-f", filePath], { timeout: 60000 });
-  } catch (error) {
-    await fs.rm(filePath, { force: true });
-    throw new Error(`Full PostgreSQL backup failed; no backup was recorded. ${error instanceof Error ? error.message : ""}`);
-  }
-
-  const stat = await fs.stat(filePath);
+  const archive = await buildTenantBackup(companyId);
+  const fileData = Uint8Array.from(archive.fileData);
   const record = await prisma.backupRecord.create({
     data: {
       companyId,
-      fileName,
-      filePath,
-      sizeBytes: BigInt(stat.size),
-      status: "PG_DUMP_COMPLETED",
+      fileName: archive.fileName,
+      filePath: `database://${archive.fileName}`,
+      fileData,
+      sizeBytes: BigInt(fileData.byteLength),
+      status: "TENANT_JSON_GZIP",
       createdBy,
     },
+    select: { id: true, companyId: true, fileName: true, sizeBytes: true, status: true, createdBy: true, createdAt: true },
   });
   return record;
 }
@@ -81,7 +58,12 @@ export async function runCompanyAutomations(companyId: string, options?: { force
       "slow_moving_inventory_alerts",
       "customer_followup_drafts",
     ];
-    const manufacturingRules = ["karigar_deadline_reminders", "production_delay_alerts", "metal_variance_alerts"];
+    const manufacturingRules = [
+      "karigar_deadline_reminders",
+      "production_delay_alerts",
+      "metal_variance_alerts",
+      "karigar_wastage_alerts",
+    ];
     const eitherModuleRules = ["pending_order_reminders", "daily_business_summaries"];
     const moduleAvailable =
       (!showroomRules.includes(setting.ruleKey) || (company.enableShowroom && license.modules.includes("SHOWROOM"))) &&
@@ -255,6 +237,53 @@ export async function runCompanyAutomations(companyId: string, options?: { force
         }
         itemsCount = flagged.length;
         summary = `Scanned ${jobs.length} job cards; ${itemsCount} STRONG gold loss alert(s) beyond ${company.varianceTolerancePct}% tolerance`;
+      } else if (setting.ruleKey === "karigar_wastage_alerts") {
+        // Metal loss per karigar over the last 90 days, compared with that karigar's wastage allowance.
+        const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+        const jobs = await prisma.jobCard.findMany({
+          where: { companyId, karigarId: { not: null }, issuedFineGoldG: { gt: 0 }, updatedAt: { gte: since } },
+          select: { karigarId: true, issuedFineGoldG: true, varianceFineG: true },
+        });
+        const totals = new Map<string, { issued: number; loss: number }>();
+        for (const j of jobs) {
+          if (!j.karigarId) continue;
+          const t = totals.get(j.karigarId) ?? { issued: 0, loss: 0 };
+          t.issued += Number(j.issuedFineGoldG);
+          t.loss += Math.abs(Number(j.varianceFineG));
+          totals.set(j.karigarId, t);
+        }
+        const karigars = await prisma.karigar.findMany({
+          where: { companyId, id: { in: [...totals.keys()] } },
+          select: { id: true, name: true, wastageAllowancePct: true },
+        });
+        let flaggedCount = 0;
+        for (const k of karigars) {
+          const t = totals.get(k.id);
+          if (!t || t.issued <= 0) continue;
+          const lossPct = (t.loss / t.issued) * 100;
+          const allowance = Number(k.wastageAllowancePct);
+          if (lossPct <= allowance) continue;
+          flaggedCount++;
+          const alertDedupe = `${companyId}:karigar-wastage:${k.id}:${dBucket}`;
+          const exists = await prisma.alertRecord.findFirst({ where: { dedupeKey: alertDedupe, isResolved: false } });
+          if (!exists) {
+            await prisma.alertRecord.create({
+              data: {
+                companyId,
+                alertType: "KARIGAR_WASTAGE",
+                severity: lossPct > allowance * 2 ? "CRITICAL" : "WARNING",
+                title: `Wastage above allowance: ${k.name} (${lossPct.toFixed(2)}%)`,
+                message: `Allowed ${allowance}% • Loss ${t.loss.toFixed(3)}g on ${t.issued.toFixed(3)}g issued (last 90 days). Check scrap recovery and the scale weights.`,
+                entityType: "Karigar",
+                entityId: k.id,
+                actionUrl: "/manufacturing/karigars",
+                dedupeKey: alertDedupe,
+              },
+            });
+          }
+        }
+        itemsCount = flaggedCount;
+        summary = `Checked ${karigars.length} karigar(s) over 90 days; ${flaggedCount} above wastage allowance`;
       } else if (setting.ruleKey === "automatic_product_tagging") {
         const untagged = await prisma.product.findMany({
           where: { companyId, aiTags: { isEmpty: true } },

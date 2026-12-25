@@ -36,6 +36,7 @@ import {
   Calculator,
   Wifi,
   WifiOff,
+  ShieldCheck,
 } from "lucide-react";
 import { t, type Lang } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ import { Badge } from "@/components/ui/badge";
 import { AiAssistantDrawer } from "@/components/ai/AiAssistantDrawer";
 import { VoiceEntryModal } from "@/components/ai/VoiceEntryModal";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
+import { WelcomeSplash } from "@/components/layout/WelcomeSplash";
 import { ALL_APP_TABS, DEFAULT_KARIGAR_TABS } from "@/lib/permissions/tabs";
 
 export interface ShellUser {
@@ -60,6 +62,7 @@ export interface ShellUser {
   allowedTabs: string[];
   showReports: boolean;
   showAccounts: boolean;
+  showTally: boolean;
   showAiAssistant: boolean;
   showAiAutomation: boolean;
   showVoice: boolean;
@@ -171,6 +174,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   }
 
   const isKarigar = user.role === "KARIGAR";
+  const isSuperadmin = user.role === "SUPERADMIN";
   const showShowroom = user.showShowroom;
   const showManufacturing = user.showManufacturing;
   const showCadDesign = user.showCadDesign;
@@ -179,6 +183,20 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   const showAiAutomation = user.showAiAutomation;
   const showVoice = user.showVoice;
 
+  // Strict zero-trust sidebar filtering:
+  // Any non-SUPERADMIN with explicit allowedTabs ONLY sees those exact tabs.
+  const restrictTabs = !isSuperadmin && Array.isArray(user.allowedTabs) && user.allowedTabs.length > 0
+    ? new Set(user.allowedTabs)
+    : null;
+  const canSeeTab = (href: string) => {
+    if (isSuperadmin) return true;
+    if (href === "/settings" && user.role === "OWNER") return true;
+    if (href === "/settings/pdf-designer" && user.role === "OWNER") return true;
+    if (href === "/settings/hardware" && user.role === "OWNER") return true;
+    if (restrictTabs) return restrictTabs.has(href);
+    return true;
+  };
+
   // Strict least-privilege navigation for KARIGAR accounts:
   // If Owner configured explicit allowedTabs, show ONLY those exact tabs.
   // Otherwise fall back to minimal My Work defaults (+ optional 3D CAD toggle).
@@ -186,152 +204,165 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     ? user.allowedTabs
     : null;
 
-  const navSections = isKarigar
+  const rawNavSections = isKarigar
     ? customKarigarTabs
       ? [
-          {
-            title: "My Allowed Tabs",
-            items: ALL_APP_TABS.filter((tab) => customKarigarTabs.includes(tab.href)).map((tab) => ({
-              href: tab.href,
-              label: tab.label,
-              icon: tab.href.includes("job-cards")
-                ? ClipboardList
-                : tab.href.includes("board")
-                  ? Kanban
-                  : tab.href.includes("designs")
-                    ? Palette
-                    : tab.href.includes("smartweigh") || tab.href.includes("hardware")
-                      ? Scale
-                      : tab.href.includes("worker")
-                        ? QrCode
-                        : tab.href.includes("vision")
-                          ? Camera
-                          : tab.href.includes("ai-center")
-                            ? Sparkles
-                            : tab.href.includes("pos")
-                              ? ShoppingBag
-                              : LayoutDashboard,
-            })),
-          },
-        ]
+        {
+          title: "My Allowed Tabs",
+          items: ALL_APP_TABS.filter((tab) => customKarigarTabs.includes(tab.href)).map((tab) => ({
+            href: tab.href,
+            label: tab.label,
+            icon: tab.href.includes("job-cards")
+              ? ClipboardList
+              : tab.href.includes("board")
+                ? Kanban
+                : tab.href.includes("designs")
+                  ? Palette
+                  : tab.href.includes("smartweigh") || tab.href.includes("hardware")
+                    ? Scale
+                    : tab.href.includes("worker")
+                      ? QrCode
+                      : tab.href.includes("vision")
+                        ? Camera
+                        : tab.href.includes("ai-center")
+                          ? Sparkles
+                          : tab.href.includes("pos")
+                            ? ShoppingBag
+                            : LayoutDashboard,
+          })),
+        },
+      ]
       : [
+        {
+          title: "My Work",
+          items: [
+            ...DEFAULT_KARIGAR_TABS.map((href) => ({
+              href,
+              label:
+                href === "/worker"
+                  ? "Smart Worker Mode"
+                  : href === "/manufacturing/job-cards"
+                    ? t(lang, "jobCards")
+                    : t(lang, "productionBoard"),
+              icon:
+                href === "/worker"
+                  ? QrCode
+                  : href === "/manufacturing/job-cards"
+                    ? ClipboardList
+                    : Kanban,
+            })),
+            ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
+          ],
+        },
+      ]
+    : [
+      {
+        title: "Core",
+        items: [
+          { href: "/", label: t(lang, "dashboard"), icon: LayoutDashboard },
+          { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
+          { href: "/smartweigh", label: "SmartWeigh Tagging", icon: Scale },
+          { href: "/worker", label: "Smart Worker Mode", icon: QrCode },
+          ...(user.showVision ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
+          ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
+          { href: "/features", label: "Powerful Features", icon: Sparkles },
+        ],
+      },
+      ...(showShowroom
+        ? [
           {
-            title: "My Work",
+            title: t(lang, "showroom"),
             items: [
-              ...DEFAULT_KARIGAR_TABS.map((href) => ({
-                href,
-                label:
-                  href === "/worker"
-                    ? "Smart Worker Mode"
-                    : href === "/manufacturing/job-cards"
-                      ? t(lang, "jobCards")
-                      : t(lang, "productionBoard"),
-                icon:
-                  href === "/worker"
-                    ? QrCode
-                    : href === "/manufacturing/job-cards"
-                      ? ClipboardList
-                      : Kanban,
-              })),
-              ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
+              { href: "/showroom/parties", label: t(lang, "parties"), icon: Users },
+              { href: "/showroom/stone-store", label: "Stone Store", icon: Gem },
+              { href: "/showroom/catalogue", label: t(lang, "catalogue"), icon: Gem },
+              { href: "/showroom/purchases", label: t(lang, "purchases"), icon: FileScan },
+              { href: "/showroom/pos", label: t(lang, "posBilling"), icon: ShoppingBag },
+              { href: "/showroom/sales", label: t(lang, "sales"), icon: Receipt },
+              { href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw },
+              { href: "/showroom/schemes", label: "Schemes, Memos & Vault", icon: Scale },
+              { href: "/enterprise", label: "Enterprise Hub", icon: TrendingUp },
+              ...(showReports ? [{ href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 }] : []),
             ],
           },
         ]
-    : [
-    {
-      title: "Core",
-      items: [
-        { href: "/", label: t(lang, "dashboard"), icon: LayoutDashboard },
-        { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
-        { href: "/smartweigh", label: "SmartWeigh Tagging", icon: Scale },
-        { href: "/worker", label: "Smart Worker Mode", icon: QrCode },
-        ...(showShowroom || showManufacturing ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
-        ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
-        { href: "/features", label: "Powerful Features", icon: Sparkles },
-      ],
-    },
-    ...(showShowroom
-      ? [
-        {
-          title: t(lang, "showroom"),
-          items: [
-            { href: "/showroom/parties", label: t(lang, "parties"), icon: Users },
-            { href: "/stone-finder", label: "Customer Stone Finder", icon: Search },
-            { href: "/showroom/catalogue", label: t(lang, "catalogue"), icon: Gem },
-            { href: "/showroom/purchases", label: t(lang, "purchases"), icon: FileScan },
-            { href: "/showroom/pos", label: t(lang, "posBilling"), icon: ShoppingBag },
-            { href: "/showroom/sales", label: t(lang, "sales"), icon: Receipt },
-            { href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw },
-            ...(showReports ? [{ href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 }] : []),
-          ],
-        },
-      ]
-      : []),
-    ...(showManufacturing
-      ? [
-        {
-          title: t(lang, "manufacturing"),
-          items: [
-            { href: "/manufacturing", label: t(lang, "mfgDashboard"), icon: Factory },
-            { href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package },
-            { href: "/stones", label: "Stone Store", icon: Gem },
-            ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
-            { href: "/manufacturing/orders", label: t(lang, "productionOrders"), icon: ClipboardList },
-            { href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale },
-            { href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: QrCode },
-            { href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban },
-            { href: "/manufacturing/intelligence", label: "Gold & Profit Hub", icon: Calculator },
-            ...(showReports ? [{ href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 }] : []),
-          ],
-        },
-      ]
-      : []),
-    {
-      title: "Administration",
-      items: [
-        ...(user.showAccounts
-          ? [
+        : []),
+      ...(showManufacturing
+        ? [
+          {
+            title: t(lang, "manufacturing"),
+            items: [
+              { href: "/manufacturing", label: t(lang, "mfgDashboard"), icon: Factory },
+              { href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package },
+              { href: "/stones", label: "Stone Store", icon: Gem },
+              ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
+              { href: "/manufacturing/orders", label: t(lang, "productionOrders"), icon: ClipboardList },
+              { href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale },
+              { href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: QrCode },
+              { href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban },
+              { href: "/manufacturing/intelligence", label: "Gold & Profit Hub", icon: Calculator },
+              ...(showReports ? [{ href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 }] : []),
+            ],
+          },
+        ]
+        : []),
+      {
+        title: "Administration",
+        items: [
+          ...(user.role === "SUPERADMIN"
+            ? [{ href: "/superadmin", label: "Platform Superadmin", icon: ShieldCheck }]
+            : []),
+          ...(user.showAccounts
+            ? [
               { href: "/ornabooks", label: "OrnaBooks (Tally)", icon: BookOpen },
               { href: "/accounts", label: t(lang, "accounts"), icon: Receipt },
             ]
-          : []),
-        ...(user.role === "OWNER" ? [
-          { href: "/settings/hardware", label: "Hardware & Scales", icon: Scale },
-          { href: "/settings", label: t(lang, "settings"), icon: Settings },
-        ] : []),
-      ],
-    },
-  ];
+            : []),
+          ...(user.showTally
+            ? [{ href: "/tally", label: "Tally Books", icon: Calculator }]
+            : []),
+          ...(user.role === "OWNER" || user.role === "SUPERADMIN" ? [
+            { href: "/settings/hardware", label: "Hardware & Scales", icon: Scale },
+            { href: "/settings", label: t(lang, "settings"), icon: Settings },
+          ] : []),
+        ],
+      },
+    ];
+
+  // Apply strict tab-level visibility across ALL non-SUPERADMIN roles
+  const navSections = rawNavSections
+    .map((sec) => ({ ...sec, items: sec.items.filter((item) => canSeeTab(item.href)) }))
+    .filter((sec) => sec.items.length > 0);
 
   const SidebarContent = (
-    <div className="flex h-full flex-col bg-white border-r border-slate-200">
-      <div className="flex items-center justify-between px-3.5 py-3 border-b border-slate-200">
+    <div className="flex flex-col bg-white border-slate-200 border-r h-full">
+      <div className="flex justify-between items-center px-3.5 py-3 border-slate-200 border-b">
         <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-          <div className="h-8 w-8 shrink-0 rounded-lg bg-[#4F46E5] text-white flex items-center justify-center">
-            <Gem className="h-4 w-4 text-[#F5E1B8]" />
+          <div className="flex justify-center items-center bg-[#4F46E5] rounded-lg w-8 h-8 text-white shrink-0">
+            <Gem className="w-4 h-4 text-[#F5E1B8]" />
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-900 truncate">{t(lang, "appName")}</p>
-              <p className="text-[10px] text-[#967332] truncate">{user.companyName}</p>
+              <p className="font-bold text-slate-900 text-sm truncate">{t(lang, "appName")}</p>
+              <p className="text-[#967332] text-[10px] truncate">{user.companyName}</p>
             </div>
           )}
         </Link>
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
-          className="hidden lg:inline-flex rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+          className="hidden lg:inline-flex hover:bg-slate-100 p-1 rounded-md text-slate-400 hover:text-slate-700 cursor-pointer"
           title="Toggle sidebar"
         >
-          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+          {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+      <nav className="flex-1 space-y-4 px-2 py-3 overflow-y-auto">
         {navSections.map((sec) => (
           <div key={sec.title} className="space-y-1">
             {!collapsed && (
-              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <p className="px-2.5 font-semibold text-[10px] text-slate-400 uppercase tracking-wider">
                 {sec.title}
               </p>
             )}
@@ -361,11 +392,11 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         ))}
       </nav>
 
-      <div className="border-t border-slate-200 p-3 pb-6 space-y-2">
+      <div className="space-y-2 p-3 pb-6 border-slate-200 border-t">
         {!collapsed && (
-          <div className="rounded-lg bg-slate-50 px-2.5 py-2 text-[11px]">
+          <div className="bg-slate-50 px-2.5 py-2 rounded-lg text-[11px]">
             <p className="font-semibold text-slate-800 truncate">{user.name}</p>
-            <p className="text-slate-500 flex items-center justify-between">
+            <p className="flex justify-between items-center text-slate-500">
               <span>{user.role}</span>
               <span className="text-[#967332]">By Nexovio</span>
             </p>
@@ -375,9 +406,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           variant="ghost"
           size="sm"
           onClick={() => signOut({ callbackUrl: "/login" })}
-          className="w-full justify-start text-xs text-slate-600"
+          className="justify-start w-full text-slate-600 text-xs"
         >
-          <LogOut className="h-3.5 w-3.5" />
+          <LogOut className="w-3.5 h-3.5" />
           {!collapsed && <span>{t(lang, "signOut")}</span>}
         </Button>
       </div>
@@ -385,52 +416,53 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC]">
+    <div className="flex bg-[#F8FAFC] min-h-screen">
+      <WelcomeSplash companyName={user.companyName} userName={user.name} />
       {/* Desktop Sidebar */}
       <aside className={`hidden lg:block shrink-0 transition-all duration-150 ${collapsed ? "w-16" : "w-60"}`}>
-        <div className="sticky top-0 h-screen">{SidebarContent}</div>
+        <div className="top-0 sticky h-screen">{SidebarContent}</div>
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="lg:hidden z-50 fixed inset-0 flex">
           <div className="w-64 h-full">{SidebarContent}</div>
           <div className="flex-1 bg-slate-900/40" onClick={() => setMobileOpen(false)}>
             <button
               type="button"
-              className="m-3 rounded-full bg-white p-2 text-slate-700"
+              className="bg-white m-3 p-2 rounded-full text-slate-700"
               onClick={() => setMobileOpen(false)}
             >
-              <X className="h-4 w-4" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
       )}
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur px-4 py-2.5 flex items-center justify-between gap-3 no-print">
-          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+      <div className="flex flex-col flex-1 min-w-0">
+        <header className="top-0 z-30 sticky flex justify-between items-center gap-3 bg-white/95 backdrop-blur px-4 py-2.5 border-slate-200 border-b no-print">
+          <div className="flex flex-1 items-center gap-2.5 min-w-0">
             <Button
               variant="ghost"
               size="icon"
               className="lg:hidden"
               onClick={() => setMobileOpen(true)}
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="w-4 h-4" />
             </Button>
 
             {/* Global Search */}
             <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+              <Search className="top-2.5 left-2.5 absolute w-4 h-4 text-slate-400" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(lang, "searchPlaceholder")}
-                className="pl-8 h-9 text-xs bg-slate-50 border-slate-200"
+                className="bg-slate-50 pl-8 border-slate-200 h-9 text-xs"
               />
               {searchHits.length > 0 && (
-                <div className="absolute left-0 right-0 top-10 z-40 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5">
+                <div className="top-10 right-0 left-0 z-40 absolute bg-white shadow-lg py-1.5 border border-slate-200 rounded-xl">
                   {searchHits.map((hit, idx) => (
                     <Link
                       key={idx}
@@ -439,7 +471,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                         setSearchQuery("");
                         setSearchHits([]);
                       }}
-                      className="flex items-center justify-between px-3 py-2 text-xs hover:bg-slate-50"
+                      className="flex justify-between items-center hover:bg-slate-50 px-3 py-2 text-xs"
                     >
                       <div>
                         <p className="font-medium text-slate-900">{hit.label}</p>
@@ -460,13 +492,12 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             {/* Online / Offline Indicator */}
             <span
               title={isOnline ? "Online — Live rate & optional cloud AI available" : "Offline — Local database & manual workflows active"}
-              className={`hidden xl:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border ${
-                isOnline
+              className={`hidden xl:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border ${isOnline
                   ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                   : "border-amber-200 bg-amber-50 text-amber-700"
-              }`}
+                }`}
             >
-              {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+              {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
               {isOnline ? "Online" : "Offline"}
             </span>
 
@@ -475,9 +506,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               <Link
                 href="/rates"
                 title="Open Gold & Silver Live Rates"
-                className="hidden xl:flex items-center gap-1.5 rounded-lg border border-[#C9A35C]/40 bg-amber-50/70 px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-amber-50 transition-colors tabular-nums"
+                className="hidden xl:flex items-center gap-1.5 bg-amber-50/70 hover:bg-amber-50 px-2.5 py-1 border border-[#C9A35C]/40 rounded-lg font-medium tabular-nums text-[11px] text-slate-800 transition-colors"
               >
-                <TrendingUp className="h-3 w-3 text-[#C9A35C]" />
+                <TrendingUp className="w-3 h-3 text-[#C9A35C]" />
                 {liveRates.gold24k && <span>24K ₹{liveRates.gold24k}</span>}
                 {liveRates.gold22k && <span className="text-slate-400">|</span>}
                 {liveRates.gold22k && <span>22K ₹{liveRates.gold22k}</span>}
@@ -488,14 +519,14 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="hidden lg:inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-100 cursor-pointer"
+              className="hidden lg:inline-flex items-center gap-1 bg-slate-50 hover:bg-slate-100 px-2 py-1 border border-slate-200 rounded-lg text-[11px] text-slate-500 cursor-pointer"
               title="Open Command Palette (Ctrl+K)"
             >
               <span>Ctrl+K</span>
             </button>
 
             {/* Language Switcher */}
-            <div className="hidden sm:flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+            <div className="hidden sm:flex items-center bg-slate-50 p-0.5 border border-slate-200 rounded-lg text-[11px]">
               {(["en", "gu", "hi"] as Lang[]).map((code) => (
                 <button
                   key={code}
@@ -517,80 +548,82 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                 onClick={() => setQuickOpen((o) => !o)}
                 className="text-xs"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">{t(lang, "quickCreate")}</span>
               </Button>
               {quickOpen && (
                 <div
-                  className="absolute right-0 top-10 z-40 w-52 rounded-xl border border-slate-200 bg-white shadow-lg p-1.5 text-xs space-y-0.5"
+                  className="top-10 right-0 z-40 absolute space-y-0.5 bg-white shadow-lg p-1.5 border border-slate-200 rounded-xl w-52 text-xs"
                   onMouseLeave={() => setQuickOpen(false)}
                 >
                   {showShowroom && (
                     <>
-                      <Link href="/showroom/pos" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      {canSeeTab("/showroom/pos") && <Link href="/showroom/pos" className="block hover:bg-slate-50 px-2.5 py-2 rounded-lg">
                         New POS Bill
-                      </Link>
-                      <Link href="/showroom/catalogue" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      </Link>}
+                      {canSeeTab("/showroom/catalogue") && <Link href="/showroom/catalogue" className="block hover:bg-slate-50 px-2.5 py-2 rounded-lg">
                         Add Jewellery Product
-                      </Link>
-                      {user.showVision && (
-                        <Link href="/showroom/purchases" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
-                          Scan Supplier Bill (OCR)
-                        </Link>
+                      </Link>}
+                      {user.showVision && canSeeTab("/vision") && (
+                        canSeeTab("/showroom/purchases") && (
+                          <Link href="/showroom/purchases" className="block hover:bg-slate-50 px-2.5 py-2 rounded-lg">
+                            Scan Supplier Bill (OCR)
+                          </Link>
+                        )
                       )}
                     </>
                   )}
                   {showManufacturing && (
                     <>
-                      <Link href="/manufacturing/orders" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      {canSeeTab("/manufacturing/orders") && <Link href="/manufacturing/orders" className="block hover:bg-slate-50 px-2.5 py-2 rounded-lg">
                         New Production Order
-                      </Link>
-                      <Link href="/manufacturing/karigars" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      </Link>}
+                      {canSeeTab("/manufacturing/karigars") && <Link href="/manufacturing/karigars" className="block hover:bg-slate-50 px-2.5 py-2 rounded-lg">
                         Issue Gold to Karigar
-                      </Link>
-                      <Link href="/manufacturing/designs" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      </Link>}
+                      {showCadDesign && canSeeTab("/manufacturing/designs") && <Link href="/manufacturing/designs" className="block hover:bg-slate-50 px-2.5 py-2 rounded-lg">
                         Open 3D CAD Studio
-                      </Link>
-                      <Link href="/manufacturing/intelligence" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                      </Link>}
+                      {canSeeTab("/manufacturing/intelligence") && <Link href="/manufacturing/intelligence" className="block hover:bg-slate-50 px-2.5 py-2 rounded-lg">
                         Profit &amp; Gold Simulator
-                      </Link>
+                      </Link>}
                     </>
                   )}
-                  {(showShowroom || showManufacturing) && (
-                    <Link href="/vision" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                  {user.showVision && canSeeTab("/vision") && (
+                    <Link href="/vision" className="block hover:bg-slate-50 px-2.5 py-2 rounded-lg">
                       Roboflow Vision &amp; QC
                     </Link>
                   )}
-                  <Link href="/rates" className="block rounded-lg px-2.5 py-2 hover:bg-slate-50">
+                  {canSeeTab("/rates") && <Link href="/rates" className="block hover:bg-slate-50 px-2.5 py-2 rounded-lg">
                     Live Gold &amp; Silver Rates
-                  </Link>
+                  </Link>}
                 </div>
               )}
             </div>
 
             {/* Voice Entry */}
-            {showVoice && (
+            {showVoice && canSeeTab("/ai-center") && (
               <Button variant="outline" size="sm" onClick={() => setVoiceOpen(true)} className="text-xs">
-                <Mic className="h-3.5 w-3.5 text-[#4F46E5]" />
+                <Mic className="w-3.5 h-3.5 text-[#4F46E5]" />
                 <span className="hidden md:inline">{t(lang, "voiceEntry")}</span>
               </Button>
             )}
 
             {/* Global AI Assistant */}
-            {showAiAssistant && (
+            {showAiAssistant && canSeeTab("/ai-center") && (
               <Button size="sm" onClick={() => setAiOpen(true)} className="text-xs">
-                <Sparkles className="h-3.5 w-3.5 text-[#F5E1B8]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#F5E1B8]" />
                 <span className="hidden sm:inline">{t(lang, "askAi")}</span>
               </Button>
             )}
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-6 max-w-[1440px] w-full mx-auto">{children}</main>
+        <main className="flex-1 mx-auto p-4 md:p-6 w-full max-w-[1440px]">{children}</main>
       </div>
 
-      {showAiAssistant && <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} aiEnabled={user.aiEnabled} />}
-      {showVoice && (
+      {showAiAssistant && canSeeTab("/ai-center") && <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} aiEnabled={user.aiEnabled} />}
+      {showVoice && canSeeTab("/ai-center") && (
         <VoiceEntryModal
           open={voiceOpen}
           onOpenChange={setVoiceOpen}
@@ -601,19 +634,19 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       {/* Global Ctrl+K Command Palette */}
       {paletteOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 pt-20 p-4"
+          className="z-50 fixed inset-0 flex justify-center items-start bg-slate-900/40 p-4 pt-20"
           onClick={() => setPaletteOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden"
+            className="bg-white shadow-2xl border border-slate-200 rounded-2xl w-full max-w-lg overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-              <Search className="h-4 w-4 text-slate-400" />
-              <span className="text-xs font-semibold text-slate-700">OrnaOS Quick Command Palette</span>
+            <div className="flex items-center gap-2 px-4 py-3 border-slate-200 border-b">
+              <Search className="w-4 h-4 text-slate-400" />
+              <span className="font-semibold text-slate-700 text-xs">OrnaOS Quick Command Palette</span>
               <span className="ml-auto text-[10px] text-slate-400">ESC to close</span>
             </div>
-            <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+            <div className="space-y-1 p-2 max-h-80 overflow-y-auto">
               {navSections.flatMap((sec) =>
                 sec.items.map((item) => {
                   const Icon = item.icon;
@@ -622,9 +655,9 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
                       key={item.href}
                       href={item.href}
                       onClick={() => setPaletteOpen(false)}
-                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs text-slate-700 hover:bg-indigo-50 hover:text-[#4F46E5]"
+                      className="flex items-center gap-2.5 hover:bg-indigo-50 px-3 py-2 rounded-lg text-slate-700 hover:text-[#4F46E5] text-xs"
                     >
-                      <Icon className="h-4 w-4 text-slate-400" />
+                      <Icon className="w-4 h-4 text-slate-400" />
                       <span className="font-medium">{item.label}</span>
                       <span className="ml-auto text-[10px] text-slate-400">{sec.title}</span>
                     </Link>

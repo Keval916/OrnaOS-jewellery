@@ -7,7 +7,9 @@
 # Next.js
 /.next/
 /.next-prod/
-/out/
+# Desktop build outputs (share .exe directly via Releases/Drive — never commit binaries to git)
+/release/
+release/
 
 # Local runtime binaries & data (PostgreSQL, Whisper, local uploads, backups)
 /runtime/
@@ -33,4 +35,6 @@ next-env.d.ts
 
 #release
 release
+
+#release
 release.zip

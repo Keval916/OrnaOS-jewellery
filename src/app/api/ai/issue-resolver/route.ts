@@ -21,6 +21,7 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (
     session.user.role !== "OWNER" &&
+    session.user.role !== "SUPERADMIN" &&
     session.user.role !== "MANAGER" &&
     !session.user.canApproveSensitive
   ) {

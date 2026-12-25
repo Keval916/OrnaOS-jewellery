@@ -62,8 +62,10 @@ interface DashboardData {
     lowStockCount: number;
     activeJobCards: number;
     karigarGoldFineG: string;
+    karigarIssuedGrossG?: string;
     openAlerts: number;
     pendingConfirmations: number;
+    totalQueueCount?: number;
   };
   rates: Array<{ purityLabel: string; ratePerGram: string; metalType: string }>;
   salesRange?: "7d" | "1m" | "3m" | "6m" | "1y";
@@ -233,7 +235,10 @@ export default function ExecutiveDashboardPage() {
             </div>
             <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{data.kpis.activeJobCards}</p>
             <p className="mt-1 text-[11px] text-slate-500">
-              Gold with Karigars: <span className="font-semibold">{Number(data.kpis.karigarGoldFineG).toFixed(3)}g</span>{" "}
+              Fine: <span className="font-semibold">{Number(data.kpis.karigarGoldFineG).toFixed(3)}g</span>
+              {data.kpis.karigarIssuedGrossG && Number(data.kpis.karigarIssuedGrossG) > 0 && (
+                <> • Issued: <span className="font-medium">{Number(data.kpis.karigarIssuedGrossG).toFixed(2)}g</span></>
+              )}{" "}
               (≈ ₹
               {Math.round(
                 Number(data.kpis.karigarGoldFineG) *
@@ -250,10 +255,12 @@ export default function ExecutiveDashboardPage() {
               <span className="text-xs text-slate-500">AI &amp; Alerts Queue</span>
               <AlertTriangle className="h-4 w-4 text-amber-500" />
             </div>
-            <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{data.kpis.openAlerts}</p>
+            <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
+              {data.kpis.totalQueueCount ?? (data.kpis.openAlerts + data.kpis.pendingConfirmations)}
+            </p>
             <p className="mt-1 text-[11px] text-[#4F46E5]">
               <Link href="/ai-center" className="hover:underline">
-                {data.kpis.pendingConfirmations} pending confirmation(s) →
+                {data.kpis.openAlerts} alert(s) • {data.kpis.pendingConfirmations} pending confirmation(s) →
               </Link>
             </p>
           </CardContent>

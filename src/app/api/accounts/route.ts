@@ -5,14 +5,37 @@ import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 import { appendFinancialLedger, writeAuditLog } from "@/lib/ledger";
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
     return NextResponse.json({ error: "Financial and audit records require an authorized role" }, { status: 403 });
   }
   if (!hasModuleAccess(session.user, "ACCOUNTS")) {
     return NextResponse.json({ error: "Accounts module is not licensed for this installation" }, { status: 403 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const monthParam = searchParams.get("month"); // YYYY-MM
+  const fromParam = searchParams.get("from"); // YYYY-MM-DD
+  const toParam = searchParams.get("to"); // YYYY-MM-DD
+
+  let dateClause: { gte?: Date; lte?: Date } | undefined;
+  let periodLabel = "All Time";
+  if (fromParam || toParam) {
+    const gte = fromParam ? new Date(`${fromParam}T00:00:00.000Z`) : undefined;
+    const lte = toParam ? new Date(`${toParam}T23:59:59.999Z`) : undefined;
+    dateClause = {
+      ...(gte && !Number.isNaN(gte.getTime()) ? { gte } : {}),
+      ...(lte && !Number.isNaN(lte.getTime()) ? { lte } : {}),
+    };
+    periodLabel = `${fromParam || "Start"} to ${toParam || "Today"}`;
+  } else if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
+    const [y, m] = monthParam.split("-").map(Number);
+    const start = new Date(Date.UTC(y, m - 1, 1, 0, 0, 0));
+    const end = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999));
+    dateClause = { gte: start, lte: end };
+    periodLabel = start.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
   }
 
   const companyId = session.user.companyId;
@@ -24,9 +47,9 @@ export async function GET() {
       take: 100,
     }),
     prisma.financialLedgerEntry.findMany({
-      where: { companyId },
+      where: { companyId, ...(dateClause ? { createdAt: dateClause } : {}) },
       orderBy: { createdAt: "desc" },
-      take: 100,
+      take: 500,
     }),
     prisma.financialLedgerEntry.findMany({
       where: { companyId },
@@ -110,7 +133,28 @@ export async function GET() {
     })),
   };
 
-  return NextResponse.json({ summary, metalLedger, financialLedger, auditLogs });
+  let filteredIn = D(0);
+  let filteredOut = D(0);
+  for (const row of financialLedger) {
+    if (row.direction === "IN") filteredIn = filteredIn.plus(D(row.amount));
+    else filteredOut = filteredOut.plus(D(row.amount));
+  }
+  const filteredSummary = {
+    periodLabel,
+    entryCount: financialLedger.length,
+    totalIn: filteredIn.toFixed(2),
+    totalOut: filteredOut.toFixed(2),
+    netCashflow: filteredIn.minus(filteredOut).toFixed(2),
+  };
+
+  return NextResponse.json({
+    summary,
+    filteredSummary,
+    canEditEntries: session.user.role === "OWNER" || session.user.role === "SUPERADMIN",
+    metalLedger,
+    financialLedger,
+    auditLogs,
+  });
 }
 
 const voucherSchema = z.object({
@@ -124,7 +168,7 @@ const voucherSchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
     return NextResponse.json({ error: "Only Owner, Manager, or Accountant can post vouchers" }, { status: 403 });
   }
   if (!hasModuleAccess(session.user, "ACCOUNTS")) {
@@ -167,4 +211,61 @@ export async function POST(req: Request) {
   });
 
   return NextResponse.json({ ok: true, entry }, { status: 201 });
+}
+
+const editEntrySchema = z.object({
+  id: z.string().min(1),
+  accountName: z.enum(["CASH", "BANK", "UPI", "CARD", "EXPENSE", "RENT", "SALARY", "ELECTRICITY", "HALLMARKING", "MISC"]),
+  direction: z.enum(["IN", "OUT"]),
+  amount: z.number().positive(),
+  description: z.string().min(2).max(240),
+});
+
+export async function PATCH(req: Request) {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!["SUPERADMIN", "OWNER"].includes(session.user.role)) {
+    return NextResponse.json({ error: "Only the Owner can edit cashbook entries" }, { status: 403 });
+  }
+  if (!hasModuleAccess(session.user, "ACCOUNTS")) {
+    return NextResponse.json({ error: "Accounts module is not licensed for this installation" }, { status: 403 });
+  }
+
+  const parsed = editEntrySchema.safeParse(await req.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const companyId = session.user.companyId;
+  const { id, accountName, direction, amount, description } = parsed.data;
+
+  const existing = await prisma.financialLedgerEntry.findFirst({
+    where: { id, companyId },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: "Entry not found" }, { status: 404 });
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.financialLedgerEntry.update({
+      where: { id },
+      data: {
+        accountName,
+        direction,
+        amount: D(amount).toFixed(2),
+        description,
+      },
+    });
+    await writeAuditLog(tx, {
+      companyId,
+      userId: session.user.id,
+      action: "ACCOUNT_ENTRY_EDITED",
+      entityType: "FinancialLedgerEntry",
+      entityId: id,
+      summary: `Edited entry: ${existing.accountName} ${existing.direction} ₹${D(existing.amount).toFixed(2)} -> ${accountName} ${direction} ₹${D(amount).toFixed(2)} (${description})`,
+    });
+    return row;
+  });
+
+  return NextResponse.json({ ok: true, entry: updated });
 }

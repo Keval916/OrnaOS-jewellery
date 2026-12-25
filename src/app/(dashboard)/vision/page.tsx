@@ -40,26 +40,8 @@ const ROBOFLOW_PROJECTS = [
   {
     task: "classification" as VisionTask,
     title: "Jewellery Classification",
-    purpose: "Auto-suggest product category from photo uploads",
+    purpose: "Auto-suggest product category from photo uploads using trained Roboflow model",
     classes: ["Ladies Ring", "Gents Ring", "Pendant", "Earring", "Bracelet", "Bangle", "Necklace", "Chain", "Other Jewellery"],
-  },
-  {
-    task: "component_detection" as VisionTask,
-    title: "Component Detection",
-    purpose: "Locate stones, prongs, settings & clasps",
-    classes: ["Stone", "Prong", "Setting", "Clasp", "Ring Band", "Pendant Loop", "Visible Component"],
-  },
-  {
-    task: "quality_inspection" as VisionTask,
-    title: "Quality Inspection (QC)",
-    purpose: "Flag visible defects before hallmarking & dispatch",
-    classes: ["Visible Scratch", "Surface Defect", "Missing Visible Stone", "Damaged Prong", "Finishing Defect", "Possible Design Mismatch"],
-  },
-  {
-    task: "tray_counting" as VisionTask,
-    title: "Production Tray Counting",
-    purpose: "Count visible jewellery pieces in fixed-camera trays",
-    classes: ["Jewellery Piece"],
   },
 ];
 
@@ -85,8 +67,24 @@ export default function VisionStudioPage() {
     brightness: number;
     contrast: number;
     sharpness: number;
+    glarePct?: number;
+    metalTone?: string;
+    gemColors?: string[];
     verdict: "PASS" | "REVIEW";
     notes: string[];
+  } | null>(null);
+  const [tagRead, setTagRead] = useState<{
+    tagVisible: boolean;
+    barcode: string | null;
+    sku: string | null;
+    grossWeightG: string | null;
+    netWeightG: string | null;
+    stoneWeightG: string | null;
+    purity: string | null;
+    huid: string | null;
+    makingCharge: string | null;
+    rawText: string | null;
+    notice: string;
   } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -128,8 +126,33 @@ export default function VisionStudioPage() {
       setWarnings([]);
       setResultMsg("");
       setTagSuggestion(null);
+      setTagRead(null);
     };
     reader.readAsDataURL(file);
+  }
+
+  async function runTagAndWeightRead() {
+    if (!imageDataUrl) return;
+    setRunning(true);
+    setWarnings([]);
+    setResultMsg("");
+    setTagRead(null);
+    try {
+      const res = await fetch("/api/ai/vision-tag-read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageBase64: imageDataUrl }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setWarnings([typeof data.error === "string" ? data.error : "Could not read tag/barcode."]);
+        return;
+      }
+      setTagRead(data);
+      setResultMsg(data.tagVisible ? "Barcode / Tag / Weight details extracted from photo." : "No printed tag or scale display found.");
+    } finally {
+      setRunning(false);
+    }
   }
 
   useEffect(() => {
@@ -215,6 +238,8 @@ export default function VisionStudioPage() {
     if (!imageDataUrl) return;
     const activeTask = overrideTask ?? task;
     setRunning(true);
+    setPredictions([]);
+    setPieceCount(null);
     setWarnings([]);
     setResultMsg("");
     try {
@@ -230,6 +255,23 @@ export default function VisionStudioPage() {
       }
       setPredictions(data.predictions || []);
       setPieceCount(typeof data.estimatedPieceCount === "number" ? data.estimatedPieceCount : null);
+      if (data.tagDetails) {
+        setTagRead({
+          tagVisible: Boolean(data.tagDetails.tagVisible),
+          barcode: data.tagDetails.barcode || null,
+          sku: data.tagDetails.sku || null,
+          grossWeightG: data.tagDetails.weightText || null,
+          netWeightG: null,
+          stoneWeightG: null,
+          purity: data.tagDetails.purity || null,
+          huid: data.tagDetails.huid || null,
+          makingCharge: null,
+          rawText: data.tagDetails.labelText || null,
+          notice: data.tagDetails.weightText
+            ? `Detected printed weight: ${data.tagDetails.weightText} — verify physically on a certified scale.`
+            : "Weight not detected — no weight is printed on a visible tag or scale display.",
+        });
+      }
       setWarnings(data.warnings || []);
       setResultMsg(
         data.ok
@@ -243,15 +285,139 @@ export default function VisionStudioPage() {
     }
   }
 
+  async function analyzeCanvasHints(): Promise<{
+    brightness: number;
+    contrast: number;
+    sharpness: number;
+    glarePct: number;
+    metalTone: string;
+    gemColors: string[];
+    verdict: "PASS" | "REVIEW";
+    notes: string[];
+  } | null> {
+    if (!imageDataUrl) return null;
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxDim = 256;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        canvas.width = Math.max(16, Math.round(img.width * scale));
+        canvas.height = Math.max(16, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(null);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+        const lum: number[] = [];
+        let sum = 0;
+        let glare = 0;
+        let yGold = 0;
+        let rGold = 0;
+        let silver = 0;
+        let ruby = 0;
+        let emerald = 0;
+        let sapphire = 0;
+        const n = width * height;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const y = 0.299 * r + 0.587 * g + 0.114 * b;
+          lum.push(y);
+          sum += y;
+          if (r >= 245 && g >= 245 && b >= 245) glare += 1;
+
+          // RGB -> HSV for accurate metallic gold / accent gemstone hints
+          const rn = r / 255, gn = g / 255, bn = b / 255;
+          const max = Math.max(rn, gn, bn);
+          const min = Math.min(rn, gn, bn);
+          const d = max - min;
+          let hue = 0;
+          if (d !== 0) {
+            if (max === rn) hue = 60 * (((gn - bn) / d) % 6);
+            else if (max === gn) hue = 60 * ((bn - rn) / d + 2);
+            else hue = 60 * ((rn - gn) / d + 4);
+            if (hue < 0) hue += 360;
+          }
+          const sat = max === 0 ? 0 : d / max;
+          const val = max;
+
+          if (hue >= 34 && hue <= 64 && sat >= 0.28 && val >= 0.35) yGold += 1;
+          else if (hue >= 8 && hue < 34 && sat >= 0.25 && val >= 0.45 && r > g && r > b) rGold += 1;
+          else if (sat <= 0.10 && val >= 0.55 && val <= 0.92) silver += 1;
+
+          if ((hue >= 335 || hue <= 12) && sat >= 0.45 && val >= 0.20 && val <= 0.95) ruby += 1;
+          else if (hue >= 105 && hue <= 165 && sat >= 0.42 && val >= 0.20 && val <= 0.90) emerald += 1;
+          else if (hue >= 195 && hue <= 255 && sat >= 0.42 && val >= 0.20 && val <= 0.95) sapphire += 1;
+        }
+        const mean = sum / lum.length;
+        let varSum = 0;
+        for (const y of lum) varSum += (y - mean) ** 2;
+        const contrast = Math.sqrt(varSum / lum.length);
+
+        let edgeSum = 0;
+        let edgeCount = 0;
+        for (let r = 1; r < height - 1; r++) {
+          for (let c = 1; c < width - 1; c++) {
+            const idx = r * width + c;
+            const lap = Math.abs(4 * lum[idx] - lum[idx - 1] - lum[idx + 1] - lum[idx - width] - lum[idx + width]);
+            edgeSum += lap;
+            edgeCount += 1;
+          }
+        }
+        const sharpness = edgeCount > 0 ? edgeSum / edgeCount : 0;
+        const glarePct = (glare / n) * 100;
+
+        let metalTone = "Mixed / Neutral Tone";
+        if (yGold >= n * 0.03 && yGold >= rGold * 0.7) metalTone = "Yellow Gold Tone";
+        else if (rGold >= n * 0.03) metalTone = "Rose Gold Tone";
+        else if (silver > n * 0.18) metalTone = "White / Silver Tone";
+
+        const gemColors: string[] = [];
+        if (ruby > n * 0.0015) gemColors.push("Ruby / Red");
+        if (emerald > n * 0.0025) gemColors.push("Emerald / Green");
+        if (sapphire > n * 0.0025) gemColors.push("Sapphire / Blue");
+
+        const notes: string[] = [];
+        if (mean < 55) notes.push("Image appears too dark — add diffused white lighting before QC.");
+        if (mean > 225) notes.push("Image appears overexposed — reduce glare/reflections on metal surfaces.");
+        if (contrast < 22) notes.push("Low contrast — use a matte dark/neutral velvet tray background.");
+        if (sharpness < 7) notes.push("Image may be soft/blurry — refocus camera before defect inspection.");
+        if (glarePct > 12) notes.push(`High glare (${glarePct.toFixed(1)}%) — diffuse overhead lighting.`);
+        if (notes.length === 0) notes.push("Lighting, contrast, focus & glare look suitable for visual inspection.");
+
+        const verdict: "PASS" | "REVIEW" =
+          mean >= 55 && mean <= 225 && contrast >= 22 && sharpness >= 7 && glarePct <= 12 ? "PASS" : "REVIEW";
+        resolve({
+          brightness: Math.round(mean),
+          contrast: Math.round(contrast),
+          sharpness: Math.round(sharpness * 10) / 10,
+          glarePct: Math.round(glarePct * 10) / 10,
+          metalTone,
+          gemColors,
+          verdict,
+          notes,
+        });
+      };
+      img.onerror = () => resolve(null);
+      img.src = imageDataUrl;
+    });
+  }
+
   async function runLocalPhotoToProduct() {
     if (!imageDataUrl) return;
     setRunning(true);
     setWarnings([]);
     try {
+      const hints = await analyzeCanvasHints();
+      if (hints) setLocalQcMetrics(hints);
       const res = await fetch("/api/ai/image-recognize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64: imageDataUrl }),
+        body: JSON.stringify({
+          imageBase64: imageDataUrl,
+          visualHints: hints ?? undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -259,69 +425,17 @@ export default function VisionStudioPage() {
         return;
       }
       setTagSuggestion(data);
-      setResultMsg(data.usedVisionModel ? "Tagged using local Ollama vision model." : "Returned local fallback tags (verify manually).");
+      setResultMsg(`Tagged via ${data.sourceEngine || (data.usedVisionModel ? "vision model" : "local pixel analyzer")} (verify weight & purity manually).`);
     } finally {
       setRunning(false);
     }
   }
 
-  function runOfflineVisualPreCheck() {
-    if (!imageDataUrl) return;
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      const maxDim = 256;
-      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      canvas.width = Math.max(16, Math.round(img.width * scale));
-      canvas.height = Math.max(16, Math.round(img.height * scale));
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-
-      const lum: number[] = [];
-      let sum = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const y = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-        lum.push(y);
-        sum += y;
-      }
-      const mean = sum / lum.length;
-      let varSum = 0;
-      for (const y of lum) varSum += (y - mean) ** 2;
-      const contrast = Math.sqrt(varSum / lum.length);
-
-      let edgeSum = 0;
-      let edgeCount = 0;
-      for (let r = 1; r < height - 1; r++) {
-        for (let c = 1; c < width - 1; c++) {
-          const idx = r * width + c;
-          const lap = Math.abs(4 * lum[idx] - lum[idx - 1] - lum[idx + 1] - lum[idx - width] - lum[idx + width]);
-          edgeSum += lap;
-          edgeCount += 1;
-        }
-      }
-      const sharpness = edgeCount > 0 ? edgeSum / edgeCount : 0;
-
-      const notes: string[] = [];
-      if (mean < 55) notes.push("Image appears too dark — add diffused white lighting before QC.");
-      if (mean > 225) notes.push("Image appears overexposed — reduce glare/reflections on metal surfaces.");
-      if (contrast < 22) notes.push("Low contrast — use a matte dark/neutral velvet tray background.");
-      if (sharpness < 7) notes.push("Image may be soft/blurry — refocus camera before defect inspection.");
-      if (notes.length === 0) notes.push("Lighting, contrast & focus look suitable for inspection and Roboflow dataset capture.");
-
-      const verdict: "PASS" | "REVIEW" =
-        mean >= 55 && mean <= 225 && contrast >= 22 && sharpness >= 7 ? "PASS" : "REVIEW";
-      setLocalQcMetrics({
-        brightness: Math.round(mean),
-        contrast: Math.round(contrast),
-        sharpness: Math.round(sharpness * 10) / 10,
-        verdict,
-        notes,
-      });
-      setResultMsg(`Offline visual pre-check completed: ${verdict} (no data left this device).`);
-    };
-    img.src = imageDataUrl;
+  async function runOfflineVisualPreCheck() {
+    const metrics = await analyzeCanvasHints();
+    if (!metrics) return;
+    setLocalQcMetrics(metrics);
+    setResultMsg(`Offline 6-point QC pre-check completed: ${metrics.verdict} (no data left this device).`);
   }
 
   function downloadRoboflowTrainScript() {
@@ -399,10 +513,10 @@ if __name__ == "__main__":
         <div>
           <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
             <Camera className="h-5 w-5 text-[#4F46E5]" />
-            Roboflow Computer Vision &amp; Quality Inspection Studio
+            Jewellery Vision &amp; Photo Tagging Studio
           </h1>
           <p className="text-xs text-slate-500">
-            Visual jewellery classification, component checks, defect flagging, tray counting &amp; Photo-to-Product tagging.
+            Focused on working features only: AI Jewellery Type Classification, Photo-to-Product Tagging &amp; Offline Photo Quality Pre-Check.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -432,31 +546,14 @@ if __name__ == "__main__":
                 <CardDescription>Use controlled lighting, consistent background &amp; fixed distance for QC or tray counting.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4 text-xs">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {ROBOFLOW_PROJECTS.map((p) => {
-                    const modelId = status?.projects?.[p.task];
-                    const isTrainedCustom = Boolean(modelId && modelId !== "rfdetr-base" && modelId !== "coco/36");
-                    return (
-                      <button
-                        key={p.task}
-                        type="button"
-                        onClick={() => setTask(p.task)}
-                        className={`rounded-lg border p-2.5 text-left transition cursor-pointer ${task === p.task
-                            ? "border-[#4F46E5] bg-indigo-50 text-[#4F46E5]"
-                            : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
-                          }`}
-                      >
-                        <p className="font-semibold text-[11px]">{p.title}</p>
-                        <Badge
-                          variant={isTrainedCustom ? "success" : "warning"}
-                          className="text-[9px] px-1.5 py-0 my-1"
-                        >
-                          {isTrainedCustom ? "Custom Trained" : "Needs Dataset"}
-                        </Badge>
-                        <p className="text-[10px] opacity-75 line-clamp-2">{p.purpose}</p>
-                      </button>
-                    );
-                  })}
+                <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] text-slate-700 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-semibold text-[#4F46E5]">Active Model: Jewellery Type Classification</span>
+                    <span className="text-slate-500"> — Untrained defect/component/tray-count modes removed until custom datasets are trained.</span>
+                  </div>
+                  <Badge variant={status?.projects?.classification ? "success" : "secondary"} className="shrink-0">
+                    {status?.projects?.classification ? "Trained" : "Local Fallback"}
+                  </Badge>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -518,23 +615,21 @@ if __name__ == "__main__":
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => void runRoboflow()} disabled={running || !imageDataUrl}>
+                  <Button onClick={() => void runRoboflow("classification")} disabled={running || !imageDataUrl}>
                     <ScanLine className="h-3.5 w-3.5" />
-                    {running ? "Analyzing..." : task === "classification" ? "Detect Jewellery Type" : "Run Roboflow Vision Check"}
+                    {running ? "Analyzing..." : "Detect Jewellery Type"}
                   </Button>
-                  {task !== "classification" && (
-                    <Button variant="outline" onClick={() => void runRoboflow("classification")} disabled={running || !imageDataUrl}>
-                      <Sparkles className="h-3.5 w-3.5 text-[#4F46E5]" />
-                      Detect Jewellery Type Instead
-                    </Button>
-                  )}
+                  <Button variant="outline" onClick={() => void runTagAndWeightRead()} disabled={running || !imageDataUrl}>
+                    <ScanLine className="h-3.5 w-3.5 text-[#4F46E5]" />
+                    Read Tag / Barcode / Weight
+                  </Button>
                   <Button variant="outline" onClick={() => void runLocalPhotoToProduct()} disabled={running || !imageDataUrl}>
                     <Sparkles className="h-3.5 w-3.5 text-[#C9A35C]" />
                     Photo-to-Product Local Tags
                   </Button>
                   <Button variant="outline" onClick={runOfflineVisualPreCheck} disabled={!imageDataUrl}>
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                    Offline QC Pre-Check
+                    Offline Photo Quality Check
                   </Button>
                 </div>
 
@@ -568,39 +663,41 @@ if __name__ == "__main__":
                 )}
 
                 {predictions.length > 0 && (
-                  <div className="space-y-2">
-                    {task === "classification" && (
-                      <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-2.5 flex items-center justify-between">
-                        <div>
-                          <p className="text-[10px] uppercase tracking-wide text-indigo-700 font-semibold">Top Prediction</p>
-                          <p className="text-sm font-bold text-slate-900">{predictions[0].label}</p>
-                        </div>
-                        <Badge variant={predictions[0].confidence >= 0.35 ? "success" : "gold"} className="text-xs">
-                          {(predictions[0].confidence * 100).toFixed(1)}%
-                        </Badge>
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-indigo-700 font-semibold">Final Matched Jewellery Type</p>
+                        <p className="text-xl font-bold text-slate-900 mt-0.5">{predictions[0].label}</p>
+                      </div>
+                      <Badge variant={predictions[0].confidence >= 0.55 ? "success" : "warning"} className="text-xs px-2.5 py-1">
+                        {predictions[0].confidence >= 0.55 ? "Matched" : "Confirm Manually"} • {(predictions[0].confidence * 100).toFixed(1)}%
+                      </Badge>
+                    </div>
+                    {predictions[0].confidence < 0.55 && (
+                      <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+                        Low confidence — verify the category manually before saving to your catalogue.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {tagRead && (
+                  <div className={`rounded-xl border p-3.5 space-y-2 ${tagRead.grossWeightG ? "border-emerald-200 bg-emerald-50/40" : "border-slate-200 bg-slate-50"}`}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-900 text-xs">Printed Weight &amp; Tag Details</span>
+                      <Badge variant={tagRead.grossWeightG ? "success" : "warning"}>
+                        {tagRead.grossWeightG ? `Weight: ${tagRead.grossWeightG}` : "Weight not detected"}
+                      </Badge>
+                    </div>
+                    {(tagRead.tagVisible || tagRead.grossWeightG || tagRead.barcode || tagRead.purity || tagRead.huid) && (
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                        <div className="rounded bg-white border border-slate-200 px-2.5 py-1.5"><span className="text-slate-500">Weight:</span> <strong className="text-slate-900 tabular-nums">{tagRead.grossWeightG || "Weight not detected"}</strong></div>
+                        <div className="rounded bg-white border border-slate-200 px-2.5 py-1.5"><span className="text-slate-500">Purity:</span> <strong className="text-[#967332]">{tagRead.purity || "—"}</strong></div>
+                        <div className="rounded bg-white border border-slate-200 px-2.5 py-1.5"><span className="text-slate-500">Barcode:</span> <strong className="text-slate-900">{tagRead.barcode || "—"}</strong></div>
+                        <div className="rounded bg-white border border-slate-200 px-2.5 py-1.5"><span className="text-slate-500">HUID / SKU:</span> <strong className="text-slate-900">{tagRead.huid || tagRead.sku || "—"}</strong></div>
                       </div>
                     )}
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                      {task === "classification" ? "Top Ranked Matches" : "Detected Regions"}
-                    </p>
-                    {predictions.map((p, idx) => (
-                      <div key={idx} className="space-y-1 rounded-lg border border-slate-200 px-3 py-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-medium text-slate-800">
-                            {idx + 1}. {p.label}
-                          </span>
-                          <span className="text-[11px] font-semibold tabular-nums text-slate-700">
-                            {(p.confidence * 100).toFixed(1)}%
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${idx === 0 ? "bg-[#4F46E5]" : "bg-[#C9A35C]/80"}`}
-                            style={{ width: `${Math.min(100, Math.max(4, p.confidence * 100))}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
+                    <p className="text-[11px] text-slate-600">{tagRead.notice}</p>
                   </div>
                 )}
 
@@ -631,7 +728,7 @@ if __name__ == "__main__":
                         {localQcMetrics.verdict}
                       </Badge>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center">
                       <div className="rounded bg-white border border-slate-200 py-1.5">
                         <p className="text-[10px] text-slate-500">Brightness</p>
                         <p className="font-semibold tabular-nums">{localQcMetrics.brightness}</p>
@@ -644,7 +741,19 @@ if __name__ == "__main__":
                         <p className="text-[10px] text-slate-500">Sharpness</p>
                         <p className="font-semibold tabular-nums">{localQcMetrics.sharpness}</p>
                       </div>
+                      <div className="rounded bg-white border border-slate-200 py-1.5">
+                        <p className="text-[10px] text-slate-500">Glare %</p>
+                        <p className="font-semibold tabular-nums">{localQcMetrics.glarePct ?? 0}%</p>
+                      </div>
                     </div>
+                    {(localQcMetrics.metalTone || (localQcMetrics.gemColors?.length ?? 0) > 0) && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {localQcMetrics.metalTone && <Badge variant="gold">{localQcMetrics.metalTone}</Badge>}
+                        {(localQcMetrics.gemColors ?? []).map((gc) => (
+                          <Badge key={gc} variant="secondary">{gc}</Badge>
+                        ))}
+                      </div>
+                    )}
                     <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-700">
                       {localQcMetrics.notes.map((n, idx) => (
                         <li key={idx}>{n}</li>

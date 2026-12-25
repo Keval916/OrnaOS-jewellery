@@ -4,7 +4,12 @@ import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 import { calculateLossPercent, calculateWeightedAverageCost } from "@/lib/stones/calculations";
-import { computeAccountingStatements, buildVoucherPostings } from "@/lib/ornabooks/tally-engine";
+import {
+  computeAccountingStatements,
+  buildVoucherPostings,
+  encodeManualLinesNarration,
+  extractManualLines,
+} from "@/lib/ornabooks/tally-engine";
 import { writeAuditLog } from "@/lib/ledger";
 
 export async function GET() {
@@ -23,7 +28,7 @@ export async function GET() {
     prisma.ornaVoucher.findMany({ where: { companyId }, orderBy: { voucherDate: "desc" }, take: 150 }),
     prisma.karigar.findMany({ where: { companyId, isActive: true }, orderBy: { name: "asc" } }),
     prisma.jobCard.findMany({ where: { companyId }, orderBy: { createdAt: "desc" } }),
-    prisma.stone.findMany({ where: { companyId } }),
+    prisma.stone.findMany({ where: { companyId }, include: { currentJobCard: { select: { karigarId: true } } } }),
     prisma.saleInvoice.findMany({ where: { companyId }, select: { id: true, invoiceNo: true, gstAmount: true, grandTotal: true } }),
     prisma.purchaseEntry.findMany({ where: { companyId }, select: { id: true, purchaseNo: true, totalAmount: true, gstAmount: true } }),
   ]);
@@ -42,8 +47,8 @@ export async function GET() {
       scrapG,
       tolerancePct: k.wastageAllowancePct?.toString() || tolPct,
     });
-    const stoneIssued = stones.filter((s) => s.karigarId === k.id && s.status === "WITH_KARIGAR").length;
-    const stoneLost = stones.filter((s) => s.karigarId === k.id && s.status === "LOST").length;
+    const stoneIssued = stones.filter((s) => s.currentJobCard?.karigarId === k.id && s.currentStatus === "WITH_KARIGAR").length;
+    const stoneLost = stones.filter((s) => s.currentJobCard?.karigarId === k.id && s.currentStatus === "LOST").length;
 
     return {
       karigarId: k.id,
@@ -63,9 +68,9 @@ export async function GET() {
   });
 
   // Stone Stock Valuation (Weighted Average Cost)
-  const inStockStones = stones.filter((s) => s.status === "IN_STOCK" || s.status === "ON_MEMO" || s.status === "WITH_KARIGAR");
+  const inStockStones = stones.filter((s) => s.currentStatus === "AVAILABLE" || s.currentStatus === "ON_MEMO" || s.currentStatus === "WITH_KARIGAR");
   const stoneTotalCarat = inStockStones.reduce((a, s) => a.plus(D(s.carat)), D(0));
-  const stoneTotalCost = inStockStones.reduce((a, s) => a.plus(D(s.costINR)), D(0));
+  const stoneTotalCost = inStockStones.reduce((a, s) => a.plus(D(s.costInr)), D(0));
 
   // Full Double-Entry Tally Statements (Trial Balance, P&L, Balance Sheet, GST Summary, Day Book)
   const statements = computeAccountingStatements({
@@ -82,7 +87,7 @@ export async function GET() {
   // Month-End Checklist
   const pendingVoucherCount = vouchers.filter((v) => v.status === "PENDING_APPROVAL").length;
   const highLossKarigars = karigarHisab.filter((k) => k.needsOwnerAlert).length;
-  const lostStonesCount = stones.filter((s) => s.status === "LOST").length;
+  const lostStonesCount = stones.filter((s) => s.currentStatus === "LOST").length;
   const totalSalesGst = sales.reduce((a, s) => a.plus(D(s.gstAmount)), D(0));
   const totalPurchaseGst = purchases.reduce((a, p) => a.plus(D(p.gstAmount)), D(0));
 
@@ -128,6 +133,7 @@ export async function GET() {
       });
       return {
         ...v,
+        narration: extractManualLines(v.narration || "").cleanNarration,
         amountINR: D(v.amountINR).toFixed(2),
         gstAmountINR: D(v.gstAmountINR).toFixed(2),
         postings: built.postings,
@@ -162,12 +168,22 @@ const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("CREATE_VOUCHER"),
     voucherType: z.enum(["SALES", "PURCHASE", "RECEIPT", "PAYMENT", "CONTRA", "JOURNAL", "DEBIT_NOTE", "CREDIT_NOTE"]),
     partyName: z.string().min(2).max(120),
-    taxableAmount: z.number().positive(),
+    taxableAmount: z.number().min(0).default(0),
     gstPct: z.number().min(0).max(28).default(0),
     goldFineG: z.number().min(0).default(0),
     stoneCarat: z.number().min(0).default(0),
     narration: z.string().min(2).max(400),
     voucherDate: z.string().optional(),
+    manualLines: z
+      .array(
+        z.object({
+          ledgerName: z.string().min(1).max(120),
+          side: z.enum(["Dr", "Cr"]),
+          amount: z.number().positive(),
+        }),
+      )
+      .min(2)
+      .optional(),
   }),
 ]);
 
@@ -260,10 +276,69 @@ export async function POST(req: Request) {
   }
 
   if (d.action === "CREATE_VOUCHER") {
+    const vNo = `OB-${d.voucherType.slice(0, 2)}-${Date.now().toString().slice(-6)}`;
+
+    // Manual multi-line Tally Dr/Cr mode
+    if (d.manualLines && d.manualLines.length >= 2) {
+      let sumDr = D(0);
+      let sumCr = D(0);
+      for (const line of d.manualLines) {
+        if (line.side === "Dr") sumDr = sumDr.plus(D(line.amount));
+        else sumCr = sumCr.plus(D(line.amount));
+      }
+      if (sumDr.lte(0) || sumDr.minus(sumCr).abs().gt(D("0.01"))) {
+        return NextResponse.json(
+          { error: `Manual voucher is not balanced! Total Dr (₹${sumDr.toFixed(2)}) ≠ Total Cr (₹${sumCr.toFixed(2)}).` },
+          { status: 400 },
+        );
+      }
+
+      const encodedNarration = encodeManualLinesNarration(d.narration, d.manualLines);
+      const created = await prisma.ornaVoucher.create({
+        data: {
+          companyId,
+          voucherNo: vNo,
+          voucherType: d.voucherType,
+          sourceType: "MANUAL_TALLY_DRCR",
+          sourceId: vNo,
+          partyName: d.partyName,
+          amountINR: sumDr.toFixed(2),
+          gstAmountINR: "0.00",
+          goldFineG: D(d.goldFineG).toFixed(4),
+          stoneCarat: D(d.stoneCarat).toFixed(4),
+          narration: encodedNarration,
+          status: "APPROVED",
+          approvedBy: actor,
+          approvedAt: new Date(),
+          voucherDate: d.voucherDate ? new Date(d.voucherDate) : new Date(),
+        },
+      });
+
+      const built = buildVoucherPostings({
+        ...created,
+        amountINR: created.amountINR.toString(),
+        gstAmountINR: created.gstAmountINR.toString(),
+      });
+
+      await writeAuditLog(prisma, {
+        companyId,
+        userId: session.user.id,
+        action: "ORNABOOKS_CREATE_MANUAL_DRCR",
+        entityType: "OrnaVoucher",
+        entityId: created.id,
+        summary: `Manual ${d.voucherType} voucher ${vNo} (${d.manualLines.length} lines, Dr=Cr ₹${sumDr.toFixed(2)})`,
+      });
+
+      return NextResponse.json({ ok: true, voucher: created, postings: built.postings }, { status: 201 });
+    }
+
+    // Quick GST Auto-Split mode
+    if (d.taxableAmount <= 0) {
+      return NextResponse.json({ error: "Taxable amount must be greater than 0." }, { status: 400 });
+    }
     const taxable = D(d.taxableAmount).toDecimalPlaces(2);
     const gstAmount = taxable.mul(D(d.gstPct)).div(100).toDecimalPlaces(2);
     const totalAmount = taxable.plus(gstAmount).toDecimalPlaces(2);
-    const vNo = `OB-${d.voucherType.slice(0, 2)}-${Date.now().toString().slice(-6)}`;
 
     const built = buildVoucherPostings({
       id: "preview",

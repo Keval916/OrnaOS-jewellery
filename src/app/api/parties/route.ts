@@ -14,7 +14,7 @@ export async function GET() {
   }
 
   const companyId = session.user.companyId;
-  const [customers, suppliers, payments] = await Promise.all([
+  const [customers, suppliers, payments, company] = await Promise.all([
     prisma.customer.findMany({ where: { companyId }, orderBy: { createdAt: "desc" } }),
     prisma.supplier.findMany({ where: { companyId }, orderBy: { createdAt: "desc" } }),
     prisma.paymentRecord.findMany({
@@ -23,9 +23,41 @@ export async function GET() {
       orderBy: { paidAt: "desc" },
       take: 50,
     }),
+    prisma.company.findUnique({ where: { id: companyId }, select: { defaultGstPct: true } }),
   ]);
 
-  return NextResponse.json({ customers, suppliers, payments });
+  return NextResponse.json({ customers, suppliers, payments, defaultGstPct: Number(company?.defaultGstPct ?? 3) });
+}
+
+const customerPriceRulesSchema = z.object({
+  priceList: z.enum(["SHOWROOM", "WORKSHOP"]).nullable().optional(),
+  makingDiscountPct: z.number().min(0).max(100).nullable().optional(),
+  makingOverrideType: z.enum(["PER_GRAM", "FIXED", "PERCENTAGE"]).nullable().optional(),
+  makingOverrideVal: z.number().min(0).nullable().optional(),
+  wastageOverridePct: z.number().min(0).max(100).nullable().optional(),
+  rateAdjustmentPerGram: z.number().min(-100000).max(100000).nullable().optional(),
+  gstOverridePct: z.number().min(0).max(28).nullable().optional(),
+}).superRefine((rules, ctx) => {
+  if (rules.makingOverrideType && (rules.makingOverrideVal === null || rules.makingOverrideVal === undefined)) {
+    ctx.addIssue({ code: "custom", message: "Making override needs a value", path: ["makingOverrideVal"] });
+  }
+  if (rules.makingOverrideType === "PERCENTAGE" && (rules.makingOverrideVal ?? 0) > 100) {
+    ctx.addIssue({ code: "custom", message: "Percentage making override cannot exceed 100", path: ["makingOverrideVal"] });
+  }
+}).optional();
+
+/** Maps validated price rules to Customer columns. undefined = leave unchanged, null = clear. */
+function priceRuleData(rules: z.infer<typeof customerPriceRulesSchema>) {
+  const data: Record<string, string | null> = {};
+  if (!rules) return data;
+  if (rules.priceList !== undefined) data.priceList = rules.priceList;
+  if (rules.makingDiscountPct !== undefined) data.makingDiscountPct = rules.makingDiscountPct === null ? null : String(rules.makingDiscountPct);
+  if (rules.makingOverrideType !== undefined) data.makingOverrideType = rules.makingOverrideType;
+  if (rules.makingOverrideVal !== undefined) data.makingOverrideVal = rules.makingOverrideVal === null ? null : String(rules.makingOverrideVal);
+  if (rules.wastageOverridePct !== undefined) data.wastageOverridePct = rules.wastageOverridePct === null ? null : String(rules.wastageOverridePct);
+  if (rules.rateAdjustmentPerGram !== undefined) data.rateAdjustmentPerGram = rules.rateAdjustmentPerGram === null ? null : String(rules.rateAdjustmentPerGram);
+  if (rules.gstOverridePct !== undefined) data.gstOverridePct = rules.gstOverridePct === null ? null : String(rules.gstOverridePct);
+  return data;
 }
 
 const partyActionSchema = z.discriminatedUnion("action", [
@@ -36,6 +68,7 @@ const partyActionSchema = z.discriminatedUnion("action", [
     city: z.string().optional(),
     address: z.string().optional(),
     gstNumber: z.string().optional(),
+    priceRules: customerPriceRulesSchema,
   }),
   z.object({
     action: z.literal("UPDATE_CUSTOMER"),
@@ -45,6 +78,8 @@ const partyActionSchema = z.discriminatedUnion("action", [
     city: z.string().optional().nullable(),
     address: z.string().optional().nullable(),
     gstNumber: z.string().optional().nullable(),
+    /** Omit to leave price rules unchanged; send null for a field to clear it. */
+    priceRules: customerPriceRulesSchema,
   }),
   z.object({
     action: z.literal("DELETE_CUSTOMER"),
@@ -98,7 +133,7 @@ export async function POST(req: Request) {
 
   if (d.action === "CREATE_CUSTOMER") {
     const customer = await prisma.customer.create({
-      data: { companyId, name: d.name, phone: d.phone, city: d.city, address: d.address, gstNumber: d.gstNumber },
+      data: { companyId, name: d.name, phone: d.phone, city: d.city, address: d.address, gstNumber: d.gstNumber, ...priceRuleData(d.priceRules) },
     });
     return NextResponse.json({ customer });
   }
@@ -108,7 +143,7 @@ export async function POST(req: Request) {
     if (!existing) return NextResponse.json({ error: "Customer not found" }, { status: 404 });
     const customer = await prisma.customer.update({
       where: { id: d.id },
-      data: { name: d.name, phone: d.phone, city: d.city ?? null, address: d.address ?? null, gstNumber: d.gstNumber ?? null },
+      data: { name: d.name, phone: d.phone, city: d.city ?? null, address: d.address ?? null, gstNumber: d.gstNumber ?? null, ...priceRuleData(d.priceRules) },
     });
     return NextResponse.json({ customer });
   }

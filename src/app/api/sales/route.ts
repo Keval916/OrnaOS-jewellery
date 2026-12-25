@@ -2,13 +2,18 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { D, calculateJewelleryPrice, toFineWeight } from "@/lib/decimal";
+import { D, toFineWeight } from "@/lib/decimal";
+import { computeInvoiceTotals, customerPriceRuleFrom, priceLine, resolveGstPct, type CustomerPriceRule, type LinePriceResult } from "@/lib/pricing/engine";
 import { generateDocNo } from "@/lib/utils";
 import { appendFinancialLedger, appendMetalLedger, writeAuditLog } from "@/lib/ledger";
+import { Prisma } from "@prisma/client";
 
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session.user.role === "KARIGAR") {
+    return NextResponse.json({ error: "Forbidden: Karigar accounts cannot access sales invoices" }, { status: 403 });
+  }
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
@@ -58,6 +63,7 @@ const createSaleSchema = z.object({
     })
     .optional()
     .nullable(),
+  walletRedemption: z.object({ fineGrams: z.number().positive().max(100000), waiveMakingCharges: z.boolean().default(false) }).optional().nullable(),
   returnData: z
     .object({
       saleInvoiceId: z.string(),
@@ -73,6 +79,9 @@ const createSaleSchema = z.object({
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session.user.role === "KARIGAR") {
+    return NextResponse.json({ error: "Forbidden: Karigar accounts cannot access sales invoices" }, { status: 403 });
+  }
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access is not enabled for this user" }, { status: 403 });
   }
@@ -84,6 +93,36 @@ export async function POST(req: Request) {
   const d = parsed.data;
 
   if (d.action === "CREATE_RETURN" && d.returnData) {
+    const canApprove =
+      ["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role) || session.user.canApproveSensitive;
+    if (!canApprove) {
+      const comp = await prisma.company.findUnique({
+        where: { id: companyId },
+        select: { maxReturnWithoutApproval: true },
+      });
+      const limit = D(comp?.maxReturnWithoutApproval ?? 10000);
+      if (D(d.returnData.refundAmount).gt(limit)) {
+        const reqRow = await prisma.approvalRequest.create({
+          data: {
+            companyId,
+            requestType: "RETURN",
+            entityId: d.returnData.saleInvoiceId,
+            referenceLabel: `Return ₹${D(d.returnData.refundAmount).toFixed(2)}`,
+            requestedAmount: D(d.returnData.refundAmount).toFixed(2),
+            reason: d.returnData.reason,
+            requestedById: session.user.id,
+            requestedByName: session.user.name || "Staff",
+          },
+        });
+        return NextResponse.json(
+          {
+            error: `Refund ₹${D(d.returnData.refundAmount).toFixed(2)} exceeds your approval limit (₹${limit.toFixed(2)}). Approval request #${reqRow.id.slice(-5)} sent to Manager/Owner.`,
+            approvalRequired: true,
+          },
+          { status: 403 }
+        );
+      }
+    }
     const rData = d.returnData;
     const invoice = await prisma.saleInvoice.findFirst({
       where: { id: rData.saleInvoiceId, companyId },
@@ -149,23 +188,85 @@ export async function POST(req: Request) {
     return NextResponse.json({ salesReturn: result });
   }
 
+  // Enforce Manager/Owner approval for large discounts above configured threshold
+  if (d.discountAmount > 0) {
+    const canApprove =
+      ["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role) || session.user.canApproveSensitive;
+    if (!canApprove) {
+      const comp = await prisma.company.findUnique({
+        where: { id: companyId },
+        select: { maxDiscountWithoutApproval: true },
+      });
+      const limit = D(comp?.maxDiscountWithoutApproval ?? 5000);
+      if (D(d.discountAmount).gt(limit)) {
+        const reqRow = await prisma.approvalRequest.create({
+          data: {
+            companyId,
+            requestType: "DISCOUNT",
+            referenceLabel: `POS Discount ₹${D(d.discountAmount).toFixed(2)}`,
+            requestedAmount: D(d.discountAmount).toFixed(2),
+            reason: d.notes || "Discount exceeds salesperson limit",
+            requestedById: session.user.id,
+            requestedByName: session.user.name || "Staff",
+          },
+        });
+        return NextResponse.json(
+          {
+            error: `Discount ₹${D(d.discountAmount).toFixed(2)} exceeds your limit (₹${limit.toFixed(2)}). Sent for Manager/Owner approval (#${reqRow.id.slice(-5)}).`,
+            approvalRequired: true,
+          },
+          { status: 403 }
+        );
+      }
+    }
+  }
+
   if (!d.items || d.items.length === 0) {
     return NextResponse.json({ error: "At least one product item is required" }, { status: 400 });
   }
 
   const company = await prisma.company.findUnique({ where: { id: companyId } });
-  const gstPct = Number(company?.defaultGstPct ?? 3);
+  if (d.walletRedemption && !d.customerId) {
+    return NextResponse.json({ error: "Select a customer before redeeming fine grams from their wallet." }, { status: 400 });
+  }
 
   try {
     const invoice = await prisma.$transaction(async (tx) => {
       const invCount = await tx.saleInvoice.count({ where: { companyId } });
       const invoiceNo = generateDocNo("INV", invCount + 1);
 
-      let subtotal = D(0);
-      let totalGst = D(0);
+      let customerRule: CustomerPriceRule | null = null;
       if (d.customerId) {
-        const customer = await tx.customer.findFirst({ where: { id: d.customerId, companyId }, select: { id: true } });
+        const customer = await tx.customer.findFirst({
+          where: { id: d.customerId, companyId },
+          select: {
+            id: true,
+            priceList: true,
+            makingDiscountPct: true,
+            makingOverrideType: true,
+            makingOverrideVal: true,
+            wastageOverridePct: true,
+            rateAdjustmentPerGram: true,
+            gstOverridePct: true,
+          },
+        });
         if (!customer) throw new Error("Customer not found");
+        customerRule = customerPriceRuleFrom(customer);
+      }
+      const pricedLines: LinePriceResult[] = [];
+      let walletGrams = D(0);
+      let walletValueInr = D(0);
+      let walletRatePerGram = D(0);
+      if (d.walletRedemption) {
+        // Lock the customer row so concurrent invoices cannot spend the same grams.
+        await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Customer" WHERE "id" = ${d.customerId!} AND "companyId" = ${companyId} FOR UPDATE`);
+        const balance = await tx.goldWalletEntry.aggregate({ where: { companyId, customerId: d.customerId! }, _sum: { fineGrams: true } });
+        walletGrams = D(d.walletRedemption.fineGrams).toDecimalPlaces(4);
+        if (walletGrams.gt(D(balance._sum.fineGrams ?? 0))) throw new Error(`Wallet balance is only ${D(balance._sum.fineGrams ?? 0).toFixed(4)} fine grams.`);
+        const liveRate = await tx.metalRate.findFirst({ where: { companyId, metalType: "GOLD", purityPct: { gte: 99 } }, orderBy: { effectiveAt: "desc" } });
+        if (!liveRate) throw new Error("A current 24K gold rate is required to redeem wallet grams.");
+        walletRatePerGram = D(liveRate.ratePerGram);
+        walletValueInr = walletGrams.mul(walletRatePerGram).toDecimalPlaces(2);
       }
       const preparedItems: Array<{
         productId: string;
@@ -190,20 +291,20 @@ export async function POST(req: Request) {
           throw new Error(`Insufficient stock for ${product?.code ?? line.productId}`);
         }
 
-        const price = calculateJewelleryPrice({
-          netWeightG: product.netWeightG,
-          ratePerGram: line.ratePerGram,
-          makingChargeType: product.makingChargeType,
-          makingChargeVal: product.makingChargeVal,
-          stoneCharges: product.stoneCharges,
-          wastagePct: product.wastagePct,
-          gstPct,
+        const priced = priceLine({
+          product: {
+            netWeightG: product.netWeightG,
+            makingChargeType: product.makingChargeType,
+            makingChargeVal: product.makingChargeVal,
+            stoneCharges: product.stoneCharges,
+            wastagePct: product.wastagePct,
+          },
+          qty: line.qty,
+          marketRatePerGram: line.ratePerGram,
+          rule: customerRule,
+          waiveMaking: Boolean(d.walletRedemption?.waiveMakingCharges),
         });
-
-        const lineSubtotal = D(price.taxableAmount).mul(line.qty);
-        const lineGst = D(price.gstAmount).mul(line.qty);
-        subtotal = subtotal.plus(lineSubtotal);
-        totalGst = totalGst.plus(lineGst);
+        pricedLines.push(priced);
 
         preparedItems.push({
           productId: product.id,
@@ -213,11 +314,11 @@ export async function POST(req: Request) {
           netWeightG: product.netWeightG.toString(),
           purityLabel: product.purityLabel,
           purityPct: product.purityPct.toString(),
-          ratePerGram: D(line.ratePerGram).toFixed(2),
-          metalValue: D(price.metalValue).mul(line.qty).toFixed(2),
-          makingCharge: D(price.makingCharge).mul(line.qty).toFixed(2),
-          stoneCharge: D(price.stoneCharge).mul(line.qty).toFixed(2),
-          lineTotal: lineSubtotal.toFixed(2),
+          ratePerGram: priced.ratePerGram,
+          metalValue: D(priced.metalValue).mul(line.qty).toFixed(2),
+          makingCharge: D(priced.makingCharge).mul(line.qty).toFixed(2),
+          stoneCharge: D(priced.stoneCharge).mul(line.qty).toFixed(2),
+          lineTotal: priced.lineTaxable,
         });
 
         const nextQty = product.stockQty - line.qty;
@@ -250,11 +351,23 @@ export async function POST(req: Request) {
         oldGoldCredit = fineWt.mul(D(d.oldGold.ratePerGram24k)).toDecimalPlaces(2);
       }
 
-      const discount = D(d.discountAmount).toDecimalPlaces(2);
-      const grandTotal = subtotal.minus(discount).plus(totalGst).minus(oldGoldCredit).toDecimalPlaces(2);
-      const safeGrandTotal = grandTotal.lt(0) ? D(0) : grandTotal;
+      // Discount reduces the taxable value before GST; old gold and wallet settle after tax.
+      const totals = computeInvoiceTotals({
+        lines: pricedLines,
+        discount: d.discountAmount,
+        gstPct: resolveGstPct(company?.defaultGstPct ?? 3, customerRule),
+        oldGoldCredit,
+        walletValue: walletValueInr,
+      });
+      if (D(totals.creditDue).gt(0)) {
+        throw new Error(d.walletRedemption
+          ? "Wallet redemption cannot exceed the remaining invoice total. Reduce the grams used."
+          : `Old gold credit exceeds this bill by ₹${totals.creditDue}. Reduce the old gold value or record the excess as a refund.`);
+      }
+      const discount = D(totals.discount);
+      const payable = D(totals.payable);
       const paid = D(d.paidAmount).toDecimalPlaces(2);
-      const balanceDue = safeGrandTotal.minus(paid).gt(0) ? safeGrandTotal.minus(paid) : D(0);
+      const balanceDue = payable.minus(paid).gt(0) ? payable.minus(paid) : D(0);
 
       const createdInv = await tx.saleInvoice.create({
         data: {
@@ -262,11 +375,14 @@ export async function POST(req: Request) {
           invoiceNo,
           customerId: d.customerId || null,
           createdById: session.user.id,
-          subtotal: subtotal.toFixed(2),
+          subtotal: totals.taxableBeforeDiscount,
           discountAmount: discount.toFixed(2),
-          gstAmount: totalGst.toFixed(2),
+          gstAmount: totals.gstAmount,
           oldGoldCredit: oldGoldCredit.toFixed(2),
-          grandTotal: safeGrandTotal.toFixed(2),
+          walletGramsUsed: walletGrams.toFixed(4),
+          walletRatePerGram: walletRatePerGram.toFixed(2),
+          walletMakingWaived: Boolean(d.walletRedemption?.waiveMakingCharges),
+          grandTotal: payable.toFixed(2),
           paidAmount: paid.toFixed(2),
           balanceDue: balanceDue.toFixed(2),
           paymentMode: d.paymentMode,
@@ -277,6 +393,10 @@ export async function POST(req: Request) {
         },
         include: { items: true, customer: true },
       });
+
+      if (d.walletRedemption) {
+        await tx.goldWalletEntry.create({ data: { companyId, customerId: d.customerId!, saleInvoiceId: createdInv.id, entryType: "SALE_REDEMPTION", fineGrams: walletGrams.negated().toFixed(4), ratePerGram24k: walletRatePerGram.toFixed(2), valueInr: walletValueInr.toFixed(2), makingChargeWaived: d.walletRedemption.waiveMakingCharges, note: `Redeemed on ${invoiceNo}`, createdBy: session.user.name || "Staff" } });
+      }
 
       if (d.oldGold) {
         const exCount = await tx.oldGoldExchange.count({ where: { companyId } });
@@ -362,7 +482,7 @@ export async function POST(req: Request) {
         action: "CREATE_SALE_INVOICE",
         entityType: "SaleInvoice",
         entityId: createdInv.id,
-        summary: `Created POS Invoice ${invoiceNo} for INR ${safeGrandTotal.toFixed(2)}`,
+        summary: `Created POS Invoice ${invoiceNo} for INR ${payable.toFixed(2)}`,
       });
 
       return createdInv;

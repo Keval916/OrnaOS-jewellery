@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   else if (range === "6m") rangeStart.setMonth(rangeStart.getMonth() - 5, 1);
   else rangeStart.setMonth(rangeStart.getMonth() - 11, 1);
 
-  const [company, rates, todaysSales, recentSales, products, activeJobs, karigars, alerts, recs, pendingConfirmations] =
+  const [company, rates, todaysSales, recentSales, products, activeJobs, karigars, alerts, openAlertsCount, recs, pendingConfirmations] =
     await Promise.all([
       prisma.company.findUnique({ where: { id: companyId } }),
       // Live gold & silver rates are visible to all authenticated users across every module
@@ -60,6 +60,15 @@ export async function GET(req: Request) {
         orderBy: { createdAt: "desc" },
         take: 5,
       }) : Promise.resolve([]),
+      canUseAutomation ? prisma.alertRecord.count({
+        where: {
+          companyId,
+          isResolved: false,
+          ...(canUseShowroom && canUseManufacturing
+            ? {}
+            : { OR: [{ entityType: null }, { entityType: { in: alertEntities } }] }),
+        },
+      }) : Promise.resolve(0),
       canUseAnalytics ? prisma.aiRecommendation.findMany({
         where: {
           companyId,
@@ -89,7 +98,11 @@ export async function GET(req: Request) {
   }
 
   const todaysTotal = todaysSales.reduce((acc, s) => acc.plus(D(s.grandTotal)), D(0));
-  const karigarGold = karigars.reduce((acc, k) => acc.plus(D(k.goldBalanceFineG)), D(0));
+  const karigarGoldFineLedger = karigars.reduce((acc, k) => acc.plus(D(k.goldBalanceFineG)), D(0));
+  const karigarIssuedGross = activeJobs.reduce((acc, j) => acc.plus(D(j.issuedGoldG)), D(0));
+  const karigarIssuedFine = activeJobs.reduce((acc, j) => acc.plus(D(j.issuedFineGoldG)), D(0));
+  // Use authoritative ledger balance when posted; fall back to active job fine gold if ledger is still empty
+  const karigarGold = karigarGoldFineLedger.gt(0) ? karigarGoldFineLedger : karigarIssuedFine;
   const lowStockCount = products.filter((p) => p.stockQty <= p.reorderLevel).length;
 
   // Build dynamic revenue chart buckets for 7d / 1m / 3m / 6m / 1y
@@ -201,8 +214,10 @@ export async function GET(req: Request) {
       lowStockCount,
       activeJobCards: activeJobs.length,
       karigarGoldFineG: karigarGold.toFixed(4),
-      openAlerts: alerts.length,
+      karigarIssuedGrossG: karigarIssuedGross.toFixed(4),
+      openAlerts: openAlertsCount,
       pendingConfirmations,
+      totalQueueCount: openAlertsCount + pendingConfirmations,
     },
     rates: Array.from(latestRatesMap.values()),
     salesRange: range,
