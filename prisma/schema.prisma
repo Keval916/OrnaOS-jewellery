@@ -91,6 +91,9 @@ model Company {
   printJobs           PrintJob[]
   purityTestResults   PurityTestResult[]
   deviceAuditLogs     DeviceAuditLog[]
+  stones              Stone[]
+  stoneMovements      StoneMovement[]
+  ornaVouchers        OrnaVoucher[]
 }
 
 model User {
@@ -906,6 +909,136 @@ model BackupRecord {
   @@index([companyId, createdAt])
 }
 
+
+// ==========================================
+// 8. STONE STORE, FINDER & ORNABOOKS (TALLY)
+// ==========================================
+
+enum StoneStatus {
+  IN_STOCK
+  ON_MEMO
+  WITH_KARIGAR
+  SET
+  RETURNED
+  SOLD
+  LOST
+}
+
+enum StoneOwnership {
+  OWNED
+  MEMO
+  CUSTOMER
+}
+
+enum StoneMovementType {
+  PURCHASE_IN
+  MEMO_IN
+  CUSTOMER_IN
+  ISSUE_TO_JOB
+  RETURN_FROM_JOB
+  SET_IN_JEWELLERY
+  SOLD
+  RETURN_TO_SUPPLIER
+  MARK_LOST
+  ADJUSTMENT
+}
+
+enum VoucherStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+model Stone {
+  id                String          @id @default(cuid())
+  companyId         String
+  company           Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stockNo           String
+  certificateNo     String?
+  lab               String?         @default("IGI")
+  lotNo             String?
+  branchName        String          @default("Stone Store")
+  stoneType         String          @default("Diamond")
+  shape             String          @default("Round")
+  carat             Decimal         @db.Decimal(10, 4)
+  colour            String?
+  clarity           String?
+  cut               String?
+  designStyles      String[]        @default([])
+  costINR           Decimal         @default(0) @db.Decimal(14, 2)
+  sellingPriceINR   Decimal         @default(0) @db.Decimal(14, 2)
+  ownership         StoneOwnership  @default(OWNED)
+  status            StoneStatus     @default(IN_STOCK)
+  supplierId        String?
+  supplierName      String?
+  jobCardId         String?
+  jobCardNo         String?
+  karigarId         String?
+  karigarName       String?
+  productId         String?
+  holdCustomerName  String?
+  holdCustomerPhone String?
+  holdExpiresAt     DateTime?
+  holdConsentGiven  Boolean         @default(false)
+  notes             String?
+  createdBy         String
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  movements         StoneMovement[]
+
+  @@unique([companyId, stockNo])
+  @@index([companyId, status])
+  @@index([companyId, shape, carat])
+  @@index([companyId, certificateNo])
+}
+
+model StoneMovement {
+  id            String            @id @default(cuid())
+  companyId     String
+  company       Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stoneId       String
+  stone         Stone             @relation(fields: [stoneId], references: [id], onDelete: Cascade)
+  movementType  StoneMovementType
+  fromStatus    StoneStatus?
+  toStatus      StoneStatus
+  referenceType String?
+  referenceId   String?
+  karigarName   String?
+  debitAmount   Decimal?          @db.Decimal(14, 2)
+  notes         String?
+  createdBy     String
+  createdAt     DateTime          @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([stoneId, createdAt])
+}
+
+model OrnaVoucher {
+  id            String        @id @default(cuid())
+  companyId     String
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  voucherNo     String
+  voucherType   String        // SALES, PURCHASE, RECEIPT, PAYMENT, JOB_ISSUE, JOB_RETURN, DEBIT_NOTE, JOURNAL
+  sourceType    String        // SALE_INVOICE, PURCHASE_ENTRY, JOB_CARD, STONE_RETURN, MANUAL
+  sourceId      String?
+  partyName     String
+  amountINR     Decimal       @default(0) @db.Decimal(14, 2)
+  gstAmountINR  Decimal       @default(0) @db.Decimal(14, 2)
+  goldFineG     Decimal       @default(0) @db.Decimal(14, 4)
+  stoneCarat    Decimal       @default(0) @db.Decimal(10, 4)
+  narration     String
+  status        VoucherStatus @default(PENDING_APPROVAL)
+  approvedBy    String?
+  approvedAt    DateTime?
+  voucherDate   DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+
+  @@unique([companyId, voucherNo])
+  @@index([companyId, status, voucherDate])
+  @@index([companyId, sourceType, sourceId])
+}
+
 model LoginThrottle {
   emailKey       String   @id
   windowStartedAt DateTime @default(now())
@@ -930,7 +1063,7 @@ model LicenseRecord {
 }
 
 // ==========================================
-// 7. ORNA SMARTWEIGH — HARDWARE, TAGGING & PURITY
+// 7. ORNA SMARTWEIGH Ã¢â‚¬â€ HARDWARE, TAGGING & PURITY
 // ==========================================
 
 enum HardwareConnectionType {
@@ -1142,6 +1275,11 @@ model JewelleryTag {
   @@index([companyId, createdAt])
 }
 
+
+// ==========================================
+// 8. STONE STORE, FINDER & ORNABOOKS (TALLY)
+// ==========================================
+
 model PrintJob {
   id            String       @id @default(cuid())
   companyId     String
@@ -1173,7 +1311,7 @@ model PurityTestResult {
   instrumentId        String
   measuredPurityPct   Decimal         @db.Decimal(7, 4)
   reportedKarat       String?
-  surfaceLimitation   String          @default("Surface composition reading only — does not prove whole-item core purity without authorized verification.")
+  surfaceLimitation   String          @default("Surface composition reading only Ã¢â‚¬â€ does not prove whole-item core purity without authorized verification.")
   rawReading          String?
   operatorName        String
   verifiedBy          String?
@@ -1198,3 +1336,7 @@ model DeviceAuditLog {
 
   @@index([companyId, createdAt])
 }
+
+// ==========================================
+// 8. STONE STORE, FINDER & ORNABOOKS (TALLY)
+// ==========================================

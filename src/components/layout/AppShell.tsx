@@ -100,20 +100,30 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     };
   }, []);
 
-  // Live gold rate ticker — accessible across ALL licensed modules
+  // Automatic live gold rate ticker & broadcaster — updates every 60s without manual sync
   useEffect(() => {
-    fetch("/api/rates")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data?.latest) return;
-        const r24 = data.latest.find((x: { purityLabel: string; ratePerGram: string }) => x.purityLabel.includes("24K"));
-        const r22 = data.latest.find((x: { purityLabel: string; ratePerGram: string }) => x.purityLabel.includes("22K"));
-        setLiveRates({
-          gold24k: r24 ? Number(r24.ratePerGram).toLocaleString("en-IN") : undefined,
-          gold22k: r22 ? Number(r22.ratePerGram).toLocaleString("en-IN") : undefined,
-        });
-      })
-      .catch(() => undefined);
+    let active = true;
+    const syncLiveRates = () => {
+      fetch("/api/rates")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!active || !data?.latest) return;
+          const r24 = data.latest.find((x: { purityLabel: string; ratePerGram: string }) => x.purityLabel.includes("24K"));
+          const r22 = data.latest.find((x: { purityLabel: string; ratePerGram: string }) => x.purityLabel.includes("22K"));
+          setLiveRates({
+            gold24k: r24 ? Number(r24.ratePerGram).toLocaleString("en-IN") : undefined,
+            gold22k: r22 ? Number(r22.ratePerGram).toLocaleString("en-IN") : undefined,
+          });
+          window.dispatchEvent(new CustomEvent("ornaos:rates-updated", { detail: { latest: data.latest, ratesMap: data.ratesMap } }));
+        })
+        .catch(() => undefined);
+    };
+    syncLiveRates();
+    const timer = setInterval(syncLiveRates, 60_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, []);
 
   // Global keyboard shortcut (Ctrl+K / Cmd+K) for Command Palette
@@ -232,12 +242,12 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       title: "Core",
       items: [
         { href: "/", label: t(lang, "dashboard"), icon: LayoutDashboard },
-        { href: "/features", label: "Powerful Features", icon: Sparkles },
+        { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
         { href: "/smartweigh", label: "SmartWeigh Tagging", icon: Scale },
         { href: "/worker", label: "Smart Worker Mode", icon: QrCode },
-        { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
         ...(showShowroom || showManufacturing ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
         ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
+        { href: "/features", label: "Powerful Features", icon: Sparkles },
       ],
     },
     ...(showShowroom
@@ -245,12 +255,13 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         {
           title: t(lang, "showroom"),
           items: [
-            { href: "/showroom/pos", label: t(lang, "posBilling"), icon: ShoppingBag },
-            { href: "/showroom/catalogue", label: t(lang, "catalogue"), icon: Gem },
-            { href: "/showroom/sales", label: t(lang, "sales"), icon: Receipt },
-            { href: "/showroom/purchases", label: t(lang, "purchases"), icon: FileScan },
-            { href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw },
             { href: "/showroom/parties", label: t(lang, "parties"), icon: Users },
+            { href: "/stone-finder", label: "Customer Stone Finder", icon: Search },
+            { href: "/showroom/catalogue", label: t(lang, "catalogue"), icon: Gem },
+            { href: "/showroom/purchases", label: t(lang, "purchases"), icon: FileScan },
+            { href: "/showroom/pos", label: t(lang, "posBilling"), icon: ShoppingBag },
+            { href: "/showroom/sales", label: t(lang, "sales"), icon: Receipt },
+            { href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw },
             ...(showReports ? [{ href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 }] : []),
           ],
         },
@@ -262,13 +273,14 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           title: t(lang, "manufacturing"),
           items: [
             { href: "/manufacturing", label: t(lang, "mfgDashboard"), icon: Factory },
+            { href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package },
+            { href: "/stones", label: "Stone Store", icon: Gem },
+            ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
             { href: "/manufacturing/orders", label: t(lang, "productionOrders"), icon: ClipboardList },
+            { href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale },
             { href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: QrCode },
             { href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban },
-            { href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale },
             { href: "/manufacturing/intelligence", label: "Gold & Profit Hub", icon: Calculator },
-            { href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package },
-            ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
             ...(showReports ? [{ href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 }] : []),
           ],
         },
@@ -278,11 +290,14 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       title: "Administration",
       items: [
         ...(user.showAccounts
-          ? [{ href: "/accounts", label: t(lang, "accounts"), icon: BookOpen }]
+          ? [
+              { href: "/ornabooks", label: "OrnaBooks (Tally)", icon: BookOpen },
+              { href: "/accounts", label: t(lang, "accounts"), icon: Receipt },
+            ]
           : []),
         ...(user.role === "OWNER" ? [
-          { href: "/settings", label: t(lang, "settings"), icon: Settings },
           { href: "/settings/hardware", label: "Hardware & Scales", icon: Scale },
+          { href: "/settings", label: t(lang, "settings"), icon: Settings },
         ] : []),
       ],
     },

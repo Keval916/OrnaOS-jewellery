@@ -4,8 +4,9 @@ import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { inferPurityPercent } from "@/lib/decimal";
 import { writeAuditLog } from "@/lib/ledger";
+import { getOrAutoRefreshLiveRates } from "@/lib/rates/auto-live";
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // Live gold & silver rates are shared across ALL licensed modules (CORE access).
@@ -13,20 +14,23 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized module access" }, { status: 403 });
   }
 
-  const rates = await prisma.metalRate.findMany({
+  const { searchParams } = new URL(req.url);
+  const force = searchParams.get("force") === "1";
+
+  // Automatically check & persist changed live bullion rates — zero manual sync required!
+  const auto = await getOrAutoRefreshLiveRates(session.user.companyId, force);
+  const history = await prisma.metalRate.findMany({
     where: { companyId: session.user.companyId },
     orderBy: { effectiveAt: "desc" },
     take: 50,
   });
 
-  const latestMap = new Map<string, typeof rates[number]>();
-  for (const r of rates) {
-    if (!latestMap.has(r.purityLabel)) latestMap.set(r.purityLabel, r);
-  }
-
   return NextResponse.json({
-    latest: Array.from(latestMap.values()),
-    history: rates,
+    latest: auto.latest,
+    ratesMap: auto.ratesMap,
+    autoUpdated: auto.updated,
+    source: auto.source,
+    history,
   });
 }
 

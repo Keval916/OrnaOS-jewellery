@@ -29,3 +29,8 @@ next-env.d.ts
 .DS_Store
 
 .vercel
+
+
+#release
+release
+release.zip

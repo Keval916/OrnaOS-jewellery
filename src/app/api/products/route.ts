@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { D, inferPurityPercent } from "@/lib/decimal";
+import { D, calculateJewelleryPrice, inferPurityPercent } from "@/lib/decimal";
+import { getOrAutoRefreshLiveRates } from "@/lib/rates/auto-live";
 import { generateDeterministicCode } from "@/lib/utils";
 import { saveUploadedFile } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/ledger";
@@ -18,26 +19,62 @@ export async function GET(req: Request) {
   const q = (searchParams.get("q") || "").trim();
   const category = (searchParams.get("category") || "").trim();
 
-  const products = await prisma.product.findMany({
-    where: {
-      companyId: session.user.companyId,
-      ...(category ? { category } : {}),
-      ...(q
-        ? {
-            OR: [
-              { code: { contains: q, mode: "insensitive" } },
-              { barcodeValue: { contains: q, mode: "insensitive" } },
-              { name: { contains: q, mode: "insensitive" } },
-              { aiTags: { has: q.toLowerCase() } },
-            ],
-          }
-        : {}),
-    },
-    include: { images: true },
-    orderBy: { createdAt: "desc" },
+  const [products, autoRates] = await Promise.all([
+    prisma.product.findMany({
+      where: {
+        companyId: session.user.companyId,
+        ...(category ? { category } : {}),
+        ...(q
+          ? {
+              OR: [
+                { code: { contains: q, mode: "insensitive" } },
+                { barcodeValue: { contains: q, mode: "insensitive" } },
+                { name: { contains: q, mode: "insensitive" } },
+                { aiTags: { has: q.toLowerCase() } },
+              ],
+            }
+          : {}),
+      },
+      include: { images: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    getOrAutoRefreshLiveRates(session.user.companyId, false),
+  ]);
+
+  const enrichedProducts = products.map((p) => {
+    const rate =
+      autoRates.ratesMap[p.purityLabel] ??
+      (p.purityLabel.includes("24K")
+        ? autoRates.ratesMap["24K (999)"]
+        : p.purityLabel.includes("18K")
+          ? autoRates.ratesMap["18K (750)"]
+          : p.metalType === "SILVER"
+            ? autoRates.ratesMap["Silver 999"]
+            : autoRates.ratesMap["22K (916)"]) ??
+      0;
+    const calc =
+      rate > 0
+        ? calculateJewelleryPrice({
+            netWeightG: p.netWeightG.toString(),
+            ratePerGram: rate,
+            makingChargeType: p.makingChargeType,
+            makingChargeVal: p.makingChargeVal.toString(),
+            stoneCharges: p.stoneCharges.toString(),
+            wastagePct: p.wastagePct.toString(),
+          })
+        : null;
+    return {
+      ...p,
+      liveRatePerGram: rate > 0 ? rate.toFixed(2) : null,
+      liveEstimatedPrice: calc ? calc.totalAmount : null,
+    };
   });
 
-  return NextResponse.json({ products });
+  return NextResponse.json({
+    products: enrichedProducts,
+    ratesMap: autoRates.ratesMap,
+    ratesSource: autoRates.source,
+  });
 }
 
 const createProductSchema = z.object({

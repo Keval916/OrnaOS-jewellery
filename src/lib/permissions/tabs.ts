@@ -34,7 +34,12 @@ export const ALL_APP_TABS: AppTabDefinition[] = [
   { href: "/manufacturing/designs", label: "3D CAD & Designs", group: "Manufacturing & Workshop" },
   { href: "/manufacturing/reports", label: "Manufacturing Reports", group: "Manufacturing & Workshop" },
 
+  // Stone Store & Finder
+  { href: "/stones", label: "Stone Store", group: "Manufacturing & Workshop" },
+  { href: "/stone-finder", label: "Customer Stone Finder", group: "Showroom & Sales" },
+
   // Administration
+  { href: "/ornabooks", label: "OrnaBooks (Tally)", group: "Administration" },
   { href: "/accounts", label: "Accounts & Audit", group: "Administration" },
   { href: "/settings/hardware", label: "Hardware & Scales", group: "Administration" },
 ];

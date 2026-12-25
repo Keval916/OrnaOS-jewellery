@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { generateTsplLabel, generateZplLabel } from "@/lib/smartweigh/labels";
+import { parseScaleResponse } from "@/lib/smartweigh/protocols";
 
 interface JewelleryTagRow {
   id: string;
@@ -53,6 +54,9 @@ export default function SmartWeighTaggingPage() {
   const [selectedTag, setSelectedTag] = useState<JewelleryTagRow | null>(null);
   const [source, setSource] = useState<"HARDWARE_SCALE" | "MANUAL_ENTRY">("MANUAL_ENTRY");
   const [scaleConnected, setScaleConnected] = useState(false);
+  const [baudRate, setBaudRate] = useState(9600);
+  const [lastRawFrame, setLastRawFrame] = useState("");
+  const [scaleOverload, setScaleOverload] = useState(false);
   const serialPortRef = useRef<{ close: () => Promise<void> } | null>(null);
   const serialReaderRef = useRef<{ cancel: () => Promise<void> } | null>(null);
   const [category, setCategory] = useState("Ring");
@@ -103,12 +107,14 @@ export default function SmartWeighTaggingPage() {
     }
     try {
       const port = await nav.serial.requestPort();
-      await port.open({ baudRate: 9600 });
+      await port.open({ baudRate });
       serialPortRef.current = port;
       setScaleConnected(true);
       setSource("HARDWARE_SCALE");
       setIsStable(false);
-      setMsg("Hardware weighing scale connected. Waiting for a real weight reading...");
+      setScaleOverload(false);
+      setLastRawFrame("");
+      setMsg(`Hardware weighing scale connected (${baudRate} baud). Place item on pan and wait for STABLE reading...`);
 
       if (port.readable) {
         const decoder = new TextDecoderStream();
@@ -124,13 +130,21 @@ export default function SmartWeighTaggingPage() {
           const lines = buffer.split(/[\r\n]+/);
           buffer = lines.pop() ?? "";
           for (const line of lines) {
-            const match = line.match(/([+-]?\d+(?:\.\d{1,4})?)\s*(?:g|gm|ct)?/i);
-            if (match) {
-              const val = Number(match[1]);
-              if (Number.isFinite(val) && val >= 0) {
-                setGrossWeight(val.toFixed(3));
-                setIsStable(/ST|STABLE/i.test(line) || true);
-              }
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            setLastRawFrame(trimmed);
+            const parsed = parseScaleResponse(trimmed);
+            if (parsed.isOverload) {
+              setScaleOverload(true);
+              setIsStable(false);
+              setErr("Scale OVERLOAD detected — remove excess weight from pan.");
+              continue;
+            }
+            if (parsed.ok) {
+              setScaleOverload(false);
+              setErr("");
+              setGrossWeight(Number(parsed.weightGrams).toFixed(3));
+              setIsStable(parsed.isStable);
             }
           }
         }
@@ -437,8 +451,26 @@ export default function SmartWeighTaggingPage() {
                   <p className="text-4xl font-bold tabular-nums text-[#F5E1B8] mt-1">
                     {grossN.toFixed(3)} <span className="text-lg font-normal text-slate-300">g</span>
                   </p>
+                  {lastRawFrame && (
+                    <p className="text-[10px] font-mono text-slate-400 mt-1">
+                      Raw scale frame: {lastRawFrame}
+                    </p>
+                  )}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {!scaleConnected && (
+                    <select
+                      value={baudRate}
+                      onChange={(e) => setBaudRate(Number(e.target.value))}
+                      className="h-9 rounded-md border border-white/20 bg-slate-800 px-2 text-xs text-white"
+                      title="Serial Baud Rate (check scale manual)"
+                    >
+                      <option value={9600}>9600 baud</option>
+                      <option value={2400}>2400 baud</option>
+                      <option value={4800}>4800 baud</option>
+                      <option value={19200}>19200 baud</option>
+                    </select>
+                  )}
                   {!scaleConnected ? (
                     <Button type="button" variant="outline" className="bg-white/10 text-white border-white/20 hover:bg-white/20" onClick={() => void connectHardwareScale()}>
                       <Usb className="h-3.5 w-3.5 text-emerald-400" /> Connect Weighing Scale
@@ -529,7 +561,7 @@ export default function SmartWeighTaggingPage() {
                 </div>
               </div>
 
-              <Button type="submit" className="w-full" disabled={saving || grossN <= 0 || !isStable}>
+              <Button type="submit" className="w-full" disabled={saving || grossN <= 0 || !isStable || scaleOverload}>
                 <Tag className="h-4 w-4" />
                 {saving ? "Generating Tag..." : "Save Measurement & Generate Jewellery Tag"}
               </Button>
