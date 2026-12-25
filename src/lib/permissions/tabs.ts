@@ -60,6 +60,7 @@ export const ALL_APP_TABS: AppTabDefinition[] = [
   { href: "/showroom/exchange-repairs", label: "Old Gold & Repairs", group: "Showroom & Sales" },
   { href: "/showroom/parties", label: "Customers & Suppliers", group: "Showroom & Sales" },
   { href: "/showroom/schemes", label: "Schemes, Memos & Vault", group: "Showroom & Sales" },
+  { href: "/showroom/marketing", label: "WhatsApp Marketing", group: "Showroom & Sales" },
   { href: "/enterprise", label: "Enterprise Hub", group: "Showroom & Sales" },
   { href: "/showroom/reports", label: "Showroom Reports", group: "Showroom & Sales" },
 

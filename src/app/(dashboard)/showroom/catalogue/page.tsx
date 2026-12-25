@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Gem, Plus, Printer, Sparkles, AlertTriangle, CheckCircle2, QrCode, Pencil, Trash2 } from "lucide-react";
+import { Gem, Plus, Printer, Sparkles, AlertTriangle, CheckCircle2, QrCode, Pencil, Trash2, Share2, Copy } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -47,6 +47,169 @@ export default function CataloguePage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [aiNotice, setAiNotice] = useState("");
   const [dupNotice, setDupNotice] = useState("");
+  const [selectedSampleIds, setSelectedSampleIds] = useState<string[]>([]);
+  const [includeSamplePrice, setIncludeSamplePrice] = useState(true);
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [waCustomers, setWaCustomers] = useState<Array<{ id: string; name: string; phone: string | null }>>([]);
+  const [selectedWaCustomerId, setSelectedWaCustomerId] = useState("");
+  const [quickWaName, setQuickWaName] = useState("");
+  const [quickWaPhone, setQuickWaPhone] = useState("");
+  const [waCloudReady, setWaCloudReady] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/whatsapp/send")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setWaCloudReady(Boolean(d?.configured)))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/parties")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const list = ((d?.customers || []) as Array<{ id: string; name: string; phone: string | null }>).filter(
+          (c) => c.phone && c.phone.replace(/\D/g, "").length >= 10,
+        );
+        setWaCustomers(list);
+        if (list[0]) setSelectedWaCustomerId(list[0].id);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const availableCategories = Array.from(new Set(products.map((p) => p.category).filter(Boolean))).sort();
+  const visibleProducts = categoryFilter === "ALL" ? products : products.filter((p) => p.category === categoryFilter);
+  const selectedWaCustomer = waCustomers.find((c) => c.id === selectedWaCustomerId) || null;
+
+  function buildSampleText(chosen: ProductRow[]) {
+    const lines = chosen.map((p, i) => {
+      const rate = ratesMap[p.purityLabel] ?? ratesMap["22K (916)"] ?? 0;
+      const est = rate > 0
+        ? calculateJewelleryPrice({
+            netWeightG: p.netWeightG,
+            ratePerGram: rate,
+            makingChargeType: p.makingChargeType as "PER_GRAM" | "FIXED" | "PERCENTAGE",
+            makingChargeVal: p.makingChargeVal,
+            stoneCharges: p.stoneCharges,
+          }).totalAmount
+        : null;
+      const absImg = p.images[0]?.filePath
+        ? (p.images[0].filePath.startsWith("http") ? p.images[0].filePath : `${window.location.origin}${p.images[0].filePath}`)
+        : null;
+      return (
+        `${i + 1}. *${p.name}* (${p.code})\n   • ${p.purityLabel} | Net: ${Number(p.netWeightG).toFixed(3)} g` +
+        (includeSamplePrice && est ? ` | Est: ₹${Number(est).toLocaleString("en-IN")}` : " | Reply for today's best price") +
+        (absImg ? `\n   • Photo: ${absImg}` : "")
+      );
+    });
+    return `*Jewellery Design Samples*\n\n${lines.join("\n\n")}\n\nReply with the design code to reserve on hold!`;
+  }
+
+  async function shareSamplesDirect() {
+    const chosen = products.filter((p) => selectedSampleIds.includes(p.id));
+    if (chosen.length === 0) return;
+    const text = buildSampleText(chosen);
+    const firstImgUrl = chosen.find((p) => p.images[0]?.filePath)?.images[0]?.filePath;
+
+    const rawPhone = selectedWaCustomer?.phone?.replace(/\D/g, "") || "";
+    const waPhone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+
+    // 1. If Meta WhatsApp Cloud API is configured AND a customer phone is selected,
+    //    auto-send ONE single combined Image + Caption message directly to that exact number!
+    if (waCloudReady && waPhone) {
+      let imageBase64: string | undefined;
+      let imageUrl: string | undefined;
+      if (firstImgUrl) {
+        if (firstImgUrl.startsWith("http://") || firstImgUrl.startsWith("https://")) {
+          imageUrl = firstImgUrl;
+        } else {
+          try {
+            const abs = typeof window !== "undefined" ? new URL(firstImgUrl, window.location.origin).href : firstImgUrl;
+            const resp = await fetch(abs);
+            const blob = await resp.blob();
+            imageBase64 = await new Promise<string>((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ""));
+              reader.readAsDataURL(blob);
+            });
+          } catch {
+            imageBase64 = undefined;
+          }
+        }
+      }
+      const sendResp = await fetch("/api/whatsapp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipients: [{ name: selectedWaCustomer?.name, phone: waPhone }],
+          caption: text,
+          imageBase64,
+          imageUrl,
+        }),
+      });
+      const sendData = (await sendResp.json().catch(() => ({}))) as { ok?: boolean; error?: string; sentCount?: number };
+      if (sendResp.ok && (sendData.sentCount ?? 0) > 0) {
+        setSuccessMsg(`Auto-sent ${chosen.length} design sample(s) with photo as 1 single message to ${selectedWaCustomer?.name}!`);
+        return;
+      }
+      setCatError(sendData.error || "WhatsApp Cloud API send failed — falling back to WhatsApp Web.");
+    }
+
+    // 2. Free browser mode: When a specific customer is selected, DO NOT call navigator.share()
+    //    (because OS Share Sheet forces you to re-pick the contact in WhatsApp!).
+    //    Instead copy the product photo PNG to Clipboard & open the exact customer chat without sending a separate text bubble.
+    let copiedImg = false;
+    if (firstImgUrl && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      try {
+        const pngBlob = await new Promise<Blob | null>((resolve) => {
+          const im = new Image();
+          im.crossOrigin = "anonymous";
+          im.onload = () => {
+            const c = document.createElement("canvas");
+            c.width = im.naturalWidth || im.width;
+            c.height = im.naturalHeight || im.height;
+            const ctx = c.getContext("2d");
+            if (!ctx) return resolve(null);
+            ctx.drawImage(im, 0, 0);
+            c.toBlob(resolve, "image/png");
+          };
+          im.onerror = () => resolve(null);
+          im.src = firstImgUrl;
+        });
+        if (pngBlob) {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+          copiedImg = true;
+        }
+      } catch {
+        copiedImg = false;
+      }
+    }
+    const url = waPhone
+      ? `https://wa.me/${waPhone}`
+      : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+    setSuccessMsg(
+      copiedImg
+        ? `Opened ${selectedWaCustomer ? selectedWaCustomer.name + "'s exact" : "WhatsApp"} chat (no contact picker!). Press Ctrl+V to paste the photo, click "Copy List" to add the caption underneath, and hit Send once so both go as 1 message.`
+        : `Opened ${selectedWaCustomer ? selectedWaCustomer.name + "'s exact" : "WhatsApp"} chat with ${chosen.length} sample(s) ready!`,
+    );
+  }
+
+  function addQuickWaCustomer(e: React.FormEvent) {
+    e.preventDefault();
+    let name = quickWaName.trim();
+    let phone = quickWaPhone.trim();
+    if (name.replace(/\D/g, "").length >= 10 && phone.replace(/\D/g, "").length < 10) {
+      [name, phone] = [phone, name];
+    }
+    const cleanPhone = phone.replace(/\D/g, "");
+    if (!name || cleanPhone.length < 10) return;
+    const id = `wa-${Date.now()}`;
+    setWaCustomers((prev) => [{ id, name, phone: cleanPhone }, ...prev]);
+    setSelectedWaCustomerId(id);
+    setQuickWaName("");
+    setQuickWaPhone("");
+    setSuccessMsg(`Selected ${name} (${cleanPhone}) for WhatsApp sharing.`);
+  }
 
   const [form, setForm] = useState({
     name: "",
@@ -367,7 +530,7 @@ export default function CataloguePage() {
         </div>
       )}
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Input
           value={search}
           onChange={(e) => {
@@ -377,7 +540,118 @@ export default function CataloguePage() {
           placeholder="Search by SKU code, name, category, or AI tag (e.g. bridal, filigree)..."
           className="max-w-md"
         />
+        {visibleProducts.length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setSelectedSampleIds(
+                selectedSampleIds.length === visibleProducts.length ? [] : visibleProducts.map((p) => p.id),
+              )
+            }
+          >
+            {selectedSampleIds.length === visibleProducts.length ? "Clear Samples" : `Select All (${visibleProducts.length})`}
+          </Button>
+        )}
       </div>
+
+      {/* Category Filter Pills */}
+      {availableCategories.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCategoryFilter("ALL")}
+            className={`rounded-full border px-3 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+              categoryFilter === "ALL"
+                ? "bg-[#4F46E5] text-white border-[#4F46E5]"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            All ({products.length})
+          </button>
+          {availableCategories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              className={`rounded-full border px-3 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+                categoryFilter === cat
+                  ? "bg-[#4F46E5] text-white border-[#4F46E5]"
+                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {cat} ({products.filter((p) => p.category === cat).length})
+            </button>
+          ))}
+        </div>
+      )}
+
+      {selectedSampleIds.length > 0 && (
+        <div className="sticky top-16 z-20 rounded-xl border border-emerald-200 bg-emerald-50/95 backdrop-blur px-4 py-3 shadow-sm space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-bold text-emerald-900">
+                {selectedSampleIds.length} Jewellery Sample(s) Selected
+              </span>
+              <label className="flex items-center gap-1.5 text-emerald-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeSamplePrice}
+                  onChange={(e) => setIncludeSamplePrice(e.target.checked)}
+                />
+                Include Live Price
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="bg-white h-8"
+                onClick={async () => {
+                  const chosen = products.filter((p) => selectedSampleIds.includes(p.id));
+                  await navigator.clipboard.writeText(buildSampleText(chosen));
+                  setSuccessMsg(`Copied ${chosen.length} jewellery sample(s) to clipboard!`);
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" /> Copy List
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white h-8"
+                onClick={() => void shareSamplesDirect()}
+              >
+                <Share2 className="h-3.5 w-3.5" /> Send WhatsApp{selectedWaCustomer ? ` to ${selectedWaCustomer.name}` : ""}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => setSelectedSampleIds([])}>
+                Clear
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-emerald-200/70">
+            <select
+              value={selectedWaCustomerId}
+              onChange={(e) => setSelectedWaCustomerId(e.target.value)}
+              className="h-8 rounded-lg border border-emerald-300 bg-white px-2 text-xs min-w-[200px]"
+            >
+              <option value="">Choose Customer (or leave blank)</option>
+              {waCustomers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.phone})
+                </option>
+              ))}
+            </select>
+            <form onSubmit={addQuickWaCustomer} className="flex flex-wrap items-center gap-1.5">
+              <Input className="h-8 w-36 bg-white text-xs" placeholder="New Name" value={quickWaName} onChange={(e) => setQuickWaName(e.target.value)} />
+              <Input className="h-8 w-36 bg-white text-xs" placeholder="10-digit Phone" value={quickWaPhone} onChange={(e) => setQuickWaPhone(e.target.value)} />
+              <Button type="submit" size="sm" variant="outline" className="h-8 bg-white text-xs">+ Add Customer</Button>
+            </form>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {loadingList && products.length === 0 && (
@@ -406,15 +680,29 @@ export default function CataloguePage() {
             </Button>
           </div>
         )}
-        {products.map((p) => (
-          <Card key={p.id} className="overflow-hidden">
+        {visibleProducts.map((p) => (
+          <Card key={p.id} className={`overflow-hidden transition-all ${selectedSampleIds.includes(p.id) ? "ring-2 ring-emerald-500 border-emerald-400" : ""}`}>
             <div className="aspect-[16/10] bg-slate-50 border-b border-slate-100 relative flex items-center justify-center">
               {p.images[0]?.filePath ? (
                 <img src={p.images[0].filePath} alt={p.name} className="h-full w-full object-contain p-2" />
               ) : (
                 <Gem className="h-10 w-10 text-slate-300" />
               )}
-              <div className="absolute top-2 left-2 flex gap-1">
+              <div className="absolute top-2 left-2 flex gap-1 items-center">
+                <label
+                  title="Select as WhatsApp Design Sample"
+                  className="flex h-6 w-6 items-center justify-center rounded-md bg-white/95 border border-slate-300 shadow-xs cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedSampleIds.includes(p.id)}
+                    onChange={() =>
+                      setSelectedSampleIds((prev) =>
+                        prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id],
+                      )
+                    }
+                  />
+                </label>
                 <Badge>{p.category}</Badge>
                 <Badge variant="gold">{p.purityLabel}</Badge>
               </div>

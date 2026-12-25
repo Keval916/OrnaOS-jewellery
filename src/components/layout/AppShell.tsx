@@ -281,6 +281,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               { href: "/showroom/sales", label: t(lang, "sales"), icon: Receipt },
               { href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw },
               { href: "/showroom/schemes", label: "Schemes, Memos & Vault", icon: Scale },
+              { href: "/showroom/marketing", label: "WhatsApp Marketing", icon: Sparkles },
               { href: "/enterprise", label: "Enterprise Hub", icon: TrendingUp },
               ...(showReports ? [{ href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 }] : []),
             ],
