@@ -49,7 +49,7 @@ const UI_TEXT: Record<GuideLang, {
   quickCards: Array<{ q: string; menu: string; where: string; target: GuideTab }>;
 }> = {
   en: {
-    pageTitle: "OrnaOS — Customer User Guide (All 37 Menus)",
+    pageTitle: "OrnaOS — Customer User Guide (All 38 Menus)",
     pageSubtitle: "By Nexovio Digital Solutions • Core • Showroom • Manufacturing • OrnaBooks (Tally)",
     privacyBadge: "Privacy-Blurred Screenshots",
     heroBadge: "Complete Coverage: Zero Menus Missing",
@@ -71,9 +71,10 @@ const UI_TEXT: Record<GuideLang, {
     calc2Title: "2. Live Karigar Gold Loss & Alert Demo",
     overTolMsg: "OVER TOLERANCE — Owner Alert Triggered Automatically!",
     withinTolMsg: "Within Tolerance — Normal Karigar Settlement",
-    tabLabels: { overview: "Overview & Flow", core: "Core Menus (7)", showroom: "Showroom (12)", manufacturing: "Manufacturing (11)", accounts: "Accounts & Admin (7)", calculators: "Live Calculators" },
+    tabLabels: { overview: "Overview & Flow", core: "Core Menus (7)", showroom: "Showroom (13)", manufacturing: "Manufacturing (11)", accounts: "Accounts & Admin (7)", calculators: "Live Calculators" },
     quickCards: [
-      { q: "Want to add a new jewellery product?", menu: "Showroom → Product Catalogue", where: "Automatically shows in POS Billing, SmartWeigh & Stock Reports.", target: "showroom" },
+      { q: "Want to add a new jewellery product?", menu: "Showroom → Product Catalogue", where: "Automatically shows in POS Billing, SmartWeigh, WhatsApp Samples & Stock Reports.", target: "showroom" },
+      { q: "Want to send WhatsApp Offer Posters or Design Samples?", menu: "Showroom → WhatsApp Marketing / Catalogue", where: "1080×1080 HD poster with your logo & auto transparent PNG. 1-click Auto-Send via Meta Cloud API.", target: "showroom" },
       { q: "Want to make a GST Invoice PDF bill?", menu: "Showroom → POS Billing", where: "Updates Sales History, Stock & OrnaBooks Vouchers automatically.", target: "showroom" },
       { q: "Want to add or find certified diamonds?", menu: "Showroom → Stone Store / Stone Finder", where: "Only AVAILABLE stones appear in Customer Stone Finder.", target: "showroom" },
       { q: "Want to issue gold to a karigar or check balance?", menu: "Manufacturing → Karigars & Job Cards", where: "Over-tolerance loss triggers a red alert in Gold Hub & OrnaBooks.", target: "manufacturing" },
@@ -82,7 +83,7 @@ const UI_TEXT: Record<GuideLang, {
     ],
   },
   gu: {
-    pageTitle: "OrnaOS — ગ્રાહક યુઝર ગાઈડ (બધા 37 મેનૂ)",
+    pageTitle: "OrnaOS — ગ્રાહક યુઝર ગાઈડ (બધા 38 મેનૂ)",
     pageSubtitle: "Nexovio Digital Solutions • કોર • શોરૂમ • મેન્યુફેક્ચરિંગ • OrnaBooks (Tally)",
     privacyBadge: "ગોપનીયતા-સુરક્ષિત સ્ક્રીનશૉટ્સ",
     heroBadge: "સંપૂર્ણ કવરેજ: એક પણ મેનૂ બાકી નથી",
@@ -104,9 +105,10 @@ const UI_TEXT: Record<GuideLang, {
     calc2Title: "2. લાઈવ કારીગર ગોલ્ડ Loss % અને Alert ડેમો",
     overTolMsg: "TOLERANCE થી વધારે — માલિક માટે આપોઆપ Alert!",
     withinTolMsg: "Tolerance ની અંદર — સામાન્ય હિસાબ બરાબર છે",
-    tabLabels: { overview: "ઝાંખી અને ફ્લો", core: "કોર મેનૂ (7)", showroom: "શોરૂમ (12)", manufacturing: "મેન્યુફેક્ચરિંગ (11)", accounts: "એકાઉન્ટ્સ / Tally (7)", calculators: "લાઈવ કેલ્ક્યુલેટર" },
+    tabLabels: { overview: "ઝાંખી અને ફ્લો", core: "કોર મેનૂ (7)", showroom: "શોરૂમ (13)", manufacturing: "મેન્યુફેક્ચરિંગ (11)", accounts: "એકાઉન્ટ્સ / Tally (7)", calculators: "લાઈવ કેલ્ક્યુલેટર" },
     quickCards: [
-      { q: "નવી દાગીનાની આઈટમ (Product) ઉમેરવી છે?", menu: "Showroom → Product Catalogue", where: "ઉમેર્યા પછી તે POS Billing અને Stock માં દેખાશે.", target: "showroom" },
+      { q: "નવી દાગીનાની આઈટમ (Product) ઉમેરવી છે?", menu: "Showroom → Product Catalogue", where: "ઉમેર્યા પછી તે POS Billing, WhatsApp Samples અને Stock માં દેખાશે.", target: "showroom" },
+      { q: "WhatsApp પર Offer Poster કે Design Samples મોકલવા છે?", menu: "Showroom → WhatsApp Marketing / Catalogue", where: "તમારા લોગો સાથે 1080×1080 HD પોસ્ટર + Auto Transparent PNG. Meta Cloud API થી 1-click Auto-Send.", target: "showroom" },
       { q: "ગ્રાહકનું બિલ (GST Invoice PDF) બનાવવું છે?", menu: "Showroom → POS Billing", where: "બિલ બન્યા પછી Sales History, Stock અને OrnaBooks માં આપોઆપ દેખાશે.", target: "showroom" },
       { q: "હીરા / પથ્થર (Diamond) ઉમેરવા કે શોધવા છે?", menu: "Showroom → Stone Store / Stone Finder", where: "ફક્ત AVAILABLE પથ્થર જ Customer Stone Finder માં દેખાશે.", target: "showroom" },
       { q: "કારીગરને સોનું આપવું છે કે બાકી હિસાબ જોવો છે?", menu: "Manufacturing → Karigars & Job Cards", where: "વધારે Loss હશે તો Gold Hub અને OrnaBooks માં લાલ Alert દેખાશે.", target: "manufacturing" },
@@ -115,7 +117,7 @@ const UI_TEXT: Record<GuideLang, {
     ],
   },
   hi: {
-    pageTitle: "OrnaOS — ग्राहक यूज़र गाइड (सभी 37 मेनू)",
+    pageTitle: "OrnaOS — ग्राहक यूज़र गाइड (सभी 38 मेनू)",
     pageSubtitle: "Nexovio Digital Solutions • कोर • शोरूम • मैन्युफैक्चरिंग • OrnaBooks (Tally)",
     privacyBadge: "गोपनीयता-सुरक्षित स्क्रीनशॉट्स",
     heroBadge: "संपूर्ण कवरेज: कोई मेनू छूटा नहीं",
@@ -137,9 +139,10 @@ const UI_TEXT: Record<GuideLang, {
     calc2Title: "2. लाइव कारीगर गोल्ड Loss % और Alert डेमो",
     overTolMsg: "TOLERANCE से अधिक — मालिक को स्वतः Alert!",
     withinTolMsg: "Tolerance के अंदर — सामान्य हिसाब सही है",
-    tabLabels: { overview: "सारांश और फ्लो", core: "कोर मेनू (7)", showroom: "शोरूम (12)", manufacturing: "मैन्युफैक्चरिंग (11)", accounts: "अकाउंट्स / Tally (7)", calculators: "लाइव कैलकुलेटर" },
+    tabLabels: { overview: "सारांश और फ्लो", core: "कोर मेनू (7)", showroom: "शोरूम (13)", manufacturing: "मैन्युफैक्चरिंग (11)", accounts: "अकाउंट्स / Tally (7)", calculators: "लाइव कैलकुलेटर" },
     quickCards: [
-      { q: "नया ज्वेलरी प्रोडक्ट जोड़ना है?", menu: "Showroom → Product Catalogue", where: "जोड़ने के बाद POS Billing और Stock में अपने-आप दिखेगा।", target: "showroom" },
+      { q: "नया ज्वेलरी प्रोडक्ट जोड़ना है?", menu: "Showroom → Product Catalogue", where: "जोड़ने के बाद POS Billing, WhatsApp Samples और Stock में अपने-आप दिखेगा।", target: "showroom" },
+      { q: "WhatsApp पर Offer Poster या Design Samples भेजने हैं?", menu: "Showroom → WhatsApp Marketing / Catalogue", where: "आपके लोगो के साथ 1080×1080 HD पोस्टर + Auto Transparent PNG। Meta Cloud API से 1-click Auto-Send।", target: "showroom" },
       { q: "ग्राहक का GST Invoice PDF बिल बनाना है?", menu: "Showroom → POS Billing", where: "Sales History, Stock और OrnaBooks में अपने-आप अपडेट होगा।", target: "showroom" },
       { q: "डायमंड / स्टोन जोड़ना या खोजना है?", menu: "Showroom → Stone Store / Stone Finder", where: "केवल AVAILABLE स्टोन ही Customer Stone Finder में दिखते हैं।", target: "showroom" },
       { q: "कारीगर को सोना देना है या बकाया हिसाब देखना है?", menu: "Manufacturing → Karigars & Job Cards", where: "अधिक Loss होने पर Gold Hub और OrnaBooks में लाल Alert दिखेगा।", target: "manufacturing" },
@@ -257,10 +260,19 @@ const SHOWROOM_MENUS: MenuItemGuide[] = [
     title: "Product Catalogue",
     route: "/showroom/catalogue",
     role: "Showroom / Owner",
-    purpose: "Full jewellery SKU master with photos, purity, gross/stone/net weight, making charges, HUID, tray location & live prices.",
-    steps: ["Click Add Product, upload photo (optional AI tagging), enter gross & stone weights.", "Net weight & live selling price calculate automatically from the current gold rate.", "Print barcode/QR tags or edit tray locations anytime."],
-    flow: "Add Product → Auto Net Wt & Live Price → Appears in POS Billing & Stock Reports",
-    example: "22K Ladies Ring: Gross 5.50 g − Stone 0.50 g = Net 5.00 g | Making ₹650/g | Live price updates every 60s.",
+    purpose: "Full jewellery SKU master with photos, purity, gross/stone/net weight, making charges, HUID, tray location, live prices, category filters & WhatsApp Design Samples sharing.",
+    steps: ["Click Add Product, upload photo (optional AI tagging), enter gross & stone weights.", "Filter by Category (Rings, Bangles, Necklaces, etc.) and tick multiple products to share as WhatsApp Design Samples.", "Select an existing customer (or quick-add a number) and click Send WhatsApp (includes clickable photo URL + PNG copy, or Auto-Send via Meta Cloud API)."],
+    flow: "Add Product → Auto Net Wt & Live Price → POS Billing + Category-wise WhatsApp Design Samples",
+    example: "Tick 2× 22K Ladies Rings → Pick customer → Send WhatsApp delivers code, purity, net weight, live estimate & product photo.",
+  },
+  {
+    title: "WhatsApp Marketing & Offer Post",
+    route: "/showroom/marketing",
+    role: "Showroom / Owner",
+    purpose: "Create branded 1080×1080 HD WhatsApp offer posters with your own showroom logo, product photo (auto transparent PNG background removal), live 24K/22K rate badge & single/multi customer sending.",
+    steps: ["Pick an Offer Template, customize colours/layout, upload your Showroom Logo & Product Photo (background auto-removes to transparent PNG).", "Go to Tab 2 (Single / Multi WhatsApp): showroom customers load automatically — search, select 1 or many, or quick-add a new number.", "With Meta WhatsApp Cloud API connected (WHATSAPP_PHONE_NUMBER_ID + WHATSAPP_ACCESS_TOKEN, ₹0/mo platform fee), click Auto-Send All to send 1 combined Image + Caption message directly to each selected number. Without API (Manual Browser Mode), it opens the exact customer chat (no contact picker) with the HD PNG copied for Ctrl+V."],
+    flow: "Logo + Product (Auto PNG) → 1080×1080 Poster → Select Customers → 1-Click Combined Image + Caption Send",
+    example: "Diwali / Making 25% Off poster with your logo + live 22K rate badge → sent as 1 single Image + Caption WhatsApp bubble to 25 selected customers.",
   },
   {
     title: "Purchases & OCR",
@@ -507,7 +519,7 @@ const ACCOUNTS_ADMIN_MENUS: MenuItemGuide[] = [
 const TABS: Array<{ id: GuideTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: "overview", label: "Overview & Flow", icon: Layers },
   { id: "core", label: "Core Menus (7)", icon: Sparkles },
-  { id: "showroom", label: "Showroom (12)", icon: ShoppingBag },
+  { id: "showroom", label: "Showroom (13)", icon: ShoppingBag },
   { id: "manufacturing", label: "Manufacturing (11)", icon: Factory },
   { id: "accounts", label: "Accounts & Admin (7)", icon: BookOpen },
   { id: "calculators", label: "Live Calculators", icon: Calculator },
@@ -532,6 +544,7 @@ const TRACKING_ROWS: Record<GuideLang, Array<[string, string, string]>> = {
     ["Complete Job (Return + Scrap)", "Job Cards (/manufacturing/job-cards)", "Loss % Auto-Calculated → If over tolerance: RED Alert in Gold Hub + OrnaBooks Karigar Hisab + Mfg Reports"],
     ["Enter Manual Dr / Cr Voucher", "OrnaBooks → New Voucher (/ornabooks)", "Day Book (expandable Dr/Cr) → Trial Balance (Diff ₹0.00) → P&L → Balance Sheet → GST Summary → Tally XML Export"],
     ["Change / Sync Gold Rate", "Auto every 60s (/rates)", "Top Header Pill (24K | 22K) → Product Catalogue Live Prices → POS Billing → Gold Loss ₹ Exposure"],
+    ["Send WhatsApp Offer Poster / Samples", "WhatsApp Marketing (/showroom/marketing) & Catalogue (/showroom/catalogue)", "1080×1080 Branded HD Poster (Auto PNG) → Auto-Send 1 Combined Image + Caption via Meta Cloud API (or exact chat + Ctrl+V in Manual Mode)"],
   ],
   gu: [
     ["સોના/ચાંદીની નવી આઈટમ ઉમેરો", "Product Catalogue (/showroom/catalogue)", "POS Billing → SmartWeigh → Dashboard Stock → Showroom Reports"],
@@ -548,6 +561,7 @@ const TRACKING_ROWS: Record<GuideLang, Array<[string, string, string]>> = {
     ["કામ પૂરું (તૈયાર + Scrap પાછું)", "Job Cards (/manufacturing/job-cards)", "Loss % આપોઆપ ગણાય → Tolerance કરતાં વધારે હોય તો લાલ Alert (Gold Hub + OrnaBooks)"],
     ["Manual Dr / Cr વાઉચર એન્ટ્રી", "OrnaBooks → New Voucher (/ornabooks)", "Day Book (Dr/Cr વિગત) → Trial Balance (Diff ₹0.00) → P&L → Balance Sheet → GST → Tally XML"],
     ["સોનાનો ભાવ બદલો / Sync", "આપોઆપ દર 60 સેકન્ડે (/rates)", "ઉપરનું Pill (24K | 22K) → Catalogue લાઈવ ભાવ → POS Billing → Gold Loss ₹ ગણતરી"],
+    ["WhatsApp Offer Poster / Samples મોકલો", "WhatsApp Marketing (/showroom/marketing) & Catalogue (/showroom/catalogue)", "1080×1080 HD પોસ્ટર (Auto PNG) → Meta Cloud API થી 1 જ Image + Caption message (અથવા Manual Mode માં exact chat + Ctrl+V)"],
   ],
   hi: [
     ["सोना/चांदी का नया प्रोडक्ट जोड़ें", "Product Catalogue (/showroom/catalogue)", "POS Billing → SmartWeigh → Dashboard Stock → Showroom Reports"],
@@ -564,6 +578,7 @@ const TRACKING_ROWS: Record<GuideLang, Array<[string, string, string]>> = {
     ["काम पूरा (तैयार + Scrap वापस)", "Job Cards (/manufacturing/job-cards)", "Loss % स्वतः गणना → Tolerance से अधिक होने पर लाल Alert (Gold Hub + OrnaBooks)"],
     ["Manual Dr / Cr वाउचर एंट्री", "OrnaBooks → New Voucher (/ornabooks)", "Day Book (Dr/Cr) → Trial Balance (Diff ₹0.00) → P&L → Balance Sheet → GST → Tally XML"],
     ["सोने का भाव बदलें / Sync", "स्वतः हर 60 सेकंड (/rates)", "ऊपर Pill (24K | 22K) → Catalogue लाइव भाव → POS Billing → Gold Loss ₹ गणना"],
+    ["WhatsApp Offer Poster / Samples भेजें", "WhatsApp Marketing (/showroom/marketing) & Catalogue (/showroom/catalogue)", "1080×1080 HD पोस्टर (Auto PNG) → Meta Cloud API से 1 ही Image + Caption message (या Manual Mode में exact chat + Ctrl+V)"],
   ],
 };
 
@@ -579,7 +594,7 @@ const CALC_LABELS: Record<GuideLang, {
     metalVal: "Metal Value", making: "Making Charge", stoneCh: "Stone Charges", taxable: "Taxable Amount", grandTotal: "Grand Total",
     issued: "Issued Gold (g)", purity: "Purity (%)", returned: "Returned Jewellery (g)", scrap: "Scrap Returned (g)", tol: "Allowed Wastage Tolerance (%)",
     fineIssued: "Fine Gold Issued", actualLoss: "Actual Loss Weight", actualLossPct: "Actual Loss %",
-    footer: "OrnaOS Complete A-to-Z Guide (37/37 Menus Covered) • Nexovio Digital Solutions • Unlisted Shareable Link",
+    footer: "OrnaOS Complete A-to-Z Guide (38/38 Menus Covered) • Nexovio Digital Solutions • Unlisted Shareable Link",
     flowLbl: "Flow: ", exLbl: "Example / Demo: ",
   },
   gu: {
@@ -587,7 +602,7 @@ const CALC_LABELS: Record<GuideLang, {
     metalVal: "સોનાની કિંમત", making: "મેકિંગ ચાર્જ", stoneCh: "પથ્થરનો ચાર્જ", taxable: "ટેક્સેબલ રકમ", grandTotal: "કુલ રકમ (Total)",
     issued: "આપેલું સોનું (g)", purity: "શુદ્ધતા / ટચ (%)", returned: "પાછું આવેલું દાગીનું (g)", scrap: "પાછું આવેલું ભંગાર/Scrap (g)", tol: "મંજૂર Loss Tolerance (%)",
     fineIssued: "આપેલું શુદ્ધ સોનું (Fine)", actualLoss: "ખરેખર Loss વજન", actualLossPct: "ખરેખર Loss %",
-    footer: "OrnaOS સંપૂર્ણ A-to-Z ગાઈડ (બધા 37 મેનૂ) • Nexovio Digital Solutions • ખાનગી શેર લિંક",
+    footer: "OrnaOS સંપૂર્ણ A-to-Z ગાઈડ (બધા 38 મેનૂ) • Nexovio Digital Solutions • ખાનગી શેર લિંક",
     flowLbl: "ફ્લો: ", exLbl: "ઉદાહરણ / ડેમો: ",
   },
   hi: {
@@ -595,7 +610,7 @@ const CALC_LABELS: Record<GuideLang, {
     metalVal: "सोने का मूल्य", making: "मेकिंग चार्ज", stoneCh: "स्टोन चार्ज", taxable: "टैक्सेबल राशि", grandTotal: "कुल राशि (Total)",
     issued: "दिया गया सोना (g)", purity: "शुद्धता (%)", returned: "वापस आया आभूषण (g)", scrap: "वापस आया स्क्रैप (g)", tol: "अनुमत Loss Tolerance (%)",
     fineIssued: "दिया गया शुद्ध सोना (Fine)", actualLoss: "वास्तविक Loss वजन", actualLossPct: "वास्तविक Loss %",
-    footer: "OrnaOS संपूर्ण A-to-Z गाइड (सभी 37 मेनू) • Nexovio Digital Solutions • अनलिस्टेड लिंक",
+    footer: "OrnaOS संपूर्ण A-to-Z गाइड (सभी 38 मेनू) • Nexovio Digital Solutions • अनलिस्टेड लिंक",
     flowLbl: "फ्लो: ", exLbl: "उदाहरण / डेमो: ",
   },
 };
