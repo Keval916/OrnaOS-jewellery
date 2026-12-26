@@ -58,6 +58,13 @@ const DEFAULT_SAMPLE: Sample = {
   stoneCharges: "0",
 };
 
+const PURITY_OPTIONS: Array<Sample["purityLabel"]> = [
+  "24K (999)",
+  "22K (916)",
+  "18K (750)",
+  "Silver 999",
+];
+
 function calculate(sample: Sample, rule: CustomerPriceRule | null, companyGstPct: number) {
   const line = priceLine({
     product: {
@@ -75,12 +82,14 @@ function calculate(sample: Sample, rule: CustomerPriceRule | null, companyGstPct
   return { line, totals };
 }
 
-function money(v: string) {
+function money(v: string | number) {
   return `₹${Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-const selectClass = "h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs";
-const labelClass = "text-[11px] font-medium text-slate-500";
+const selectClass =
+  "h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-[#4F46E5]";
+const labelClass = "block text-[11px] font-medium text-slate-600 mb-1 whitespace-nowrap truncate";
+const inputClass = "h-9 text-xs tabular-nums";
 
 export function CustomerPriceRulesEditor({
   value,
@@ -103,11 +112,14 @@ export function CustomerPriceRulesEditor({
 
   useEffect(() => {
     if (!rateEdited && selectedLiveRate > 0) {
-      setSample((s) => (s.ratePerGram === String(selectedLiveRate) ? s : { ...s, ratePerGram: String(selectedLiveRate) }));
+      setSample((s) =>
+        s.ratePerGram === String(selectedLiveRate) ? s : { ...s, ratePerGram: String(selectedLiveRate) },
+      );
     }
   }, [selectedLiveRate, rateEdited]);
 
-  const setField = <K extends keyof PriceRuleForm>(key: K, v: PriceRuleForm[K]) => onChange({ ...value, [key]: v });
+  const setField = <K extends keyof PriceRuleForm>(key: K, v: PriceRuleForm[K]) =>
+    onChange({ ...value, [key]: v });
 
   const preview = useMemo(() => {
     try {
@@ -124,158 +136,297 @@ export function CustomerPriceRulesEditor({
     setSample({ ...sample, [key]: v });
   };
 
-  return (
-    <div className="space-y-3 rounded-lg border border-slate-200 p-3">
-      <p className="text-xs font-semibold text-slate-700">Customer price rules</p>
-      <p className="text-[11px] text-slate-500">Leave a field empty to use the company default. These rules apply to every sale for this customer.</p>
+  const totalDiff =
+    preview.standard && preview.customer
+      ? Number(preview.customer.totals.payable) - Number(preview.standard.totals.payable)
+      : 0;
 
-      <div className="grid grid-cols-2 gap-2">
+  const purityShort = sample.purityLabel.split(" ")[0];
+
+  return (
+    <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
+      {/* Header */}
+      <div className="border-b border-slate-100 pb-2.5">
+        <p className="text-xs font-bold text-slate-900">Customer Price Rules</p>
+        <p className="text-[11px] text-slate-500 mt-0.5">
+          Leave blank to use default showroom pricing. Rules apply automatically on every bill.
+        </p>
+      </div>
+
+      {/* Rules Grid */}
+      <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className={labelClass}>Price list</label>
-          <select className={selectClass} value={value.priceList} onChange={(e) => setField("priceList", e.target.value as PriceRuleForm["priceList"])}>
+          <label className={labelClass}>Price List</label>
+          <select
+            className={selectClass}
+            value={value.priceList}
+            onChange={(e) => setField("priceList", e.target.value as PriceRuleForm["priceList"])}
+          >
             <option value="">Default (Showroom)</option>
-            <option value="SHOWROOM">Showroom (retail)</option>
-            <option value="WORKSHOP">Workshop (trade)</option>
+            <option value="SHOWROOM">Showroom (Retail)</option>
+            <option value="WORKSHOP">Workshop (Trade)</option>
           </select>
         </div>
         <div>
-          <label className={labelClass}>Making discount %</label>
-          <Input type="number" step="0.01" min="0" max="100" placeholder="0" value={value.makingDiscountPct} onChange={(e) => setField("makingDiscountPct", e.target.value)} />
+          <label className={labelClass}>Making Discount %</label>
+          <Input
+            className={inputClass}
+            type="number"
+            step="0.01"
+            min="0"
+            max="100"
+            placeholder="0"
+            value={value.makingDiscountPct}
+            onChange={(e) => setField("makingDiscountPct", e.target.value)}
+          />
         </div>
         <div>
-          <label className={labelClass}>Making override</label>
-          <select className={selectClass} value={value.makingOverrideType} onChange={(e) => setField("makingOverrideType", e.target.value as PriceRuleForm["makingOverrideType"])}>
+          <label className={labelClass}>Making Override</label>
+          <select
+            className={selectClass}
+            value={value.makingOverrideType}
+            onChange={(e) => setField("makingOverrideType", e.target.value as PriceRuleForm["makingOverrideType"])}
+          >
             <option value="">Use product making</option>
             <option value="PER_GRAM">Per gram (₹)</option>
-            <option value="FIXED">Fixed (₹ per piece)</option>
-            <option value="PERCENTAGE">Percent of metal value (%)</option>
+            <option value="FIXED">Fixed (₹ / piece)</option>
+            <option value="PERCENTAGE">Percent of metal (%)</option>
           </select>
         </div>
         <div>
-          <label className={labelClass}>Override value</label>
-          <Input type="number" step="0.01" min="0" placeholder="—" value={value.makingOverrideVal} onChange={(e) => setField("makingOverrideVal", e.target.value)} />
+          <label className={labelClass}>Override Value</label>
+          <Input
+            className={inputClass}
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="—"
+            value={value.makingOverrideVal}
+            onChange={(e) => setField("makingOverrideVal", e.target.value)}
+          />
         </div>
         <div>
-          <label className={labelClass}>Wastage override %</label>
-          <Input type="number" step="0.01" min="0" max="100" placeholder="Product wastage" value={value.wastageOverridePct} onChange={(e) => setField("wastageOverridePct", e.target.value)} />
+          <label className={labelClass}>Wastage Override %</label>
+          <Input
+            className={inputClass}
+            type="number"
+            step="0.01"
+            min="0"
+            max="100"
+            placeholder="Product wastage"
+            value={value.wastageOverridePct}
+            onChange={(e) => setField("wastageOverridePct", e.target.value)}
+          />
         </div>
         <div>
-          <label className={labelClass}>Rate change per gram (₹, +/-)</label>
-          <Input type="number" step="0.01" placeholder="0" value={value.rateAdjustmentPerGram} onChange={(e) => setField("rateAdjustmentPerGram", e.target.value)} />
+          <label className={labelClass}>Rate Adjust (₹/g, +/-)</label>
+          <Input
+            className={inputClass}
+            type="number"
+            step="0.01"
+            placeholder="0"
+            value={value.rateAdjustmentPerGram}
+            onChange={(e) => setField("rateAdjustmentPerGram", e.target.value)}
+          />
         </div>
         <div className="col-span-2">
-          <label className={labelClass}>GST override %</label>
-          <Input type="number" step="0.01" min="0" max="28" placeholder={`Company default ${companyGstPct}%`} value={value.gstOverridePct} onChange={(e) => setField("gstOverridePct", e.target.value)} />
+          <label className={labelClass}>GST Override %</label>
+          <Input
+            className={inputClass}
+            type="number"
+            step="0.01"
+            min="0"
+            max="28"
+            placeholder={`Company default ${companyGstPct}%`}
+            value={value.gstOverridePct}
+            onChange={(e) => setField("gstOverridePct", e.target.value)}
+          />
         </div>
       </div>
 
-      <div className="space-y-2 rounded-lg bg-slate-50 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-semibold text-slate-700">Preview: one piece, same calculation as a sale</p>
-          <div className="flex items-center gap-1">
-            {(["24K (999)", "22K (916)", "18K (750)", "Silver 999"] as const).map((p) => (
+      {/* Live Sale Preview Card */}
+      <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3.5">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-slate-800">Live Sale Preview (1 Piece)</p>
+            {rateEdited && selectedLiveRate > 0 ? (
               <button
-                key={p}
                 type="button"
                 onClick={() => {
                   setRateEdited(false);
-                  const r = ratesMap[p] ?? 0;
-                  setSample((s) => ({
-                    ...s,
-                    purityLabel: p,
-                    ratePerGram: r > 0 ? String(r) : s.ratePerGram,
-                  }));
+                  setSample((s) => ({ ...s, ratePerGram: String(selectedLiveRate) }));
                 }}
-                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold border transition cursor-pointer ${
-                  sample.purityLabel === p
-                    ? "bg-[#4F46E5] text-white border-[#4F46E5]"
-                    : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300"
-                }`}
+                className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-[#4F46E5] border border-indigo-200 hover:bg-indigo-100 cursor-pointer"
               >
-                {p.split(" ")[0]}
+                ↺ Use Live {purityShort}
               </button>
-            ))}
+            ) : selectedLiveRate > 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                Live {purityShort}
+              </span>
+            ) : null}
           </div>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div>
-            <label className={labelClass}>Net weight (g)</label>
-            <Input type="number" step="0.001" value={sample.netWeightG} onChange={(e) => setSampleField("netWeightG", e.target.value)} />
-          </div>
-          <div>
-            <div className="flex items-center justify-between gap-1">
-              <label className={labelClass}>Rate per gram (₹)</label>
-              {rateEdited && selectedLiveRate > 0 ? (
+
+          {/* Segmented Purity Selector */}
+          <div className="grid grid-cols-4 gap-1 rounded-lg border border-slate-200 bg-white p-1">
+            {PURITY_OPTIONS.map((p) => {
+              const active = sample.purityLabel === p;
+              return (
                 <button
+                  key={p}
                   type="button"
                   onClick={() => {
                     setRateEdited(false);
-                    setSample((s) => ({ ...s, ratePerGram: String(selectedLiveRate) }));
+                    const r = ratesMap[p] ?? 0;
+                    setSample((s) => ({
+                      ...s,
+                      purityLabel: p,
+                      ratePerGram: r > 0 ? String(r) : s.ratePerGram,
+                    }));
                   }}
-                  className="text-[10px] font-medium text-[#4F46E5] hover:underline cursor-pointer"
+                  className={`rounded-md py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    active
+                      ? "bg-[#4F46E5] text-white shadow-xs"
+                      : "text-slate-600 hover:bg-slate-100"
+                  }`}
                 >
-                  Use live
+                  {p.split(" ")[0]}
                 </button>
-              ) : selectedLiveRate > 0 ? (
-                <span className="text-[10px] font-medium text-emerald-700">Live {sample.purityLabel.split(" ")[0]}</span>
-              ) : null}
-            </div>
-            <Input type="number" step="0.01" value={sample.ratePerGram} onChange={(e) => setSampleField("ratePerGram", e.target.value)} />
-          </div>
-          <div>
-            <label className={labelClass}>Wastage %</label>
-            <Input type="number" step="0.01" value={sample.wastagePct} onChange={(e) => setSampleField("wastagePct", e.target.value)} />
-          </div>
-          <div>
-            <label className={labelClass}>Product making</label>
-            <select className={selectClass} value={sample.makingType} onChange={(e) => setSample({ ...sample, makingType: e.target.value as MakingType })}>
-              <option value="PER_GRAM">Per gram</option>
-              <option value="FIXED">Fixed</option>
-              <option value="PERCENTAGE">Percent</option>
-            </select>
-          </div>
-          <div>
-            <label className={labelClass}>Making value</label>
-            <Input type="number" step="0.01" value={sample.makingVal} onChange={(e) => setSampleField("makingVal", e.target.value)} />
-          </div>
-          <div>
-            <label className={labelClass}>Stone charges (₹)</label>
-            <Input type="number" step="0.01" value={sample.stoneCharges} onChange={(e) => setSampleField("stoneCharges", e.target.value)} />
+              );
+            })}
           </div>
         </div>
 
+        {/* Clean 2-Column Aligned Inputs */}
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className={labelClass}>Net Weight (g)</label>
+            <Input
+              className={`${inputClass} bg-white`}
+              type="number"
+              step="0.001"
+              value={sample.netWeightG}
+              onChange={(e) => setSampleField("netWeightG", e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Rate / gram (₹)</label>
+            <Input
+              className={`${inputClass} bg-white`}
+              type="number"
+              step="0.01"
+              value={sample.ratePerGram}
+              onChange={(e) => setSampleField("ratePerGram", e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Wastage %</label>
+            <Input
+              className={`${inputClass} bg-white`}
+              type="number"
+              step="0.01"
+              value={sample.wastagePct}
+              onChange={(e) => setSampleField("wastagePct", e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Stone Charges (₹)</label>
+            <Input
+              className={`${inputClass} bg-white`}
+              type="number"
+              step="0.01"
+              value={sample.stoneCharges}
+              onChange={(e) => setSampleField("stoneCharges", e.target.value)}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Making Type</label>
+            <select
+              className={selectClass}
+              value={sample.makingType}
+              onChange={(e) => setSample({ ...sample, makingType: e.target.value as MakingType })}
+            >
+              <option value="PER_GRAM">Per gram (₹/g)</option>
+              <option value="FIXED">Fixed (₹)</option>
+              <option value="PERCENTAGE">Percent (%)</option>
+            </select>
+          </div>
+          <div>
+            <label className={labelClass}>Making Value</label>
+            <Input
+              className={`${inputClass} bg-white`}
+              type="number"
+              step="0.01"
+              value={sample.makingVal}
+              onChange={(e) => setSampleField("makingVal", e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* Clean Price Breakdown Table */}
         {preview.error ? (
-          <p className="text-xs text-red-600">{preview.error}</p>
+          <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+            {preview.error}
+          </p>
         ) : preview.standard && preview.customer ? (
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="text-left text-slate-500">
-                <th className="py-1 font-medium">Line</th>
-                <th className="py-1 text-right font-medium">Standard</th>
-                <th className="py-1 text-right font-medium">This customer</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                ["Rate per gram", preview.standard.line.ratePerGram, preview.customer.line.ratePerGram, true],
-                ["Metal value", preview.standard.line.metalValue, preview.customer.line.metalValue, false],
-                ["Making charge", preview.standard.line.makingCharge, preview.customer.line.makingCharge, false],
-                ["Stone charge", preview.standard.line.stoneCharge, preview.customer.line.stoneCharge, false],
-                ["Taxable value", preview.standard.totals.taxable, preview.customer.totals.taxable, false],
-                ["GST %", preview.standard.totals.gstPct, preview.customer.totals.gstPct, "pct"],
-                ["GST amount", preview.standard.totals.gstAmount, preview.customer.totals.gstAmount, false],
-                ["Total payable", preview.standard.totals.payable, preview.customer.totals.payable, false],
-              ].map(([label, std, cust, kind]) => (
-                <tr key={String(label)} className="border-t border-slate-200">
-                  <td className="py-1">{String(label)}</td>
-                  <td className="py-1 text-right">{kind === "pct" ? `${Number(std).toFixed(2)}%` : money(String(std))}</td>
-                  <td className={`py-1 text-right font-semibold ${std !== cust ? "text-[#4F46E5]" : ""}`}>
-                    {kind === "pct" ? `${Number(cust).toFixed(2)}%` : money(String(cust))}
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <table className="w-full text-[11px] tabular-nums">
+              <thead>
+                <tr className="bg-slate-100/80 text-slate-600 border-b border-slate-200">
+                  <th className="py-2 pl-3 pr-2 text-left font-semibold">Line Item</th>
+                  <th className="py-2 px-2 text-right font-semibold">Standard</th>
+                  <th className="py-2 pl-2 pr-3 text-right font-semibold text-[#4F46E5]">This Customer</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {[
+                  { label: "Rate / gram", std: preview.standard.line.ratePerGram, cust: preview.customer.line.ratePerGram },
+                  { label: "Metal value", std: preview.standard.line.metalValue, cust: preview.customer.line.metalValue },
+                  { label: "Making charge", std: preview.standard.line.makingCharge, cust: preview.customer.line.makingCharge },
+                  { label: "Stone charge", std: preview.standard.line.stoneCharge, cust: preview.customer.line.stoneCharge },
+                  { label: "Taxable value", std: preview.standard.totals.taxable, cust: preview.customer.totals.taxable, subtotal: true },
+                  { label: "GST %", std: preview.standard.totals.gstPct, cust: preview.customer.totals.gstPct, pct: true },
+                  { label: "GST amount", std: preview.standard.totals.gstAmount, cust: preview.customer.totals.gstAmount },
+                ].map((row) => {
+                  const changed = row.std !== row.cust;
+                  return (
+                    <tr key={row.label} className={row.subtotal ? "bg-slate-50/90 font-semibold text-slate-800" : "text-slate-600"}>
+                      <td className="py-1.5 pl-3 pr-2">{row.label}</td>
+                      <td className="py-1.5 px-2 text-right">
+                        {row.pct ? `${Number(row.std).toFixed(2)}%` : money(row.std)}
+                      </td>
+                      <td className={`py-1.5 pl-2 pr-3 text-right ${changed ? "font-bold text-[#4F46E5]" : row.subtotal ? "font-semibold text-slate-900" : "text-slate-800"}`}>
+                        {row.pct ? `${Number(row.cust).toFixed(2)}%` : money(row.cust)}
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr className="bg-indigo-50/70 border-t-2 border-indigo-200 font-bold text-slate-900 text-xs">
+                  <td className="py-2.5 pl-3 pr-2">Total Payable</td>
+                  <td className="py-2.5 px-2 text-right text-slate-600 font-semibold">
+                    {money(preview.standard.totals.payable)}
+                  </td>
+                  <td className="py-2.5 pl-2 pr-3 text-right text-[#4F46E5]">
+                    {money(preview.customer.totals.payable)}
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+
+            {Math.abs(totalDiff) >= 0.01 && (
+              <div className={`px-3 py-1.5 text-[11px] font-medium flex items-center justify-between border-t ${
+                totalDiff < 0
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}>
+                <span>Difference vs Standard</span>
+                <span className="font-bold tabular-nums">
+                  {totalDiff < 0 ? `Saves ${money(Math.abs(totalDiff))}` : `+${money(totalDiff)}`}
+                </span>
+              </div>
+            )}
+          </div>
         ) : null}
       </div>
     </div>
