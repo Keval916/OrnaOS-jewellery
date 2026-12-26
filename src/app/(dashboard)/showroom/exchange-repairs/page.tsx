@@ -60,6 +60,17 @@ export default function ExchangeRepairsPage() {
 
   useEffect(() => {
     void load();
+    const onRates = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ latest?: Array<{ purityLabel: string; ratePerGram: string }> }>).detail;
+      if (detail?.latest) {
+        const map: Record<string, number> = {};
+        for (const r of detail.latest) map[r.purityLabel] = Number(r.ratePerGram);
+        setRatesMap(map);
+        if (map["24K (999)"]) setOgForm((f) => ({ ...f, ratePerGram24k: String(map["24K (999)"]) }));
+      }
+    };
+    window.addEventListener("ornaos:rates-updated", onRates);
+    return () => window.removeEventListener("ornaos:rates-updated", onRates);
   }, []);
 
   async function post(body: Record<string, unknown>) {

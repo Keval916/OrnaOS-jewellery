@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { useLiveRates } from "@/lib/hooks/useLiveRates";
 import {
   computeInvoiceTotals,
   priceLine,
@@ -38,6 +39,7 @@ function ruleFromForm(f: PriceRuleForm): CustomerPriceRule {
 }
 
 type Sample = {
+  purityLabel: "24K (999)" | "22K (916)" | "18K (750)" | "Silver 999";
   netWeightG: string;
   ratePerGram: string;
   makingType: MakingType;
@@ -47,6 +49,7 @@ type Sample = {
 };
 
 const DEFAULT_SAMPLE: Sample = {
+  purityLabel: "22K (916)",
   netWeightG: "10",
   ratePerGram: "7000",
   makingType: "PER_GRAM",
@@ -88,7 +91,22 @@ export function CustomerPriceRulesEditor({
   onChange: (next: PriceRuleForm) => void;
   companyGstPct: number;
 }) {
-  const [sample, setSample] = useState<Sample>(DEFAULT_SAMPLE);
+  const { ratesMap } = useLiveRates();
+  const [sample, setSample] = useState<Sample>({
+    ...DEFAULT_SAMPLE,
+    ratePerGram: ratesMap["22K (916)"] ? String(ratesMap["22K (916)"]) : DEFAULT_SAMPLE.ratePerGram,
+  });
+  const [rateEdited, setRateEdited] = useState(false);
+
+  const selectedLiveRate =
+    ratesMap[sample.purityLabel] ?? ratesMap["22K (916)"] ?? ratesMap["24K (999)"] ?? 0;
+
+  useEffect(() => {
+    if (!rateEdited && selectedLiveRate > 0) {
+      setSample((s) => (s.ratePerGram === String(selectedLiveRate) ? s : { ...s, ratePerGram: String(selectedLiveRate) }));
+    }
+  }, [selectedLiveRate, rateEdited]);
+
   const setField = <K extends keyof PriceRuleForm>(key: K, v: PriceRuleForm[K]) => onChange({ ...value, [key]: v });
 
   const preview = useMemo(() => {
@@ -101,7 +119,10 @@ export function CustomerPriceRulesEditor({
     }
   }, [sample, value, companyGstPct]);
 
-  const setSampleField = (key: keyof Sample, v: string) => setSample({ ...sample, [key]: v });
+  const setSampleField = (key: keyof Sample, v: string) => {
+    if (key === "ratePerGram") setRateEdited(true);
+    setSample({ ...sample, [key]: v });
+  };
 
   return (
     <div className="space-y-3 rounded-lg border border-slate-200 p-3">
@@ -149,14 +170,56 @@ export function CustomerPriceRulesEditor({
       </div>
 
       <div className="space-y-2 rounded-lg bg-slate-50 p-3">
-        <p className="text-xs font-semibold text-slate-700">Preview: one piece, same calculation as a sale</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-slate-700">Preview: one piece, same calculation as a sale</p>
+          <div className="flex items-center gap-1">
+            {(["24K (999)", "22K (916)", "18K (750)", "Silver 999"] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => {
+                  setRateEdited(false);
+                  const r = ratesMap[p] ?? 0;
+                  setSample((s) => ({
+                    ...s,
+                    purityLabel: p,
+                    ratePerGram: r > 0 ? String(r) : s.ratePerGram,
+                  }));
+                }}
+                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold border transition cursor-pointer ${
+                  sample.purityLabel === p
+                    ? "bg-[#4F46E5] text-white border-[#4F46E5]"
+                    : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300"
+                }`}
+              >
+                {p.split(" ")[0]}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="grid grid-cols-3 gap-2">
           <div>
             <label className={labelClass}>Net weight (g)</label>
             <Input type="number" step="0.001" value={sample.netWeightG} onChange={(e) => setSampleField("netWeightG", e.target.value)} />
           </div>
           <div>
-            <label className={labelClass}>Rate per gram (₹)</label>
+            <div className="flex items-center justify-between gap-1">
+              <label className={labelClass}>Rate per gram (₹)</label>
+              {rateEdited && selectedLiveRate > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRateEdited(false);
+                    setSample((s) => ({ ...s, ratePerGram: String(selectedLiveRate) }));
+                  }}
+                  className="text-[10px] font-medium text-[#4F46E5] hover:underline cursor-pointer"
+                >
+                  Use live
+                </button>
+              ) : selectedLiveRate > 0 ? (
+                <span className="text-[10px] font-medium text-emerald-700">Live {sample.purityLabel.split(" ")[0]}</span>
+              ) : null}
+            </div>
             <Input type="number" step="0.01" value={sample.ratePerGram} onChange={(e) => setSampleField("ratePerGram", e.target.value)} />
           </div>
           <div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLiveRates } from "@/lib/hooks/useLiveRates";
 import Link from "next/link";
 import JsBarcode from "jsbarcode";
 import QRCode from "qrcode";
@@ -65,7 +66,16 @@ export default function SmartWeighTaggingPage() {
   const [purityLabel, setPurityLabel] = useState("22K (916)");
   const [grossWeight, setGrossWeight] = useState("0.000");
   const [stoneWeight, setStoneWeight] = useState("0.000");
-  const [ratePerGram, setRatePerGram] = useState("7200");
+  const { ratesMap } = useLiveRates();
+  const [rateManuallySet, setRateManuallySet] = useState(false);
+  const [ratePerGram, setRatePerGram] = useState("0");
+
+  useEffect(() => {
+    const live = ratesMap[purityLabel] ?? ratesMap["22K (916)"] ?? ratesMap["24K (999)"] ?? 0;
+    if (!rateManuallySet && live > 0) {
+      setRatePerGram(String(live));
+    }
+  }, [ratesMap, purityLabel, rateManuallySet]);
   const [makingChargeVal, setMakingChargeVal] = useState("650");
   const [huid, setHuid] = useState("");
   const [templateFormat, setTemplateFormat] = useState<"ZPL" | "TSPL">("ZPL");
@@ -638,7 +648,7 @@ export default function SmartWeighTaggingPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-slate-600">Gold Rate (₹/g)</label>
-                  <Input className="mt-1 tabular-nums" type="number" value={ratePerGram} onChange={(e) => setRatePerGram(e.target.value)} />
+                  <Input className="mt-1 tabular-nums" type="number" value={ratePerGram} onChange={(e) => { setRateManuallySet(true); setRatePerGram(e.target.value); }} />
                 </div>
                 <div>
                   <label className="text-slate-600">Making Charge (₹/g)</label>

@@ -96,6 +96,16 @@ export default function ProductionOrdersPage() {
 
   useEffect(() => {
     void load();
+    const onRates = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ latest?: Array<{ purityLabel: string; ratePerGram: string }> }>).detail;
+      if (detail?.latest) {
+        const map: Record<string, number> = {};
+        for (const x of detail.latest) map[x.purityLabel] = Number(x.ratePerGram);
+        setRatesMap(map);
+      }
+    };
+    window.addEventListener("ornaos:rates-updated", onRates);
+    return () => window.removeEventListener("ornaos:rates-updated", onRates);
   }, []);
 
   async function runSmartPlan() {

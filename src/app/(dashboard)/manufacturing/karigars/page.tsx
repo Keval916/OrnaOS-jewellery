@@ -122,6 +122,13 @@ export default function KarigarsPage() {
 
   useEffect(() => {
     void load();
+    const onRates = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ latest?: Array<{ purityLabel: string; ratePerGram: string }> }>).detail;
+      const found = (detail?.latest || []).find((x) => x.purityLabel === "24K (999)");
+      if (found) setRate24k(Number(found.ratePerGram));
+    };
+    window.addEventListener("ornaos:rates-updated", onRates);
+    return () => window.removeEventListener("ornaos:rates-updated", onRates);
   }, []);
 
   async function post(body: Record<string, unknown>) {

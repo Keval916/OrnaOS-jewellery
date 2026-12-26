@@ -146,6 +146,16 @@ export default function PosBillingPage() {
       setRatesMap(map);
     });
     scanRef.current?.focus();
+    const onRates = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ latest?: Array<{ purityLabel: string; ratePerGram: string }> }>).detail;
+      if (detail?.latest) {
+        const map: Record<string, number> = {};
+        for (const r of detail.latest) map[r.purityLabel] = Number(r.ratePerGram);
+        setRatesMap(map);
+      }
+    };
+    window.addEventListener("ornaos:rates-updated", onRates);
+    return () => window.removeEventListener("ornaos:rates-updated", onRates);
   }, []);
 
   // Keyboard shortcuts: F2 focus scanner, F9 submit
