@@ -87,7 +87,7 @@ function money(v: string | number) {
 }
 
 const selectClass =
-  "h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-[#4F46E5]";
+  "h-9.5 w-full rounded-xl border border-slate-200/90 bg-white pl-3 pr-7 text-xs text-slate-800 truncate focus:outline-none focus:ring-3 focus:ring-indigo-500/15 focus:border-[#4F46E5]";
 const labelClass = "block text-[11px] font-medium text-slate-600 mb-1 whitespace-nowrap truncate";
 const inputClass = "h-9 text-xs tabular-nums";
 
@@ -144,17 +144,17 @@ export function CustomerPriceRulesEditor({
   const purityShort = sample.purityLabel.split(" ")[0];
 
   return (
-    <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
-      {/* Header */}
-      <div className="border-b border-slate-100 pb-2.5">
-        <p className="text-xs font-bold text-slate-900">Customer Price Rules</p>
-        <p className="text-[11px] text-slate-500 mt-0.5">
-          Leave blank to use default showroom pricing. Rules apply automatically on every bill.
-        </p>
-      </div>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Left: Customer Price Rules (flat, no nested box) */}
+      <div className="space-y-3">
+        <div>
+          <p className="text-xs font-bold text-slate-900">Customer Price Rules</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Leave blank to use default showroom pricing. Applies automatically on every bill.
+          </p>
+        </div>
 
-      {/* Rules Grid */}
-      <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelClass}>Price List</label>
           <select
@@ -243,9 +243,10 @@ export function CustomerPriceRulesEditor({
           />
         </div>
       </div>
+      </div>
 
-      {/* Live Sale Preview Card */}
-      <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3.5">
+      {/* Right: Live Sale Preview */}
+      <div className="space-y-3 rounded-xl bg-slate-50/70 p-4 border border-slate-200/70">
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-bold text-slate-800">Live Sale Preview (1 Piece)</p>

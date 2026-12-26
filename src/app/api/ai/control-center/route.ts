@@ -10,17 +10,49 @@ import { runCompanyAutomations } from "@/lib/worker/engine";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role)) {
     return NextResponse.json({ error: "AI control center access requires an authorized role" }, { status: 403 });
   }
   if (!session.user.aiEnabled && session.user.role !== "OWNER" && session.user.role !== "SUPERADMIN") {
     return NextResponse.json({ error: "AI features are disabled for this company" }, { status: 403 });
   }
-  if (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION")) {
+  if (
+    session.user.role !== "SUPERADMIN" &&
+    (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION"))
+  ) {
     return NextResponse.json({ error: "AI automation is not included in this license" }, { status: 403 });
   }
 
   const companyId = session.user.companyId;
+  const fastOllamaHealth = Promise.race([
+    checkOllamaHealth().catch((err) => ({
+      reachable: false,
+      baseUrl: "http://127.0.0.1:11434",
+      models: [] as string[],
+      textModel: "",
+      textModelReady: false,
+      visionModel: "",
+      visionModelReady: false,
+      error: err instanceof Error ? err.message : "Ollama unreachable",
+    })),
+    new Promise<Awaited<ReturnType<typeof checkOllamaHealth>>>((resolve) =>
+      setTimeout(
+        () =>
+          resolve({
+            reachable: false,
+            baseUrl: "http://127.0.0.1:11434",
+            models: [],
+            textModel: "",
+            textModelReady: false,
+            visionModel: "",
+            visionModelReady: false,
+            error: "Timed out (local Ollama not running)",
+          }),
+        1200,
+      ),
+    ),
+  ]);
+
   const [company, recommendations, alerts, pendingConfirmations, automationSettings, automationLogs, ollama, whisper, intelligence] =
     await Promise.all([
       prisma.company.findUnique({ where: { id: companyId }, select: { aiEnabled: true } }),
@@ -29,8 +61,8 @@ export async function GET() {
       prisma.pendingConfirmation.findMany({ where: { companyId, status: "PENDING" }, orderBy: { createdAt: "desc" } }),
       prisma.automationSetting.findMany({ where: { companyId }, orderBy: { ruleKey: "asc" } }),
       prisma.automationLog.findMany({ where: { companyId }, orderBy: { executedAt: "desc" }, take: 30 }),
-      checkOllamaHealth(),
-      checkWhisperAvailable(),
+      fastOllamaHealth,
+      checkWhisperAvailable().catch(() => ({ available: false, binPath: "", modelPath: "" })),
       computeInventoryAndSalesIntelligence(companyId),
     ]);
 
@@ -58,7 +90,7 @@ const actionSchema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role)) {
     return NextResponse.json({ error: "AI control center access requires an authorized role" }, { status: 403 });
   }
 
@@ -71,7 +103,11 @@ export async function POST(req: Request) {
   if (d.action === "TOGGLE_AI" && session.user.role !== "OWNER" && session.user.role !== "SUPERADMIN") {
     return NextResponse.json({ error: "Only the owner can change company AI settings" }, { status: 403 });
   }
-  if (d.action !== "TOGGLE_AI" && (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION"))) {
+  if (
+    d.action !== "TOGGLE_AI" &&
+    session.user.role !== "SUPERADMIN" &&
+    (!hasModuleAccess(session.user, "AI_AUTOMATION") || !hasAiFeatureAccess(session.user, "AI_AUTOMATION"))
+  ) {
     return NextResponse.json({ error: "AI automation is not included in this license" }, { status: 403 });
   }
   if (d.action !== "TOGGLE_AI" && !session.user.aiEnabled) {

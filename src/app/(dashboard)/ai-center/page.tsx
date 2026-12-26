@@ -145,9 +145,21 @@ export default function AiControlCenterPage() {
     }
   }
 
+  const [loadError, setLoadError] = useState("");
+
   async function load() {
-    const res = await fetch("/api/ai/control-center");
-    if (res.ok) setData(await res.json());
+    setLoadError("");
+    try {
+      const res = await fetch("/api/ai/control-center");
+      if (res.ok) {
+        setData(await res.json());
+      } else {
+        const j = await res.json().catch(() => ({}));
+        setLoadError(j.error || `Failed to load AI Control Center (HTTP ${res.status}).`);
+      }
+    } catch {
+      setLoadError("Network error while loading AI Control Center.");
+    }
   }
 
   useEffect(() => {
@@ -171,7 +183,29 @@ export default function AiControlCenterPage() {
     }
   }
 
-  if (!data) return <div className="p-6 text-xs text-slate-500">Loading AI Control Center...</div>;
+  if (loadError) {
+    return (
+      <div className="rounded-2xl border border-red-200 bg-red-50/80 p-6 text-sm text-red-800 space-y-3">
+        <p className="font-semibold">Unable to load AI Control Center</p>
+        <p className="text-xs opacity-90">{loadError}</p>
+        <Button size="sm" variant="outline" onClick={() => void load()}>Retry</Button>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="h-14 rounded-2xl bg-slate-200/70 w-full max-w-md" />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="h-28 rounded-2xl bg-slate-200/60" />
+          <div className="h-28 rounded-2xl bg-slate-200/60" />
+          <div className="h-28 rounded-2xl bg-slate-200/60" />
+        </div>
+        <div className="h-64 rounded-2xl bg-slate-200/50" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

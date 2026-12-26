@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Users, Wallet, Pencil, Trash2 } from "lucide-react";
+import { Users, Wallet, Pencil, Trash2, ChevronDown, ChevronUp, Search } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,8 @@ export default function PartiesAndPaymentsPage() {
   const [payments, setPayments] = useState<Array<{ id: string; receiptNo: string; direction: string; partyType: string; amount: string; paymentMode: string; paidAt: string; customer: { name: string } | null; supplier: { name: string } | null }>>([]);
 
   const [custForm, setCustForm] = useState({ id: "", name: "", phone: "", city: "", rules: EMPTY_PRICE_RULES });
+  const [showPriceRules, setShowPriceRules] = useState(false);
+  const [custSearch, setCustSearch] = useState("");
   const [supForm, setSupForm] = useState({ id: "", name: "", phone: "", city: "", gstNumber: "" });
   const [partyError, setPartyError] = useState("");
   const [payForm, setPayForm] = useState({ direction: "IN" as "IN" | "OUT", partyType: "CUSTOMER" as "CUSTOMER" | "SUPPLIER", customerId: "", supplierId: "", amount: "", paymentMode: "UPI" as "CASH" | "UPI" | "CARD" | "BANK_TRANSFER", referenceNote: "" });
@@ -71,65 +73,161 @@ export default function PartiesAndPaymentsPage() {
           <TabsTrigger value="payments">Cash &amp; Payment Records ({payments.length})</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="customers" className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <TabsContent value="customers" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>{custForm.id ? "Edit Customer" : "Add Customer"}</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              <Input placeholder="Full Name *" value={custForm.name} onChange={(e) => setCustForm({ ...custForm, name: e.target.value })} />
-              <Input placeholder="Phone *" value={custForm.phone} onChange={(e) => setCustForm({ ...custForm, phone: e.target.value })} />
-              <Input placeholder="City" value={custForm.city} onChange={(e) => setCustForm({ ...custForm, city: e.target.value })} />
-              <CustomerPriceRulesEditor value={custForm.rules} onChange={(rules) => setCustForm({ ...custForm, rules })} companyGstPct={companyGstPct} />
-              <div className="flex gap-2">
-                {custForm.id && (
-                  <Button variant="outline" onClick={() => setCustForm({ id: "", name: "", phone: "", city: "", rules: EMPTY_PRICE_RULES })}>Cancel</Button>
-                )}
-                <Button
-                  className="flex-1"
-                  onClick={async () => {
-                    const ruleError = validatePriceRules(custForm.rules);
-                    if (ruleError) {
-                      setPartyError(ruleError);
-                      return;
-                    }
-                    const ok = await post({
-                      action: custForm.id ? "UPDATE_CUSTOMER" : "CREATE_CUSTOMER",
-                      ...(custForm.id ? { id: custForm.id } : {}),
-                      name: custForm.name,
-                      phone: custForm.phone,
-                      city: custForm.city,
-                      priceRules: priceRulesPayload(custForm.rules),
-                    });
-                    if (ok) setCustForm({ id: "", name: "", phone: "", city: "", rules: EMPTY_PRICE_RULES });
-                  }}
-                >
-                  {custForm.id ? "Update Customer" : "Save Customer"}
-                </Button>
+            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+              <CardTitle>{custForm.id ? "Edit Customer" : "Add Customer"}</CardTitle>
+              <button
+                type="button"
+                onClick={() => setShowPriceRules((s) => !s)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                {showPriceRules ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                {showPriceRules ? "Hide Price Rules" : "Custom Price Rules (Optional)"}
+              </button>
+            </CardHeader>
+            <CardContent className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                <div className="md:col-span-4">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Full Name *</label>
+                  <Input placeholder="e.g. Aarav Mehta" value={custForm.name} onChange={(e) => setCustForm({ ...custForm, name: e.target.value })} />
+                </div>
+                <div className="md:col-span-3">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Phone / WhatsApp *</label>
+                  <Input placeholder="10-digit number" value={custForm.phone} onChange={(e) => setCustForm({ ...custForm, phone: e.target.value })} />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">City</label>
+                  <Input placeholder="Ahmedabad" value={custForm.city} onChange={(e) => setCustForm({ ...custForm, city: e.target.value })} />
+                </div>
+                <div className="md:col-span-3 flex gap-2">
+                  {custForm.id && (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setCustForm({ id: "", name: "", phone: "", city: "", rules: EMPTY_PRICE_RULES });
+                        setShowPriceRules(false);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                  <Button
+                    className="flex-1"
+                    onClick={async () => {
+                      const ruleError = validatePriceRules(custForm.rules);
+                      if (ruleError) {
+                        setPartyError(ruleError);
+                        return;
+                      }
+                      const ok = await post({
+                        action: custForm.id ? "UPDATE_CUSTOMER" : "CREATE_CUSTOMER",
+                        ...(custForm.id ? { id: custForm.id } : {}),
+                        name: custForm.name,
+                        phone: custForm.phone,
+                        city: custForm.city,
+                        priceRules: priceRulesPayload(custForm.rules),
+                      });
+                      if (ok) {
+                        setCustForm({ id: "", name: "", phone: "", city: "", rules: EMPTY_PRICE_RULES });
+                        setShowPriceRules(false);
+                      }
+                    }}
+                  >
+                    {custForm.id ? "Update Customer" : "Save Customer"}
+                  </Button>
+                </div>
               </div>
+
+              {showPriceRules && (
+                <div className="border-t border-slate-200/80 pt-4 animate-soft-in">
+                  <CustomerPriceRulesEditor
+                    value={custForm.rules}
+                    onChange={(rules) => setCustForm({ ...custForm, rules })}
+                    companyGstPct={companyGstPct}
+                  />
+                </div>
+              )}
             </CardContent>
           </Card>
-          <Card className="lg:col-span-2">
-            <CardHeader><CardTitle>Customer Directory</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              {customers.map((c) => (
-                <div key={c.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
-                  <div>
-                    <p className="font-semibold">{c.name}</p>
-                    <p className="text-slate-500">{c.phone} {c.city ? `• ${c.city}` : ""}</p>
+
+          <Card>
+            <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <CardTitle>Customer Directory ({customers.length})</CardTitle>
+              <div className="relative w-full sm:w-72">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-3" />
+                <Input
+                  placeholder="Search name, phone or city..."
+                  value={custSearch}
+                  onChange={(e) => setCustSearch(e.target.value)}
+                  className="pl-8 h-9 text-xs"
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="text-xs">
+              {(() => {
+                const q = custSearch.trim().toLowerCase();
+                const visible = customers.filter(
+                  (c) =>
+                    !q ||
+                    c.name.toLowerCase().includes(q) ||
+                    c.phone.includes(q) ||
+                    (c.city || "").toLowerCase().includes(q),
+                );
+                if (visible.length === 0) {
+                  return (
+                    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-10 text-center">
+                      <Users className="h-7 w-7 text-slate-300 mx-auto mb-2" />
+                      <p className="font-semibold text-slate-600">
+                        {customers.length === 0 ? "No customers added yet" : "No matching customers found"}
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        {customers.length === 0
+                          ? "Enter name & phone above and click Save Customer to get started."
+                          : "Try clearing the search box."}
+                      </p>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {visible.map((c) => (
+                      <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 hover:border-indigo-200 hover:shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[#4F46E5] font-bold text-xs">
+                            {c.name.slice(0, 2).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 truncate">{c.name}</p>
+                            <p className="text-[11px] text-slate-500 truncate">{c.phone}{c.city ? ` • ${c.city}` : ""}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {hasPriceRules(c) && <Badge variant="default">Custom</Badge>}
+                          <Badge variant={Number(c.balanceDue) > 0 ? "warning" : "success"}>
+                            ₹{Number(c.balanceDue).toLocaleString("en-IN")}
+                          </Badge>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => {
+                              setCustForm({ id: c.id, name: c.name, phone: c.phone, city: c.city || "", rules: priceRulesFromCustomer(c) });
+                              setShowPriceRules(true);
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                          </Button>
+                          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => post({ action: "DELETE_CUSTOMER", id: c.id })}>
+                            <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    {hasPriceRules(c) && <Badge variant="secondary">Custom price</Badge>}
-                    <Badge variant={Number(c.balanceDue) > 0 ? "warning" : "success"}>
-                      Due: ₹{Number(c.balanceDue).toLocaleString("en-IN")}
-                    </Badge>
-                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setCustForm({ id: c.id, name: c.name, phone: c.phone, city: c.city || "", rules: priceRulesFromCustomer(c) })}>
-                      <Pencil className="h-3.5 w-3.5 text-slate-500" />
-                    </Button>
-                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => post({ action: "DELETE_CUSTOMER", id: c.id })}>
-                      <Trash2 className="h-3.5 w-3.5 text-red-500" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                );
+              })()}
             </CardContent>
           </Card>
         </TabsContent>

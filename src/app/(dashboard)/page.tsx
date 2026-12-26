@@ -131,15 +131,15 @@ export default function ExecutiveDashboardPage() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header + Demo Banner */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
+    <div className="space-y-6 animate-soft-in">
+      {/* Refined Light Header Banner */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">{data.company.name}</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">{data.company.name}</h1>
             {data.company.isDemo && <Badge variant="gold">Demo Workspace</Badge>}
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-1">
             AI-first jewellery showroom &amp; workshop operating system • Powered by Nexovio Digital Solutions
           </p>
         </div>
@@ -181,63 +181,73 @@ export default function ExecutiveDashboardPage() {
       </div>
 
       {/* Live Gold & Silver Rate Strip */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#C9A35C]/30 bg-white px-4 py-2.5">
-        <span className="text-xs font-semibold text-[#967332] flex items-center gap-1.5 mr-2">
-          <TrendingUp className="h-3.5 w-3.5" /> Configured Rates:
+      <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#C89F53]/35 bg-gradient-to-r from-[#FBF6EB] via-white to-[#FBF6EB] px-4 py-3 shadow-[0_2px_10px_rgba(200,159,83,0.08)]">
+        <span className="text-xs font-bold text-[#8E6822] flex items-center gap-2 mr-1">
+          <span className="relative flex h-2.5 w-2.5 shrink-0">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+          </span>
+          <TrendingUp className="h-4 w-4" /> Live Bullion Rates:
         </span>
         {data.rates.map((r) => (
-          <div key={r.purityLabel} className="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1 text-xs">
-            <span className="text-slate-500">{r.purityLabel}:</span>{" "}
-            <span className="font-semibold text-slate-900 tabular-nums">₹{Number(r.ratePerGram).toLocaleString("en-IN")}/g</span>
+          <div key={r.purityLabel} className="rounded-xl bg-white border border-[#C89F53]/25 px-3 py-1.5 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <span className="text-slate-500 font-medium">{r.purityLabel}:</span>{" "}
+            <span className="font-bold text-slate-900 tabular-nums">₹{Number(r.ratePerGram).toLocaleString("en-IN")}/g</span>
           </div>
         ))}
-        <div className="ml-auto flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={syncAhmedabadRates} disabled={syncingRate} className="h-7 text-[11px]">
+        <div className="ml-auto flex items-center gap-2.5">
+          <Button size="sm" variant="outline" onClick={syncAhmedabadRates} disabled={syncingRate} className="h-8 text-[11px] bg-white">
             {syncingRate ? "Syncing..." : "Sync Ahmedabad Live"}
           </Button>
-          <Link href="/rates" className="text-xs font-medium text-[#4F46E5] hover:underline">
+          <Link href="/rates" className="text-xs font-semibold text-[#4338CA] hover:underline">
             Update Rates →
           </Link>
         </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* Elevated KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-4">
+        <Card className="overflow-hidden border-t-[3px] border-t-[#4F46E5] hover:shadow-[0_8px_24px_rgba(79,70,229,0.09)] transition-all">
+          <CardContent className="p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-500">Today&apos;s Sales</span>
-              <ShoppingBag className="h-4 w-4 text-[#4F46E5]" />
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Today&apos;s Sales</span>
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-[#4F46E5]">
+                <ShoppingBag className="h-4 w-4" />
+              </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
+            <p className="mt-3 text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">
               ₹{Number(data.kpis.todaysSalesINR).toLocaleString("en-IN")}
             </p>
-            <p className="mt-1 text-[11px] text-slate-500">{data.kpis.todaysSalesCount} invoice(s) today</p>
+            <p className="mt-1.5 text-[11px] font-medium text-slate-500">{data.kpis.todaysSalesCount} invoice(s) today</p>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-4">
+        <Card className="overflow-hidden border-t-[3px] border-t-[#C89F53] hover:shadow-[0_8px_24px_rgba(200,159,83,0.12)] transition-all">
+          <CardContent className="p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-500">Showroom Inventory</span>
-              <Gem className="h-4 w-4 text-[#C9A35C]" />
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Showroom Inventory</span>
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FBF6EB] text-[#9A7127]">
+                <Gem className="h-4 w-4" />
+              </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{data.kpis.inStockCount}</p>
-            <p className="mt-1 text-[11px] text-amber-600">{data.kpis.lowStockCount} item(s) low stock</p>
+            <p className="mt-3 text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">{data.kpis.inStockCount}</p>
+            <p className="mt-1.5 text-[11px] font-semibold text-amber-700">{data.kpis.lowStockCount} item(s) low stock</p>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-4">
+        <Card className="overflow-hidden border-t-[3px] border-t-emerald-500 hover:shadow-[0_8px_24px_rgba(16,185,129,0.1)] transition-all">
+          <CardContent className="p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-500">Active Job Cards</span>
-              <Factory className="h-4 w-4 text-[#4F46E5]" />
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Active Job Cards</span>
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                <Factory className="h-4 w-4" />
+              </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">{data.kpis.activeJobCards}</p>
-            <p className="mt-1 text-[11px] text-slate-500">
-              Fine: <span className="font-semibold">{Number(data.kpis.karigarGoldFineG).toFixed(3)}g</span>
+            <p className="mt-3 text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">{data.kpis.activeJobCards}</p>
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              Fine: <span className="font-semibold text-slate-800">{Number(data.kpis.karigarGoldFineG).toFixed(3)}g</span>
               {data.kpis.karigarIssuedGrossG && Number(data.kpis.karigarIssuedGrossG) > 0 && (
-                <> • Issued: <span className="font-medium">{Number(data.kpis.karigarIssuedGrossG).toFixed(2)}g</span></>
+                <> • Issued: <span className="font-medium text-slate-700">{Number(data.kpis.karigarIssuedGrossG).toFixed(2)}g</span></>
               )}{" "}
               (≈ ₹
               {Math.round(
@@ -249,16 +259,18 @@ export default function ExecutiveDashboardPage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-4">
+        <Card className="overflow-hidden border-t-[3px] border-t-amber-500 hover:shadow-[0_8px_24px_rgba(245,158,11,0.12)] transition-all">
+          <CardContent className="p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-500">AI &amp; Alerts Queue</span>
-              <AlertTriangle className="h-4 w-4 text-amber-500" />
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">AI &amp; Alerts Queue</span>
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                <AlertTriangle className="h-4 w-4" />
+              </span>
             </div>
-            <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
+            <p className="mt-3 text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">
               {data.kpis.totalQueueCount ?? (data.kpis.openAlerts + data.kpis.pendingConfirmations)}
             </p>
-            <p className="mt-1 text-[11px] text-[#4F46E5]">
+            <p className="mt-1.5 text-[11px] font-semibold text-[#4338CA]">
               <Link href="/ai-center" className="hover:underline">
                 {data.kpis.openAlerts} alert(s) • {data.kpis.pendingConfirmations} pending confirmation(s) →
               </Link>

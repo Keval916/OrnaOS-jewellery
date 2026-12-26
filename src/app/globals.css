@@ -1,14 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
+  --background: #f4f6fb;
   --foreground: #0f172a;
   --surface: #ffffff;
-  --surface-muted: #f1f5f9;
-  --border: #e2e8f0;
+  --surface-muted: #f1f4f9;
+  --border: #e4e8f1;
   --primary: #4f46e5;
+  --primary-hover: #4338ca;
   --primary-foreground: #ffffff;
-  --gold-accent: #c9a35c;
+  --gold-accent: #c89f53;
+  --gold-soft: #fbf6eb;
   --success: #059669;
   --warning: #d97706;
   --danger: #dc2626;
@@ -16,8 +18,13 @@
 
 body {
   background-color: var(--background);
+  background-image:
+    radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.045) 0px, transparent 42%),
+    radial-gradient(at 100% 0%, rgba(200, 159, 83, 0.055) 0px, transparent 38%);
+  background-attachment: fixed;
   color: var(--foreground);
   font-family: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -26,7 +33,41 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle refined scrollbar for data-rich ERP tables & sidebars */
+/* Crisp, readable data tables everywhere */
+table th {
+  letter-spacing: 0.01em;
+}
+table tr {
+  transition: background-color 120ms ease;
+}
+
+/* Clean native select styling to match modern inputs */
+select {
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+select:focus-visible {
+  outline: none;
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+}
+
+/* Subtle refined animation for tab panels & cards */
+@keyframes softFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-soft-in {
+  animation: softFadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Refined scrollbar for data-rich ERP tables & sidebars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -48,5 +89,6 @@ body {
   }
   body {
     background: #ffffff !important;
+    background-image: none !important;
   }
 }
