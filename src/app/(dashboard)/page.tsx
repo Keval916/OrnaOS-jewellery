@@ -262,26 +262,34 @@ export default function ExecutiveDashboardPage() {
         <Card className="overflow-hidden border-t-[3px] border-t-amber-500 hover:shadow-[0_8px_24px_rgba(245,158,11,0.12)] transition-all">
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">AI &amp; Alerts Queue</span>
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                {data.company.aiEnabled && data.aiMonitor ? "AI & Alerts Queue" : "Pending Alerts"}
+              </span>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
                 <AlertTriangle className="h-4 w-4" />
               </span>
             </div>
             <p className="mt-3 text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">
-              {data.kpis.totalQueueCount ?? (data.kpis.openAlerts + data.kpis.pendingConfirmations)}
+              {data.company.aiEnabled && data.aiMonitor
+                ? (data.kpis.totalQueueCount ?? (data.kpis.openAlerts + data.kpis.pendingConfirmations))
+                : data.kpis.openAlerts}
             </p>
             <p className="mt-1.5 text-[11px] font-semibold text-[#4338CA]">
-              <Link href="/ai-center" className="hover:underline">
-                {data.kpis.openAlerts} alert(s) • {data.kpis.pendingConfirmations} pending confirmation(s) →
-              </Link>
+              {data.company.aiEnabled && data.aiMonitor ? (
+                <Link href="/ai-center" className="hover:underline">
+                  {data.kpis.openAlerts} alert(s) • {data.kpis.pendingConfirmations} pending confirmation(s) →
+                </Link>
+              ) : (
+                <span className="text-slate-500 font-medium">{data.kpis.openAlerts} open alert(s)</span>
+              )}
             </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Charts + 24/7 AI Gold Monitor */}
+      {/* Charts + 24/7 AI Gold Monitor (only shown when AI Control Center is assigned & enabled) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card className="lg:col-span-2">
+        <Card className={data.company.aiEnabled && data.aiMonitor ? "lg:col-span-2" : "lg:col-span-3"}>
           <CardHeader>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
@@ -345,6 +353,7 @@ export default function ExecutiveDashboardPage() {
           </CardContent>
         </Card>
 
+        {data.company.aiEnabled && data.aiMonitor && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center justify-between">
@@ -352,31 +361,27 @@ export default function ExecutiveDashboardPage() {
                 <Sparkles className="h-4 w-4 text-[#C9A35C]" />
                 24/7 AI Gold Monitor
               </span>
-              {data.aiMonitor && (
-                <Badge variant={data.aiMonitor.healthScore >= 85 ? "success" : "warning"}>
-                  {data.aiMonitor.healthScore}/100
-                </Badge>
-              )}
+              <Badge variant={data.aiMonitor.healthScore >= 85 ? "success" : "warning"}>
+                {data.aiMonitor.healthScore}/100
+              </Badge>
             </CardTitle>
             <CardDescription>Continuous ledger, worker &amp; overdue checks</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            {data.aiMonitor && (
-              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
-                <div className="rounded-lg bg-slate-50 border border-slate-200 py-1.5">
-                  <p className="text-slate-500">Issues</p>
-                  <p className="font-bold text-slate-900 tabular-nums">{data.aiMonitor.totalIssues}</p>
-                </div>
-                <div className="rounded-lg bg-emerald-50 border border-emerald-200 py-1.5">
-                  <p className="text-emerald-700">Auto-Fix</p>
-                  <p className="font-bold text-emerald-900 tabular-nums">{data.aiMonitor.autoFixableCount}</p>
-                </div>
-                <div className="rounded-lg bg-amber-50 border border-amber-200 py-1.5">
-                  <p className="text-amber-700">Critical</p>
-                  <p className="font-bold text-amber-900 tabular-nums">{data.aiMonitor.criticalCount}</p>
-                </div>
+            <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+              <div className="rounded-lg bg-slate-50 border border-slate-200 py-1.5">
+                <p className="text-slate-500">Issues</p>
+                <p className="font-bold text-slate-900 tabular-nums">{data.aiMonitor.totalIssues}</p>
               </div>
-            )}
+              <div className="rounded-lg bg-emerald-50 border border-emerald-200 py-1.5">
+                <p className="text-emerald-700">Auto-Fix</p>
+                <p className="font-bold text-emerald-900 tabular-nums">{data.aiMonitor.autoFixableCount}</p>
+              </div>
+              <div className="rounded-lg bg-amber-50 border border-amber-200 py-1.5">
+                <p className="text-amber-700">Critical</p>
+                <p className="font-bold text-amber-900 tabular-nums">{data.aiMonitor.criticalCount}</p>
+              </div>
+            </div>
             {(data.aiMonitor?.topIssues ?? []).map((i) => (
               <Link
                 key={i.id}
@@ -394,7 +399,7 @@ export default function ExecutiveDashboardPage() {
                 </div>
               </Link>
             ))}
-            {(!data.aiMonitor || data.aiMonitor.topIssues.length === 0) &&
+            {data.aiMonitor.topIssues.length === 0 &&
               data.alerts.slice(0, 3).map((a) => (
                 <Link
                   key={a.id}
@@ -412,6 +417,7 @@ export default function ExecutiveDashboardPage() {
             </Button>
           </CardContent>
         </Card>
+        )}
       </div>
 
       {/* Karigar Gold Distribution & Production Stage Charts */}
