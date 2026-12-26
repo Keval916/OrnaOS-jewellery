@@ -173,18 +173,22 @@ export default function ManufacturingReportsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header + Presets */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <BarChart3 className="h-5 w-5 text-[#4F46E5]" />
-            Manufacturing Reports &amp; Karigar Performance
-          </h1>
-          <p className="text-xs text-slate-500">
-            View live sheets anytime or export Excel for Production &amp; Variance, Karigar Work Reports, and Gold &amp; Silver Metal Ledger using any custom dates.
-          </p>
+      {/* Clean Light Header Banner */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex flex-wrap items-start justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5B52F2] to-[#4338CA] text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)]">
+            <BarChart3 className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+              Manufacturing Reports &amp; Karigar Performance
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              View live sheets anytime or export Excel for Production &amp; Variance, Karigar Work Reports &amp; Metal Ledger using any custom dates.
+            </p>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 text-xs">
+        <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1 text-xs">
           {PRESETS.map(([key, label]) => {
             const isActive = !appliedFrom && !appliedTo && range === key;
             return (
@@ -192,8 +196,8 @@ export default function ManufacturingReportsPage() {
                 key={key}
                 type="button"
                 onClick={() => selectPreset(key)}
-                className={`rounded-md px-2.5 py-1 font-medium cursor-pointer transition-colors ${
-                  isActive ? "bg-[#4F46E5] text-white" : "text-slate-600 hover:bg-white"
+                className={`rounded-lg px-3 py-1.5 font-semibold cursor-pointer transition-all ${
+                  isActive ? "bg-[#4F46E5] text-white shadow-[0_2px_8px_rgba(79,70,229,0.28)]" : "text-slate-600 hover:bg-white hover:text-slate-900"
                 }`}
               >
                 {label}
@@ -204,8 +208,8 @@ export default function ManufacturingReportsPage() {
       </div>
 
       {/* Custom Date Range Bar */}
-      <Card className="border-indigo-100 bg-indigo-50/30">
-        <CardContent className="p-4 flex flex-wrap items-end justify-between gap-3">
+      <Card className="border-indigo-200/70 bg-gradient-to-r from-indigo-50/40 via-white to-indigo-50/40">
+        <CardContent className="p-4 sm:p-5 flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-3">
             <div>
               <label className="block text-[11px] font-medium text-slate-600 mb-1">From Date</label>

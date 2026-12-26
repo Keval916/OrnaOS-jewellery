@@ -508,26 +508,36 @@ if __name__ == "__main__":
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Camera className="h-5 w-5 text-[#4F46E5]" />
-            Jewellery Vision &amp; Photo Tagging Studio
-          </h1>
-          <p className="text-xs text-slate-500">
-            Focused on working features only: AI Jewellery Type Classification, Photo-to-Product Tagging &amp; Offline Photo Quality Pre-Check.
-          </p>
+    <div className="space-y-6 animate-soft-in">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5B52F2] to-[#4338CA] text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)]">
+            <Camera className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+              Jewellery Vision &amp; Photo Tagging Studio
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              AI Jewellery Type Classification, Printed Weight &amp; Barcode Tag Reading &amp; Offline Quality Pre-Check.
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Badge variant={status?.cloudEnabled ? "success" : "secondary"}>
+            {status?.cloudEnabled && (
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              </span>
+            )}
             Roboflow Cloud: {status?.cloudEnabled ? "Authorized" : "Disabled (Privacy-First)"}
           </Badge>
           <Button size="sm" variant="outline" onClick={downloadRoboflowTrainScript}>
-            <Download className="h-3.5 w-3.5" /> Download train_roboflow.py
+            <Download className="h-3.5 w-3.5" /> train_roboflow.py
           </Button>
           <Button size="sm" variant="outline" onClick={downloadRoboflowSchema}>
-            <Download className="h-3.5 w-3.5" /> Export Dataset Schema
+            <Download className="h-3.5 w-3.5" /> Dataset Schema
           </Button>
         </div>
       </div>
@@ -556,9 +566,9 @@ if __name__ == "__main__":
                   </Badge>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium hover:bg-slate-50">
-                    <Upload className="h-3.5 w-3.5 text-[#4F46E5]" />
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2 text-xs font-semibold text-[#4338CA] hover:bg-indigo-50 transition-colors">
+                    <Upload className="h-3.5 w-3.5" />
                     Upload Photo (JPG/PNG/WebP)
                     <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={onFileSelect} />
                   </label>
@@ -581,7 +591,7 @@ if __name__ == "__main__":
                   )}
                 </div>
 
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-900/5 min-h-[280px] flex items-center justify-center overflow-hidden relative">
+                <div className="rounded-2xl border-2 border-dashed border-slate-300/80 bg-gradient-to-b from-slate-50 to-slate-100/80 min-h-[300px] flex items-center justify-center overflow-hidden relative transition-colors hover:border-indigo-300">
                   <video
                     ref={videoRef}
                     autoPlay
@@ -607,27 +617,30 @@ if __name__ == "__main__":
                   {!cameraActive && imageDataUrl ? (
                     <img src={imageDataUrl} alt="Inspection preview" className="max-h-[360px] w-full object-contain" />
                   ) : !cameraActive ? (
-                    <div className="text-center p-6 text-slate-400 space-y-1">
-                      <Layers className="h-8 w-8 mx-auto opacity-50" />
-                      <p>Upload a jewellery photo or start webcam capture</p>
+                    <div className="text-center p-8 text-slate-500 space-y-2">
+                      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white border border-slate-200 shadow-xs text-[#4F46E5]">
+                        <Layers className="h-7 w-7" />
+                      </div>
+                      <p className="text-sm font-semibold text-slate-700">Upload a jewellery photo or start webcam</p>
+                      <p className="text-[11px] text-slate-400">Clear lighting &amp; plain background gives best accuracy for item type &amp; printed tags.</p>
                     </div>
                   ) : null}
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => void runRoboflow("classification")} disabled={running || !imageDataUrl}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <Button onClick={() => void runRoboflow("classification")} disabled={running || !imageDataUrl} className="w-full">
                     <ScanLine className="h-3.5 w-3.5" />
                     {running ? "Analyzing..." : "Detect Jewellery Type"}
                   </Button>
-                  <Button variant="outline" onClick={() => void runTagAndWeightRead()} disabled={running || !imageDataUrl}>
+                  <Button variant="outline" onClick={() => void runTagAndWeightRead()} disabled={running || !imageDataUrl} className="w-full">
                     <ScanLine className="h-3.5 w-3.5 text-[#4F46E5]" />
                     Read Tag / Barcode / Weight
                   </Button>
-                  <Button variant="outline" onClick={() => void runLocalPhotoToProduct()} disabled={running || !imageDataUrl}>
+                  <Button variant="outline" onClick={() => void runLocalPhotoToProduct()} disabled={running || !imageDataUrl} className="w-full">
                     <Sparkles className="h-3.5 w-3.5 text-[#C9A35C]" />
                     Photo-to-Product Local Tags
                   </Button>
-                  <Button variant="outline" onClick={runOfflineVisualPreCheck} disabled={!imageDataUrl}>
+                  <Button variant="outline" onClick={runOfflineVisualPreCheck} disabled={!imageDataUrl} className="w-full">
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                     Offline Photo Quality Check
                   </Button>
@@ -649,7 +662,7 @@ if __name__ == "__main__":
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="overflow-hidden border-t-[3px] border-t-[#4F46E5]">
               <CardHeader>
                 <CardTitle>Detection Output</CardTitle>
                 <CardDescription>Advisory results — confirm physically</CardDescription>
@@ -663,11 +676,11 @@ if __name__ == "__main__":
                 )}
 
                 {predictions.length > 0 && (
-                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-2">
+                  <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-indigo-50/40 p-4 space-y-2 shadow-xs">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <p className="text-[10px] uppercase tracking-wider text-indigo-700 font-semibold">Final Matched Jewellery Type</p>
-                        <p className="text-xl font-bold text-slate-900 mt-0.5">{predictions[0].label}</p>
+                        <p className="text-[10px] uppercase tracking-wider text-indigo-700 font-bold">Final Matched Jewellery Type</p>
+                        <p className="text-2xl font-extrabold text-slate-900 mt-0.5 tracking-tight">{predictions[0].label}</p>
                       </div>
                       <Badge variant={predictions[0].confidence >= 0.55 ? "success" : "warning"} className="text-xs px-2.5 py-1">
                         {predictions[0].confidence >= 0.55 ? "Matched" : "Confirm Manually"} • {(predictions[0].confidence * 100).toFixed(1)}%

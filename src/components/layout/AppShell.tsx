@@ -46,6 +46,7 @@ import { AiAssistantDrawer } from "@/components/ai/AiAssistantDrawer";
 import { VoiceEntryModal } from "@/components/ai/VoiceEntryModal";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import { WelcomeSplash } from "@/components/layout/WelcomeSplash";
+import { GlobalCustomSelect } from "@/components/ui/GlobalCustomSelect";
 import { ALL_APP_TABS, DEFAULT_KARIGAR_TABS } from "@/lib/permissions/tabs";
 
 export interface ShellUser {
@@ -419,6 +420,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   return (
     <div className="flex bg-transparent min-h-screen">
       <WelcomeSplash companyName={user.companyName} userName={user.name} />
+      <GlobalCustomSelect />
       {/* Desktop Sidebar */}
       <aside className={`hidden lg:block shrink-0 transition-all duration-200 ${collapsed ? "w-16" : "w-62"}`}>
         <div className="top-0 sticky h-screen">{SidebarContent}</div>

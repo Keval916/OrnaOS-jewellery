@@ -265,49 +265,59 @@ export default function DesignsAndConceptStudioPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-          <Palette className="h-5 w-5 text-[#4F46E5]" />
-          Jewellery Design Catalogue &amp; AI Parametric CAD Studio (.STL)
-        </h1>
-        <p className="text-xs text-slate-500">
-          Describe exact dimensions &amp; style in a prompt to generate a rotatable 3D .STL base mesh, 2D millimeter blueprint, and alloy-density gold weight estimate.
-        </p>
+    <div className="space-y-6 animate-soft-in">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex items-start gap-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5B52F2] to-[#4338CA] text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)]">
+          <Palette className="h-5 w-5" />
+        </div>
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+            3D CAD &amp; Designs Studio (.STL)
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Describe exact dimensions &amp; style in a prompt to generate a rotatable 3D .STL base mesh, 2D millimeter blueprint &amp; gold weight estimate.
+          </p>
+        </div>
       </div>
 
-      <Card>
+      <Card className="overflow-hidden border-t-[3px] border-t-[#4F46E5]">
         <CardHeader>
-          <CardTitle className="flex items-center gap-1.5">
-            <Sparkles className="h-4 w-4 text-[#C9A35C]" />
+          <CardTitle className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FBF6EB] text-[#9A7127]">
+              <Sparkles className="h-4 w-4" />
+            </span>
             AI Prompt-to-Parametric CAD Generator
           </CardTitle>
           <CardDescription>
             Generates exact millimeter geometry (.STL + 2D Blueprint). Verify stone seats &amp; sprues in Rhino/MatrixGold before casting.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3 text-xs">
-          <div className="flex flex-wrap gap-1.5">
-            {SAMPLE_PROMPTS.map((sp, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setPrompt(sp.text)}
-                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-[#4F46E5] hover:bg-indigo-50 hover:text-[#4F46E5] cursor-pointer"
-              >
-                {sp.label}
-              </button>
-            ))}
+        <CardContent className="space-y-4 text-xs">
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold text-slate-500">Quick Sample Prompts:</p>
+            <div className="flex flex-wrap gap-1.5">
+              {SAMPLE_PROMPTS.map((sp, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setPrompt(sp.text)}
+                  className="rounded-full border border-slate-200/90 bg-slate-50/90 px-3 py-1.5 text-[11px] font-semibold text-slate-700 transition-all hover:border-indigo-300 hover:bg-indigo-50 hover:text-[#4338CA] cursor-pointer"
+                >
+                  {sp.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <Textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            rows={5}
+            rows={4}
+            className="bg-slate-50/50 text-xs leading-relaxed"
             placeholder="Paste any custom jewellery design prompt (e.g., 12 distinct 18K ladies' rings, bulleted design directions, 2–4g target weight, 4-column by 3-row grid, pure white background, no text)..."
           />
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <Button onClick={() => void generateMultiDesigns(0)} disabled={generating || !prompt.trim()}>
               <Box className="h-3.5 w-3.5" />
               {generating ? "Understanding Prompt & Generating 3D CAD..." : "Generate Designs from Prompt"}
@@ -331,7 +341,7 @@ export default function DesignsAndConceptStudioPage() {
             <select
               value={requestedCount}
               onChange={(e) => setRequestedCount(e.target.value)}
-              className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-800"
+              className="h-9.5 rounded-xl border border-slate-200/90 bg-white px-3 text-xs font-medium text-slate-800"
               title="Number of designs to generate"
             >
               <option value="AUTO">Auto Count (from Prompt)</option>
@@ -342,17 +352,17 @@ export default function DesignsAndConceptStudioPage() {
           </div>
 
           {collectionSpec && (
-            <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 px-3 py-2 text-[11px] text-slate-800 space-y-1">
+            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 px-4 py-3 text-[11px] text-slate-800 space-y-2 animate-soft-in">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-[#4F46E5]">AI Prompt Understood:</span>
-                <span>{collectionSpec.summary}</span>
+                <span className="font-bold text-[#4338CA]">AI Prompt Understood:</span>
+                <span className="font-medium text-slate-700">{collectionSpec.summary}</span>
               </div>
               {collectionSpec.directionsDetected.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-0.5">
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {collectionSpec.directionsDetected.map((dir, i) => (
                     <span
                       key={i}
-                      className="rounded-full bg-white border border-indigo-200 px-2 py-0.5 text-[10px] font-medium text-slate-700"
+                      className="rounded-full bg-white border border-indigo-200/80 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-700 shadow-2xs"
                     >
                       {i + 1}. {dir}
                     </span>

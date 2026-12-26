@@ -137,15 +137,19 @@ export default function ProductionKanbanBoardPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-          <Kanban className="h-5 w-5 text-[#4F46E5]" />
-          Visual Production Kanban Board (Drag &amp; Drop + Partial Quantity Split)
-        </h1>
-        <p className="text-xs text-slate-500">
-          Drag any job card from one stage to another (e.g., Casting → Filing) and choose exact quantity &amp; weights to move.
-        </p>
+    <div className="space-y-5 animate-soft-in">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex items-start gap-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5B52F2] to-[#4338CA] text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)]">
+          <Kanban className="h-5 w-5" />
+        </div>
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+            Visual Production Kanban Board
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Drag &amp; drop any job card between stages (e.g., Casting → Filing) and log exact quantity &amp; weights.
+          </p>
+        </div>
       </div>
 
       {restricted && (
@@ -184,15 +188,15 @@ export default function ProductionKanbanBoardPage() {
                 if (jc) openTransferModal(jc, st.stageKey);
                 setDraggingId(null);
               }}
-              className={`min-w-[272px] w-[272px] shrink-0 rounded-xl border p-3 space-y-2.5 min-h-[420px] transition-colors ${
+              className={`min-w-[280px] w-[280px] shrink-0 rounded-2xl border p-3 space-y-2.5 min-h-[440px] transition-all ${
                 isOver
-                  ? "border-[#4F46E5] bg-indigo-50/70 ring-2 ring-[#4F46E5]/30"
-                  : "border-slate-200 bg-slate-100/70"
+                  ? "border-[#4F46E5] bg-indigo-50/75 ring-2 ring-[#4F46E5]/25 shadow-md"
+                  : "border-slate-200/80 bg-slate-50/90 shadow-2xs"
               }`}
             >
-              <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-semibold text-slate-800 whitespace-nowrap">{st.stageName}</span>
-                <Badge variant="secondary">{cards.length}</Badge>
+              <div className="flex items-center justify-between px-1.5 pb-1.5 border-b border-slate-200/70">
+                <span className="text-xs font-bold text-slate-800 whitespace-nowrap">{st.stageName}</span>
+                <Badge variant={cards.length > 0 ? "default" : "secondary"}>{cards.length}</Badge>
               </div>
               <div className="space-y-2.5">
                 {cards.map((jc) => {

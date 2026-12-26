@@ -208,22 +208,38 @@ export default function AiControlCenterPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-[#4F46E5]" />
-            AI Control Center &amp; Automation Hub
-          </h1>
-          <p className="text-xs text-slate-500">
-            Monitor local AI models, approve pending drafts, review alerts, and configure background automations.
-          </p>
+    <div className="space-y-6 animate-soft-in">
+      {/* Clean Light Header Banner */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5B52F2] to-[#4338CA] text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)]">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+                AI Control Center &amp; Automation Hub
+              </h1>
+              <Badge variant={data.aiEnabled ? "success" : "secondary"}>
+                {data.aiEnabled && (
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  </span>
+                )}
+                {data.aiEnabled ? "Active" : "Paused"}
+              </Badge>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Monitor AI models, resolve anomalies, approve pending drafts &amp; configure background automations.
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2 text-xs">
             <Power className={`h-3.5 w-3.5 ${data.aiEnabled ? "text-emerald-600" : "text-slate-400"}`} />
-            <span className="font-medium">AI Features</span>
+            <span className="font-semibold text-slate-700">AI Features</span>
             <Switch
               checked={data.aiEnabled}
               onCheckedChange={(checked) => postAction({ action: "TOGGLE_AI", aiEnabled: checked })}
@@ -243,59 +259,87 @@ export default function AiControlCenterPage() {
       </div>
 
       {statusMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
-          {statusMsg}
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+          <span>{statusMsg}</span>
         </div>
       )}
 
       {/* Local AI Model Connection Status */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                <Cpu className="h-4 w-4 text-[#4F46E5]" /> Ollama Local AI
+        <Card className="overflow-hidden border-t-[3px] border-t-[#4F46E5] hover:shadow-[0_8px_22px_rgba(79,70,229,0.08)] transition-all">
+          <CardContent className="p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-[#4F46E5]">
+                  <Cpu className="h-4 w-4" />
+                </span>
+                Ollama Local AI
               </span>
               <Badge variant={data.models.ollama.reachable ? "success" : "warning"}>
-                {data.models.ollama.reachable ? "Connected" : "Offline / Fallback Active"}
+                {data.models.ollama.reachable ? "Connected" : "Fallback Active"}
               </Badge>
             </div>
-            <p className="text-[11px] text-slate-500">
-              Text: <code>{data.models.ollama.textModel}</code>{" "}
-              {data.models.ollama.textModelReady ? "✓" : "(not pulled)"}
-            </p>
-            <p className="text-[11px] text-slate-500">
-              Vision: <code>{data.models.ollama.visionModel}</code>{" "}
-              {data.models.ollama.visionModelReady ? "✓" : "(not pulled)"}
-            </p>
+            <div className="space-y-1 text-[11px] text-slate-600 rounded-xl bg-slate-50/80 border border-slate-100 p-2.5">
+              <p>
+                <span className="text-slate-500">Text:</span>{" "}
+                <code className="font-semibold text-slate-800">{data.models.ollama.textModel || "—"}</code>{" "}
+                <span className={data.models.ollama.textModelReady ? "text-emerald-600 font-semibold" : "text-amber-600"}>
+                  {data.models.ollama.textModelReady ? "✓ Ready" : "(fallback)"}
+                </span>
+              </p>
+              <p>
+                <span className="text-slate-500">Vision:</span>{" "}
+                <code className="font-semibold text-slate-800">{data.models.ollama.visionModel || "—"}</code>{" "}
+                <span className={data.models.ollama.visionModelReady ? "text-emerald-600 font-semibold" : "text-amber-600"}>
+                  {data.models.ollama.visionModelReady ? "✓ Ready" : "(fallback)"}
+                </span>
+              </p>
+            </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                <Mic className="h-4 w-4 text-[#4F46E5]" /> Whisper.cpp Voice
+        <Card className="overflow-hidden border-t-[3px] border-t-blue-500 hover:shadow-[0_8px_22px_rgba(37,99,235,0.08)] transition-all">
+          <CardContent className="p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                  <Mic className="h-4 w-4" />
+                </span>
+                Whisper.cpp Voice
               </span>
               <Badge variant={data.models.whisper.available ? "success" : "secondary"}>
-                {data.models.whisper.available ? "Binary Ready" : "Text/Browser Fallback"}
+                {data.models.whisper.available ? "Binary Ready" : "Browser Fallback"}
               </Badge>
             </div>
-            <p className="text-[11px] text-slate-500 truncate">Model: {data.models.whisper.modelPath}</p>
-            <p className="text-[11px] text-slate-500">Supports Gujarati, Hindi &amp; English extraction</p>
+            <div className="space-y-1 text-[11px] text-slate-600 rounded-xl bg-slate-50/80 border border-slate-100 p-2.5">
+              <p className="truncate"><span className="text-slate-500">Model:</span> <span className="font-medium text-slate-800">{data.models.whisper.modelPath || "Browser Speech"}</span></p>
+              <p className="text-slate-500">Gujarati, Hindi &amp; English extraction</p>
+            </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                <FileScan className="h-4 w-4 text-[#C9A35C]" /> Tesseract Local OCR
+        <Card className="overflow-hidden border-t-[3px] border-t-[#C89F53] hover:shadow-[0_8px_22px_rgba(200,159,83,0.12)] transition-all">
+          <CardContent className="p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FBF6EB] text-[#9A7127]">
+                  <FileScan className="h-4 w-4" />
+                </span>
+                Tesseract Local OCR
               </span>
-              <Badge variant="success">Ready</Badge>
+              <Badge variant="success">
+                <span className="relative flex h-2 w-2 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
+                Ready
+              </Badge>
             </div>
-            <p className="text-[11px] text-slate-500">{data.models.tesseract.engine}</p>
-            <p className="text-[11px] text-slate-500">Used for supplier bill &amp; job card scanning</p>
+            <div className="space-y-1 text-[11px] text-slate-600 rounded-xl bg-slate-50/80 border border-slate-100 p-2.5">
+              <p className="font-medium text-slate-800">{data.models.tesseract.engine}</p>
+              <p className="text-slate-500">Supplier bill &amp; job card scanning</p>
+            </div>
           </CardContent>
         </Card>
       </div>

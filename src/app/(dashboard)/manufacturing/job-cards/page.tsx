@@ -117,31 +117,35 @@ export default function JobCardsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <QrCode className="h-5 w-5 text-[#4F46E5]" />
-            Job Cards &amp; Scan-to-Complete Stage Verification
-          </h1>
-          <p className="text-xs text-slate-500">
-            Scan a job card barcode/QR, record incoming/outgoing/scrap weights, and auto-stock finished goods on completion.
-          </p>
+    <div className="space-y-6 animate-soft-in">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5B52F2] to-[#4338CA] text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)]">
+            <QrCode className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+              Job Cards &amp; Scan-to-Complete Stage Verification
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Scan a job card barcode/QR, record incoming/outgoing/scrap weights &amp; auto-stock finished goods on completion.
+            </p>
+          </div>
         </div>
       </div>
 
-      <Card>
-        <CardContent className="p-4">
-          <form onSubmit={handleScan} className="flex gap-2">
+      <Card className="overflow-hidden border-t-[3px] border-t-[#4F46E5]">
+        <CardContent className="p-4 sm:p-5">
+          <form onSubmit={handleScan} className="flex flex-wrap gap-2.5">
             <Input
               value={scanInput}
               onChange={(e) => setScanInput(e.target.value)}
               placeholder="Scan Job Card Barcode / QR (e.g. JC-202612-0001) + Enter..."
-              className="max-w-md font-mono"
+              className="max-w-md font-mono bg-slate-50/70"
             />
             <Button type="submit">Find Job Card</Button>
           </form>
-          {resultMsg && <p className="mt-2 text-xs text-[#4F46E5] font-medium">{resultMsg}</p>}
+          {resultMsg && <p className="mt-2.5 text-xs text-[#4338CA] font-semibold">{resultMsg}</p>}
         </CardContent>
       </Card>
 
@@ -153,8 +157,10 @@ export default function JobCardsPage() {
               key={jc.id}
               type="button"
               onClick={() => selectJobCard(jc)}
-              className={`w-full text-left rounded-xl border p-3.5 text-xs transition-colors cursor-pointer ${
-                selected?.id === jc.id ? "border-[#4F46E5] bg-indigo-50/40" : "border-slate-200 bg-white hover:bg-slate-50"
+              className={`w-full text-left rounded-2xl border p-4 text-xs transition-all cursor-pointer ${
+                selected?.id === jc.id
+                  ? "border-[#4F46E5] bg-indigo-50/50 shadow-[0_4px_14px_rgba(79,70,229,0.1)] ring-1 ring-indigo-200/70"
+                  : "border-slate-200/80 bg-white hover:border-indigo-200 hover:shadow-xs"
               }`}
             >
               <div className="flex items-center justify-between">
@@ -173,7 +179,7 @@ export default function JobCardsPage() {
         {/* Selected Job Card Detail & Stage Transition */}
         <div className="lg:col-span-7">
           {selected ? (
-            <Card>
+            <Card className="overflow-hidden border-t-[3px] border-t-[#C89F53]">
               <CardHeader className="flex flex-row items-start justify-between">
                 <div>
                   <CardTitle className="font-mono text-[#4F46E5]">{selected.jobCardNo}</CardTitle>

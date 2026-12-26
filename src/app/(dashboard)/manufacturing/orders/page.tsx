@@ -178,31 +178,35 @@ export default function ProductionOrdersPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-          <ClipboardList className="h-5 w-5 text-[#4F46E5]" />
-          Production Orders, Smart Planning &amp; Dispatch
-        </h1>
-        <p className="text-xs text-slate-500">
-          Deterministic material &amp; shortage calculation, karigar workload ranking, auto job cards, and dispatch tracking.
-        </p>
+    <div className="space-y-6 animate-soft-in">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex items-start gap-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5B52F2] to-[#4338CA] text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)]">
+          <ClipboardList className="h-5 w-5" />
+        </div>
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+            Production Orders, Smart Planning &amp; Dispatch
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Deterministic material &amp; shortage calculation, karigar workload ranking, auto job cards &amp; dispatch tracking.
+          </p>
+        </div>
       </div>
 
-      <Tabs defaultValue="orders">
-        <TabsList>
+      <Tabs defaultValue="orders" className="space-y-4">
+        <TabsList className="bg-white border border-slate-200/80 shadow-2xs p-1">
           <TabsTrigger value="orders">Production Orders ({orders.length})</TabsTrigger>
           <TabsTrigger value="dispatch">Dispatch Records ({dispatches.length})</TabsTrigger>
         </TabsList>
 
         {orderErr && (
-          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
             <strong>Cannot delete:</strong> {orderErr} Return/close the issued gold on its job card(s) first so your fine-metal ledger stays accurate.
           </div>
         )}
 
         <TabsContent value="orders" className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <Card className="lg:col-span-5">
+          <Card className="lg:col-span-5 overflow-hidden border-t-[3px] border-t-[#4F46E5]">
             <CardHeader className="flex flex-row items-start justify-between gap-2">
               <div>
                 <CardTitle>Create Production Order + Job Card</CardTitle>
@@ -213,52 +217,52 @@ export default function ProductionOrdersPage() {
               </Button>
             </CardHeader>
             <CardContent>
-              <form onSubmit={createOrder} className="space-y-2.5 text-xs">
+              <form onSubmit={createOrder} className="space-y-3 text-xs">
                 <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Order Title *" required />
-                <div className="grid grid-cols-3 gap-2">
-                  <select className="h-9 rounded-lg border border-slate-200 bg-white px-2" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <select className="h-9.5 rounded-xl border border-slate-200/90 bg-white px-2.5" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
                     {["Ring", "Necklace", "Bangle", "Earring", "Chain"].map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
-                  <select className="h-9 rounded-lg border border-slate-200 bg-white px-2" value={form.purityLabel} onChange={(e) => setForm({ ...form, purityLabel: e.target.value })}>
+                  <select className="h-9.5 rounded-xl border border-slate-200/90 bg-white px-2.5" value={form.purityLabel} onChange={(e) => setForm({ ...form, purityLabel: e.target.value })}>
                     {["22K (916)", "24K (999)", "18K (750)", "14K (585)"].map((p) => <option key={p} value={p}>{p}</option>)}
                   </select>
-                  <select className="h-9 rounded-lg border border-slate-200 bg-white px-2" value={form.orderSource} onChange={(e) => setForm({ ...form, orderSource: e.target.value as "STOCK" | "CUSTOMER_ORDER" | "WHOLESALE" })}>
+                  <select className="h-9.5 rounded-xl border border-slate-200/90 bg-white px-2.5" value={form.orderSource} onChange={(e) => setForm({ ...form, orderSource: e.target.value as "STOCK" | "CUSTOMER_ORDER" | "WHOLESALE" })}>
                     <option value="STOCK">Stock</option>
                     <option value="CUSTOMER_ORDER">Customer</option>
                     <option value="WHOLESALE">Wholesale</option>
                   </select>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-2.5">
                   <div>
-                    <label className="text-slate-600">Qty</label>
-                    <Input type="number" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />
+                    <label className="block font-medium text-slate-600 mb-1">Qty</label>
+                    <Input type="number" className="tabular-nums" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} required />
                   </div>
                   <div>
-                    <label className="text-slate-600">Piece Wt (g)</label>
-                    <Input type="number" step="0.001" value={form.targetPieceWtG} onChange={(e) => setForm({ ...form, targetPieceWtG: e.target.value })} required />
+                    <label className="block font-medium text-slate-600 mb-1">Piece Wt (g)</label>
+                    <Input type="number" step="0.001" className="tabular-nums" value={form.targetPieceWtG} onChange={(e) => setForm({ ...form, targetPieceWtG: e.target.value })} required />
                   </div>
                   <div>
-                    <label className="text-slate-600">Issue Gold (g)</label>
-                    <Input type="number" step="0.001" value={form.issueGoldG} onChange={(e) => setForm({ ...form, issueGoldG: e.target.value })} />
+                    <label className="block font-medium text-slate-600 mb-1">Issue Gold (g)</label>
+                    <Input type="number" step="0.001" className="tabular-nums" value={form.issueGoldG} onChange={(e) => setForm({ ...form, issueGoldG: e.target.value })} />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="text-slate-600">Assign Karigar</label>
-                    <select className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={form.karigarId} onChange={(e) => setForm({ ...form, karigarId: e.target.value })}>
+                    <label className="block font-medium text-slate-600 mb-1">Assign Karigar</label>
+                    <select className="h-9.5 w-full rounded-xl border border-slate-200/90 bg-white px-2.5" value={form.karigarId} onChange={(e) => setForm({ ...form, karigarId: e.target.value })}>
                       <option value="">Unassigned</option>
                       {karigars.map((k) => <option key={k.id} value={k.id}>{k.name} ({k.specialty})</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className="text-slate-600">Due Date</label>
-                    <Input type="date" className="mt-1" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} required />
+                    <label className="block font-medium text-slate-600 mb-1">Due Date</label>
+                    <Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} required />
                   </div>
                 </div>
 
-                <div className="rounded bg-slate-50 border border-slate-200 px-2.5 py-1.5 flex justify-between tabular-nums">
-                  <span>Live Metal Value ({form.purityLabel} @ ₹{ratesMap[form.purityLabel] ?? 7200}/g):</span>
-                  <span className="font-bold text-[#967332]">
+                <div className="rounded-xl bg-gradient-to-r from-[#FBF6EB] via-white to-[#FBF6EB] border border-[#C89F53]/35 px-3.5 py-2.5 flex justify-between items-center tabular-nums">
+                  <span className="font-medium text-slate-700">Live Metal Value ({form.purityLabel} @ ₹{ratesMap[form.purityLabel] ?? 7200}/g):</span>
+                  <span className="font-extrabold text-[#8E6822] text-sm">
                     ₹{Math.round(Number(form.issueGoldG || 0) * (ratesMap[form.purityLabel] ?? 7200)).toLocaleString("en-IN")}
                   </span>
                 </div>
@@ -293,14 +297,14 @@ export default function ProductionOrdersPage() {
             </CardContent>
           </Card>
 
-          <Card className="lg:col-span-7">
-            <CardHeader><CardTitle>Production Orders</CardTitle></CardHeader>
+          <Card className="lg:col-span-7 overflow-hidden border-t-[3px] border-t-[#C89F53]">
+            <CardHeader><CardTitle>Production Orders ({orders.length})</CardTitle></CardHeader>
             <CardContent className="space-y-2.5 text-xs">
               {orders.map((o) => {
                 const liveRate = ratesMap[o.purityLabel] ?? 7200;
                 const liveVal = Math.round(Number(o.totalGoldReqG) * liveRate);
                 return (
-                  <div key={o.id} className="rounded-lg border border-slate-200 p-3 space-y-1.5">
+                  <div key={o.id} className="rounded-xl border border-slate-200/80 bg-white p-3.5 space-y-2 hover:border-indigo-200 hover:shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono font-semibold text-[#4F46E5]">{o.orderNo} — {o.title}</span>
                       <div className="flex items-center gap-1.5">

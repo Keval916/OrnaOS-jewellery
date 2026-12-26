@@ -277,16 +277,20 @@ export default function StoneStorePage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Gem className="h-5 w-5 text-[#4F46E5]" />
-            Stone Store &amp; Diamond Ledger
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Individual certified stone records with append-only movement log, job-card issue by Stone ID, missing report &amp; wholesaler debit notes.
-          </p>
+    <div className="space-y-6 animate-soft-in">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#D2AB62] to-[#B68938] text-white shadow-[0_4px_12px_rgba(200,159,83,0.3)]">
+            <Gem className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+              Stone Store &amp; Diamond Ledger
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Individual certified stone records with append-only movement log, job-card issue by Stone ID, missing report &amp; wholesaler debit notes.
+            </p>
+          </div>
         </div>
         <Button onClick={() => setInwardOpen(true)} size="sm">
           <Plus className="h-4 w-4" />
@@ -307,55 +311,55 @@ export default function StoneStorePage() {
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] text-slate-500">Available In Stock</p>
-            <p className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">{summary?.statusCounts.IN_STOCK ?? 0}</p>
-            <p className="text-[10px] text-slate-400">Ready for finder &amp; jobs</p>
+      {/* Elevated KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <Card className="overflow-hidden border-t-[3px] border-t-emerald-500 hover:shadow-[0_8px_22px_rgba(16,185,129,0.1)] transition-all">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">In Stock</p>
+            <p className="text-2xl font-extrabold text-emerald-700 mt-2 tabular-nums tracking-tight">{summary?.statusCounts.IN_STOCK ?? 0}</p>
+            <p className="text-[10.5px] text-slate-400 mt-1">Ready for finder &amp; jobs</p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] text-slate-500">With Karigar</p>
-            <p className="text-2xl font-bold text-[#4F46E5] mt-1 tabular-nums">{summary?.statusCounts.WITH_KARIGAR ?? 0}</p>
-            <p className="text-[10px] text-slate-400">Issued by Stone ID</p>
+        <Card className="overflow-hidden border-t-[3px] border-t-[#4F46E5] hover:shadow-[0_8px_22px_rgba(79,70,229,0.09)] transition-all">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">With Karigar</p>
+            <p className="text-2xl font-extrabold text-[#4F46E5] mt-2 tabular-nums tracking-tight">{summary?.statusCounts.WITH_KARIGAR ?? 0}</p>
+            <p className="text-[10.5px] text-slate-400 mt-1">Issued by Stone ID</p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] text-slate-500">On Memo</p>
-            <p className="text-2xl font-bold text-amber-600 mt-1 tabular-nums">{summary?.statusCounts.ON_MEMO ?? 0}</p>
-            <p className="text-[10px] text-slate-400">Hidden from finder</p>
+        <Card className="overflow-hidden border-t-[3px] border-t-amber-500 hover:shadow-[0_8px_22px_rgba(245,158,11,0.1)] transition-all">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">On Memo</p>
+            <p className="text-2xl font-extrabold text-amber-600 mt-2 tabular-nums tracking-tight">{summary?.statusCounts.ON_MEMO ?? 0}</p>
+            <p className="text-[10.5px] text-slate-400 mt-1">Hidden from finder</p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] text-slate-500">Active Carat Weight</p>
-            <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{summary?.activeCarat ?? "0.0000"} ct</p>
-            <p className="text-[10px] text-slate-400">Stock + Memo + Karigar</p>
+        <Card className="overflow-hidden border-t-[3px] border-t-slate-500 hover:shadow-[0_8px_22px_rgba(15,23,42,0.06)] transition-all">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Active Carat</p>
+            <p className="text-2xl font-extrabold text-slate-900 mt-2 tabular-nums tracking-tight">{summary?.activeCarat ?? "0.0000"} <span className="text-sm font-semibold text-slate-500">ct</span></p>
+            <p className="text-[10.5px] text-slate-400 mt-1">Stock + Memo + Karigar</p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] text-slate-500 flex items-center gap-1">
-              <Scale className="h-3 w-3 text-[#C9A35C]" /> Weighted Avg / ct
+        <Card className="overflow-hidden border-t-[3px] border-t-[#C89F53] hover:shadow-[0_8px_22px_rgba(200,159,83,0.12)] transition-all">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1">
+              <Scale className="h-3 w-3 text-[#C89F53]" /> Avg / ct
             </p>
-            <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
+            <p className="text-xl font-extrabold text-slate-900 mt-2 tabular-nums tracking-tight">
               ₹{Number(summary?.weightedAvgCostPerCarat ?? 0).toLocaleString("en-IN")}
             </p>
-            <p className="text-[10px] text-slate-400">
-              Total cost ₹{Number(summary?.activeCostINR ?? 0).toLocaleString("en-IN")}
+            <p className="text-[10.5px] text-slate-400 mt-1 tabular-nums">
+              Total ₹{Number(summary?.activeCostINR ?? 0).toLocaleString("en-IN")}
             </p>
           </CardContent>
         </Card>
       </div>
 
       <Tabs defaultValue="inventory" className="space-y-4">
-        <TabsList>
+        <TabsList className="bg-white border border-slate-200/80 shadow-2xs p-1">
           <TabsTrigger value="inventory">Stone Inventory ({stones.length})</TabsTrigger>
-          <TabsTrigger value="missing" className="text-red-700">
+          <TabsTrigger value="missing" className="data-[state=active]:text-red-700">
             Missing Report ({missingReport.length})
           </TabsTrigger>
           <TabsTrigger value="movements">
@@ -363,17 +367,17 @@ export default function StoneStorePage() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="inventory" className="space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <TabsContent value="inventory" className="space-y-3.5">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-2xs">
             {["ALL", "IN_STOCK", "ON_MEMO", "WITH_KARIGAR", "SET", "RETURNED", "SOLD", "LOST"].map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`rounded-full border px-3 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
+                className={`rounded-full px-3.5 py-1.5 text-[11px] font-semibold cursor-pointer transition-all duration-150 ${
                   statusFilter === st
-                    ? "bg-[#4F46E5] text-white border-[#4F46E5]"
-                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                    ? "bg-[#4F46E5] text-white shadow-[0_2px_8px_rgba(79,70,229,0.28)]"
+                    : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900"
                 }`}
               >
                 {st.replace("_", " ")} {st !== "ALL" && summary?.statusCounts[st] ? `(${summary.statusCounts[st]})` : ""}
@@ -381,7 +385,7 @@ export default function StoneStorePage() {
             ))}
           </div>
 
-          <Card>
+          <Card className="overflow-hidden border border-slate-200/80">
             <CardContent className="p-0 overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">

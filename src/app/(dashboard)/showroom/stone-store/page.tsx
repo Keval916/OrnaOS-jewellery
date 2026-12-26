@@ -231,33 +231,37 @@ export default function StoneStorePage() {
   }
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap justify-between items-start gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 font-bold text-slate-900 text-xl">
-            <Gem className="w-5 h-5 text-[#C9A35C]" /> Stone Store
-          </h1>
-          <p className="mt-1 text-slate-500 text-sm">Individually tagged stones, certificates, locations, and a traceable movement history.</p>
+    <div className="space-y-6 animate-soft-in">
+      <header className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex flex-wrap justify-between items-center gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#D2AB62] to-[#B68938] text-white shadow-[0_4px_12px_rgba(200,159,83,0.3)]">
+            <Gem className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="font-bold text-slate-900 text-xl sm:text-2xl tracking-[-0.02em]">Stone Store</h1>
+            <p className="mt-0.5 text-slate-500 text-xs">Individually tagged stones, certificates, locations &amp; traceable movement history.</p>
+          </div>
         </div>
-        <Button variant="outline" onClick={() => void load()} disabled={loading}>
-          <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
+        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
         </Button>
       </header>
 
-      {error && <div role="alert" className="bg-red-50 px-4 py-3 border border-red-200 rounded-lg text-red-700 text-sm">{error}</div>}
-      {message && <div role="status" className="bg-emerald-50 px-4 py-3 border border-emerald-200 rounded-lg text-emerald-700 text-sm">{message}</div>}
+      {error && <div role="alert" className="bg-red-50 px-4 py-3 border border-red-200 rounded-xl text-red-700 text-xs font-medium">{error}</div>}
+      {message && <div role="status" className="bg-emerald-50 px-4 py-3 border border-emerald-200 rounded-xl text-emerald-700 text-xs font-medium">{message}</div>}
 
-      <div className="gap-3 grid sm:grid-cols-2 xl:grid-cols-4">
+      <div className="gap-4 grid grid-cols-2 xl:grid-cols-4">
         {[
-          { label: "In stock", count: summary.stock, tone: "text-emerald-700" },
-          { label: "On memo", count: summary.memo, tone: "text-amber-700" },
-          { label: "With workshop", count: summary.workshop, tone: "text-indigo-700" },
-          { label: "Missing / lost", count: summary.missing, tone: "text-red-700" },
+          { label: "In Stock", count: summary.stock, tone: "text-emerald-700", bar: "border-t-emerald-500", sub: "Available for finder & jobs" },
+          { label: "On Memo", count: summary.memo, tone: "text-amber-700", bar: "border-t-amber-500", sub: "Out on customer/dealer memo" },
+          { label: "With Workshop", count: summary.workshop, tone: "text-[#4F46E5]", bar: "border-t-[#4F46E5]", sub: "Issued to active job cards" },
+          { label: "Missing / Lost", count: summary.missing, tone: "text-red-600", bar: "border-t-red-500", sub: "Needs review / recovery" },
         ].map((item) => (
-          <Card key={item.label}>
-            <CardContent className="flex justify-between items-center p-4">
-              <span className="text-slate-500 text-sm">{item.label}</span>
-              <span className={`text-2xl font-bold tabular-nums ${item.tone}`}>{item.count}</span>
+          <Card key={item.label} className={`overflow-hidden border-t-[3px] ${item.bar} hover:shadow-[0_8px_22px_rgba(15,23,42,0.06)] transition-all`}>
+            <CardContent className="p-5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{item.label}</p>
+              <p className={`mt-2 text-3xl font-extrabold tabular-nums tracking-tight ${item.tone}`}>{item.count}</p>
+              <p className="mt-1 text-[11px] text-slate-400">{item.sub}</p>
             </CardContent>
           </Card>
         ))}
@@ -265,7 +269,14 @@ export default function StoneStorePage() {
 
       <div className="gap-4 grid xl:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2"><PackagePlus className="w-4 h-4" /> Receive and tag a stone</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FBF6EB] text-[#9A7127]">
+                <PackagePlus className="w-4 h-4" />
+              </span>
+              Receive and Tag a Stone
+            </CardTitle>
+          </CardHeader>
           <CardContent>
             <form className="gap-3 grid sm:grid-cols-2" onSubmit={(event) => {
               event.preventDefault();
@@ -281,12 +292,12 @@ export default function StoneStorePage() {
                 <Input required maxLength={40} value={receipt.stoneNo} onChange={(e) => setReceipt({ ...receipt, stoneNo: e.target.value })} placeholder="e.g. ST-0001" />
               </label>
               <label className="space-y-1 font-medium text-slate-600 text-xs">Intake source *
-                <select required className="bg-white px-2 border border-slate-200 rounded-lg w-full h-9 text-sm" value={receipt.sourceType} onChange={(e) => setReceipt({ ...receipt, sourceType: e.target.value, customerId: e.target.value === "CUSTOMER" ? receipt.customerId : "" })}>
+                <select required className="bg-white px-3 border border-slate-200/90 rounded-xl w-full h-9.5 text-sm text-slate-900" value={receipt.sourceType} onChange={(e) => setReceipt({ ...receipt, sourceType: e.target.value, customerId: e.target.value === "CUSTOMER" ? receipt.customerId : "" })}>
                   <option value="PURCHASE">Purchase</option><option value="MEMO">Received on memo</option><option value="CUSTOMER">Customer-owned stone</option><option value="OPENING_BALANCE">Opening stock</option>
                 </select>
               </label>
               <label className="space-y-1 font-medium text-slate-600 text-xs">Stone type
-                <select className="bg-white px-2 border border-slate-200 rounded-lg w-full h-9 text-sm" value={receipt.stoneType} onChange={(e) => setReceipt({ ...receipt, stoneType: e.target.value })}>
+                <select className="bg-white px-3 border border-slate-200/90 rounded-xl w-full h-9.5 text-sm text-slate-900" value={receipt.stoneType} onChange={(e) => setReceipt({ ...receipt, stoneType: e.target.value })}>
                   <option value="DIAMOND">Diamond</option><option value="GEMSTONE">Gemstone</option><option value="OTHER">Other</option>
                 </select>
               </label>

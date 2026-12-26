@@ -56,13 +56,19 @@ export default function RawMaterialsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-          <Package className="h-5 w-5 text-[#C9A35C]" />
-          Raw Gold, Materials &amp; Scrap Recovery
-        </h1>
-        <p className="text-xs text-slate-500">Track bullion bars, alloys, loose stones, and bench scrap recovery.</p>
+    <div className="space-y-6 animate-soft-in">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex items-start gap-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#D2AB62] to-[#B68938] text-white shadow-[0_4px_12px_rgba(200,159,83,0.3)]">
+          <Package className="h-5 w-5" />
+        </div>
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+            Raw Gold, Materials &amp; Scrap Recovery
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Track bullion bars, alloys, loose stones &amp; bench scrap recovery in real time.
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

@@ -221,16 +221,20 @@ export default function KarigarsPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Scale className="h-5 w-5 text-[#C9A35C]" />
-            Karigar Directory &amp; Metal Ledger
-          </h1>
-          <p className="text-xs text-slate-500">
-            Manage karigar list by work type (Making, Setting, Casting, Polishing, etc.) with Aadhaar, KYC, address &amp; gold balance.
-          </p>
+    <div className="space-y-6 animate-soft-in">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#D2AB62] to-[#B68938] text-white shadow-[0_4px_12px_rgba(200,159,83,0.3)]">
+            <Scale className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+              Karigar Directory &amp; Metal Ledger
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Manage karigar list by work type (Making, Setting, Casting, Polishing) with Aadhaar, KYC, address &amp; fine gold balance.
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setVoiceAddOpen(true)} size="sm">
@@ -252,34 +256,34 @@ export default function KarigarsPage() {
         </div>
       )}
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v === "ledger" ? "ledger" : "list")}>
-        <TabsList>
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v === "ledger" ? "ledger" : "list")} className="space-y-4">
+        <TabsList className="bg-white border border-slate-200/80 shadow-2xs p-1">
           <TabsTrigger value="list">Karigar List ({filteredKarigars.length})</TabsTrigger>
           <TabsTrigger value="ledger">Issue / Return &amp; Metal Ledger ({ledger.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="list" className="space-y-4">
-          {/* Filter Bar */}
-          <div className="flex flex-wrap items-center gap-3">
+          {/* Clean Filter Bar Card */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-2xs">
             <div className="relative flex-1 min-w-[220px] max-w-sm">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search name, code, phone, Aadhaar, city..."
-                className="pl-8 h-9 text-xs"
+                className="pl-9 h-9 text-xs bg-slate-50/70"
               />
             </div>
 
             <div className="flex items-center gap-2 text-xs">
-              <span className="font-medium text-slate-600">Karigar Type:</span>
+              <span className="font-semibold text-slate-600">Karigar Type:</span>
               <select
                 value={typeFilter}
                 onChange={(e) => {
                   setTypeFilter(e.target.value);
                   void load(e.target.value);
                 }}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800"
+                className="h-9 rounded-xl border border-slate-200/90 bg-white px-3 text-xs font-medium text-slate-800"
               >
                 <option value="ALL">All Types</option>
                 {KARIGAR_TYPES.map((t) => (
@@ -292,7 +296,7 @@ export default function KarigarsPage() {
           </div>
 
           {/* Karigar List Table */}
-          <Card>
+          <Card className="overflow-hidden border border-slate-200/80">
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">

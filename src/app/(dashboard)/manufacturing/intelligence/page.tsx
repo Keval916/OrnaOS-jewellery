@@ -135,16 +135,20 @@ export default function GoldIntelligenceAndProfitPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Scale className="h-5 w-5 text-[#C9A35C]" />
-            Gold Reconciliation &amp; Production Profit Simulator
-          </h1>
-          <p className="text-xs text-slate-500">
-            Audit fine-gold custody across vault &amp; karigars, track overdue aging, and simulate order margins deterministically.
-          </p>
+    <div className="space-y-6 animate-soft-in">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#D2AB62] to-[#B68938] text-white shadow-[0_4px_12px_rgba(200,159,83,0.3)]">
+            <Scale className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+              Gold Reconciliation &amp; Production Profit Simulator
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Audit fine-gold custody across vault &amp; karigars, track overdue aging &amp; simulate order margins deterministically.
+            </p>
+          </div>
         </div>
         <div className="flex gap-2 no-print">
           <Button size="sm" variant="outline" onClick={() => void loadRecon()}>
@@ -156,8 +160,8 @@ export default function GoldIntelligenceAndProfitPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="reconciliation">
-        <TabsList>
+      <Tabs defaultValue="reconciliation" className="space-y-4">
+        <TabsList className="bg-white border border-slate-200/80 shadow-2xs p-1">
           <TabsTrigger value="reconciliation">Gold Accountability &amp; Karigar Aging</TabsTrigger>
           <TabsTrigger value="simulator">Order Profit Simulator (Company vs Customer Gold)</TabsTrigger>
         </TabsList>
@@ -168,45 +172,44 @@ export default function GoldIntelligenceAndProfitPage() {
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Card>
-                  <CardContent className="p-4">
-                    <span className="text-xs text-slate-500">Total Pending Fine Gold (Karigars)</span>
-                    <p className="mt-1 text-2xl font-bold text-[#967332] tabular-nums">
+                <Card className="overflow-hidden border-t-[3px] border-t-[#C89F53] hover:shadow-[0_8px_22px_rgba(200,159,83,0.12)] transition-all">
+                  <CardContent className="p-5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Total Pending Fine Gold (Karigars)</span>
+                    <p className="mt-2 text-2xl font-extrabold text-[#9A7127] tabular-nums tracking-tight">
                       {Number(recon.totalPendingKarigarFineG).toFixed(4)} g
                     </p>
-                    <p className="text-[11px] text-slate-500">Authoritative ledger balance</p>
+                    <p className="text-[11px] text-slate-500 mt-1">Authoritative ledger balance</p>
                   </CardContent>
                 </Card>
-                <Card>
-                  <CardContent className="p-4">
-                    <span className="text-xs text-slate-500">Estimated Exposure (24K Ref)</span>
-                    <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
+                <Card className="overflow-hidden border-t-[3px] border-t-[#4F46E5] hover:shadow-[0_8px_22px_rgba(79,70,229,0.09)] transition-all">
+                  <CardContent className="p-5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Estimated Exposure (24K Ref)</span>
+                    <p className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">
                       ₹{Math.round(Number(recon.totalExposureINR)).toLocaleString("en-IN")}
                     </p>
-                    <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                    <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1">
                       <TrendingUp className="h-3 w-3 text-[#C9A35C]" /> @ ₹{Number(recon.referenceRate24kPerGram).toLocaleString("en-IN")}/g
                     </p>
                   </CardContent>
                 </Card>
-                <Card>
-                  <CardContent className="p-4">
-                    <span className="text-xs text-slate-500">Karigars with Overdue Jobs</span>
-                    <p className="mt-1 text-2xl font-bold text-amber-600 tabular-nums">
+                <Card className="overflow-hidden border-t-[3px] border-t-amber-500 hover:shadow-[0_8px_22px_rgba(245,158,11,0.1)] transition-all">
+                  <CardContent className="p-5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Karigars with Overdue Jobs</span>
+                    <p className="mt-2 text-2xl font-extrabold text-amber-600 tabular-nums tracking-tight">
                       {recon.karigars.filter((k) => k.overdueJobsCount > 0).length}
                     </p>
-                    <p className="text-[11px] text-slate-500">Require physical follow-up</p>
+                    <p className="text-[11px] text-slate-500 mt-1">Require physical follow-up</p>
                   </CardContent>
                 </Card>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <Card className="lg:col-span-2">
+                <Card className="lg:col-span-2 overflow-hidden border border-slate-200/80">
                   <CardHeader>
                     <CardTitle>Karigar Aging &amp; Outstanding Gold Statement</CardTitle>
                     <CardDescription>Verified balances and active overdue job cards</CardDescription>
                   </CardHeader>
-                  <CardContent>
-                    <div className="overflow-x-auto">
+                  <CardContent className="p-0 overflow-x-auto">
                       <table className="w-full text-xs text-left">
                         <thead className="border-b border-slate-200 text-slate-500">
                           <tr>
@@ -255,11 +258,10 @@ export default function GoldIntelligenceAndProfitPage() {
                           ))}
                         </tbody>
                       </table>
-                    </div>
                   </CardContent>
                 </Card>
 
-                <Card>
+                <Card className="overflow-hidden border-t-[3px] border-t-[#C89F53]">
                   <CardHeader>
                     <CardTitle>Custody by Ledger Scope</CardTitle>
                     <CardDescription>Fine gold (g) across accounts</CardDescription>

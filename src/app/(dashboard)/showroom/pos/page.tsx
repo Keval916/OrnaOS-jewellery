@@ -303,47 +303,64 @@ export default function PosBillingPage() {
   const step3Done = step1Done && grandTotal.gt(0);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <ShoppingBag className="h-5 w-5 text-[#4F46E5]" />
-            Fast POS Billing
-          </h1>
-          <p className="text-xs text-slate-500">
-            Simple 4-step showroom checkout • Shortcut: <kbd className="rounded bg-slate-200 px-1">F2</kbd> focus barcode scanner
-          </p>
+    <div className="space-y-5 animate-soft-in">
+      {/* Clean Light Header Banner */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_16px_rgba(15,23,42,0.03)]">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5B52F2] to-[#4338CA] text-white shadow-[0_4px_12px_rgba(79,70,229,0.25)]">
+            <ShoppingBag className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-slate-900">
+                Fast POS Billing
+              </h1>
+              <Badge variant="success">
+                <span className="relative flex h-2 w-2 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
+                Live GST Ready
+              </Badge>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Fast 4-step showroom checkout • Press <kbd className="rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">F2</kbd> to focus barcode scanner
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant="gold">HSN 7113 • CGST/SGST Auto</Badge>
         </div>
       </div>
 
       {/* Live 4-Step Visual Progress Bar */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-        <div className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${step1Done ? "border-emerald-200 bg-emerald-50/70" : "border-indigo-200 bg-indigo-50/60"}`}>
-          <span className={`h-6 w-6 shrink-0 rounded-full font-bold flex items-center justify-center text-[11px] text-white ${step1Done ? "bg-emerald-600" : "bg-[#4F46E5]"}`}>1</span>
-          <div>
-            <p className="font-semibold text-slate-900">Add Jewellery</p>
-            <p className="text-[10px] text-slate-600">{step1Done ? `${cart.length} item(s) added` : "Scan tag or click below"}</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className={`rounded-2xl border p-3.5 flex items-center gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all ${step1Done ? "border-emerald-200 bg-emerald-50/70" : "border-indigo-200 bg-indigo-50/70 ring-1 ring-indigo-200/60"}`}>
+          <span className={`h-7 w-7 shrink-0 rounded-full font-bold flex items-center justify-center text-xs text-white shadow-xs ${step1Done ? "bg-emerald-600" : "bg-[#4F46E5]"}`}>{step1Done ? "✓" : "1"}</span>
+          <div className="min-w-0">
+            <p className="font-bold text-slate-900 truncate">Add Jewellery</p>
+            <p className="text-[11px] text-slate-600 truncate">{step1Done ? `${cart.length} item(s) added` : "Scan tag or click below"}</p>
           </div>
         </div>
-        <div className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${step2Done ? "border-emerald-200 bg-emerald-50/70" : "border-slate-200 bg-white"}`}>
-          <span className={`h-6 w-6 shrink-0 rounded-full font-bold flex items-center justify-center text-[11px] text-white ${step2Done ? "bg-emerald-600" : "bg-slate-400"}`}>2</span>
-          <div>
-            <p className="font-semibold text-slate-900">Customer &amp; Exchange</p>
-            <p className="text-[10px] text-slate-600">{useOldGold ? "Old gold applied" : customerId ? "Customer selected" : "Optional walk-in"}</p>
+        <div className={`rounded-2xl border p-3.5 flex items-center gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all ${step2Done ? "border-emerald-200 bg-emerald-50/70" : "border-slate-200/80 bg-white"}`}>
+          <span className={`h-7 w-7 shrink-0 rounded-full font-bold flex items-center justify-center text-xs text-white shadow-xs ${step2Done ? "bg-emerald-600" : "bg-slate-400"}`}>{step2Done ? "✓" : "2"}</span>
+          <div className="min-w-0">
+            <p className="font-bold text-slate-900 truncate">Customer &amp; Exchange</p>
+            <p className="text-[11px] text-slate-600 truncate">{useOldGold ? "Old gold applied" : customerId ? "Customer selected" : "Optional walk-in"}</p>
           </div>
         </div>
-        <div className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${step3Done ? "border-emerald-200 bg-emerald-50/70" : "border-slate-200 bg-white"}`}>
-          <span className={`h-6 w-6 shrink-0 rounded-full font-bold flex items-center justify-center text-[11px] text-white ${step3Done ? "bg-emerald-600" : "bg-slate-400"}`}>3</span>
-          <div>
-            <p className="font-semibold text-slate-900">Check Bill &amp; GST</p>
-            <p className="text-[10px] text-slate-600">{step3Done ? `Total ₹${Number(grandTotal.toFixed(2)).toLocaleString("en-IN")}` : "Auto-calculated"}</p>
+        <div className={`rounded-2xl border p-3.5 flex items-center gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all ${step3Done ? "border-emerald-200 bg-emerald-50/70" : "border-slate-200/80 bg-white"}`}>
+          <span className={`h-7 w-7 shrink-0 rounded-full font-bold flex items-center justify-center text-xs text-white shadow-xs ${step3Done ? "bg-emerald-600" : "bg-slate-400"}`}>{step3Done ? "✓" : "3"}</span>
+          <div className="min-w-0">
+            <p className="font-bold text-slate-900 truncate">Check Bill &amp; GST</p>
+            <p className="text-[11px] text-slate-600 truncate tabular-nums">{step3Done ? `Total ₹${Number(grandTotal.toFixed(2)).toLocaleString("en-IN")}` : "Auto-calculated"}</p>
           </div>
         </div>
-        <div className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${lastInvoice ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-white"}`}>
-          <span className={`h-6 w-6 shrink-0 rounded-full font-bold flex items-center justify-center text-[11px] text-white ${lastInvoice ? "bg-emerald-600" : "bg-slate-400"}`}>4</span>
-          <div>
-            <p className="font-semibold text-slate-900">Pay &amp; Print PDF</p>
-            <p className="text-[10px] text-slate-600">{lastInvoice ? `Saved ${lastInvoice.invoiceNo}` : "Cash / UPI / Card"}</p>
+        <div className={`rounded-2xl border p-3.5 flex items-center gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all ${lastInvoice ? "border-emerald-300 bg-emerald-50" : "border-slate-200/80 bg-white"}`}>
+          <span className={`h-7 w-7 shrink-0 rounded-full font-bold flex items-center justify-center text-xs text-white shadow-xs ${lastInvoice ? "bg-emerald-600" : "bg-slate-400"}`}>{lastInvoice ? "✓" : "4"}</span>
+          <div className="min-w-0">
+            <p className="font-bold text-slate-900 truncate">Pay &amp; Print PDF</p>
+            <p className="text-[11px] text-slate-600 truncate">{lastInvoice ? `Saved ${lastInvoice.invoiceNo}` : "Cash / UPI / Card"}</p>
           </div>
         </div>
       </div>
@@ -395,13 +412,13 @@ export default function PosBillingPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left: STEP 1 — Scanner + Quick Catalogue */}
         <div className="lg:col-span-7 space-y-4">
-          <Card className="border-indigo-100">
+          <Card className="overflow-hidden border-t-[3px] border-t-[#4F46E5]">
             <CardHeader className="pb-2 flex flex-row items-center justify-between">
               <div className="flex items-center gap-2">
-                <Badge className="bg-[#4F46E5] text-white">STEP 1</Badge>
+                <Badge className="bg-[#4F46E5] text-white border-transparent">STEP 1</Badge>
                 <CardTitle className="text-sm">Scan Tag or Type Jewellery Code</CardTitle>
               </div>
-              <span className="text-[11px] text-slate-400">USB scanner ready</span>
+              <span className="text-[11px] font-medium text-slate-400">USB scanner ready</span>
             </CardHeader>
             <CardContent className="pt-1">
               <form onSubmit={handleScanSubmit} className="flex gap-2">

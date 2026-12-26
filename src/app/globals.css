@@ -82,14 +82,27 @@ table tr {
   transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
-/* Clean native select styling to match modern inputs */
+/* Clean modern custom-styled select dropdown across ALL 38 menus */
 select {
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 15px 15px;
+  padding-right: 2.25rem !important;
+  border-radius: 0.75rem;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+select:hover {
+  border-color: #cbd5e1;
 }
 select:focus-visible {
   outline: none;
   border-color: #4f46e5;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
 }
 
 /* Subtle refined animation for tab panels & cards */
