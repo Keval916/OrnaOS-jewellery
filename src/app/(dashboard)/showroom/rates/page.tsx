@@ -162,32 +162,38 @@ export default function RatesPage() {
       </div>
 
       {/* Live Ahmedabad Bullion Reference Card */}
-      <Card className="border-[#C9A35C]/40 bg-amber-50/20">
-        <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
+      <Card className="border-[#C9A35C]/40 bg-gradient-to-r from-[#FBF6EB] via-white to-[#FBF6EB] shadow-[0_2px_12px_rgba(200,159,83,0.08)]">
+        <CardContent className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant="gold">Ahmedabad Live Bullion Reference</Badge>
               {liveFeed?.ok ? (
-                <Badge variant="success">Live Feed Connected</Badge>
+                <Badge variant="success">
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  </span>
+                  Live Feed Connected
+                </Badge>
               ) : (
                 <Badge variant="secondary">Checking / Offline</Badge>
               )}
               {liveFeed?.xauUsdSpot && (
-                <span className="text-[11px] text-slate-500">Spot XAU: ${liveFeed.xauUsdSpot}/oz</span>
+                <span className="text-[11px] font-medium text-slate-500 tabular-nums">Spot XAU: ${liveFeed.xauUsdSpot}/oz</span>
               )}
             </div>
             {liveFeed?.ok ? (
-              <p className="text-slate-700 tabular-nums">
-                24K: <b>₹{liveFeed.gold24kPerGram?.toLocaleString("en-IN")}/g</b> • 22K:{" "}
-                <b>₹{liveFeed.gold22kPerGram?.toLocaleString("en-IN")}/g</b> • 18K:{" "}
-                <b>₹{liveFeed.gold18kPerGram?.toLocaleString("en-IN")}/g</b>
+              <p className="text-slate-700 tabular-nums text-[12.5px]">
+                24K: <b className="text-slate-900">₹{liveFeed.gold24kPerGram?.toLocaleString("en-IN")}/g</b> • 22K:{" "}
+                <b className="text-slate-900">₹{liveFeed.gold22kPerGram?.toLocaleString("en-IN")}/g</b> • 18K:{" "}
+                <b className="text-slate-900">₹{liveFeed.gold18kPerGram?.toLocaleString("en-IN")}/g</b>
                 {liveFeed.silverPerGram ? (
                   <>
                     {" "}
-                    • Silver 999: <b>₹{liveFeed.silverPerGram}/g</b>
+                    • Silver 999: <b className="text-slate-900">₹{liveFeed.silverPerGram}/g</b>
                   </>
                 ) : null}{" "}
-                <span className="text-slate-400">({liveFeed.source})</span>
+                <span className="text-[11px] text-slate-400">({liveFeed.source})</span>
               </p>
             ) : (
               <p className="text-slate-500">{syncMsg || "Click Fetch Live to check Ahmedabad market rates."}</p>
@@ -195,7 +201,7 @@ export default function RatesPage() {
             {syncMsg && liveFeed?.ok && <p className="text-emerald-700 font-medium">{syncMsg}</p>}
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
-            <Button size="sm" variant="outline" onClick={fetchAhmedabadPreview} disabled={syncingLive}>
+            <Button size="sm" variant="outline" onClick={fetchAhmedabadPreview} disabled={syncingLive} className="bg-white">
               <RefreshCw className={`h-3.5 w-3.5 ${syncingLive ? "animate-spin" : ""}`} /> Refresh Live
             </Button>
             <Button size="sm" variant="gold" onClick={applyAhmedabadLive} disabled={syncingLive}>
@@ -205,18 +211,63 @@ export default function RatesPage() {
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {latest.map((r) => (
-          <Card key={r.id}>
-            <CardContent className="p-3.5 text-xs">
-              <Badge variant="gold">{r.purityLabel}</Badge>
-              <p className="mt-2 text-lg font-bold text-slate-900 tabular-nums">
-                ₹{Number(r.ratePerGram).toLocaleString("en-IN")}
-              </p>
-              <p className="text-[11px] text-slate-400">per gram</p>
-            </CardContent>
-          </Card>
-        ))}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        {(() => {
+          const orderedLabels = ["24K (999)", "22K (916)", "18K (750)", "14K (585)", "Silver 999"];
+          const mapByLabel = new Map<string, RateRow>();
+          for (const item of latest) mapByLabel.set(item.purityLabel, item);
+
+          const cards: RateRow[] = [];
+          for (const lbl of orderedLabels) {
+            const existing = mapByLabel.get(lbl);
+            if (existing) {
+              cards.push(existing);
+            } else if (lbl === "Silver 999" && liveFeed?.silverPerGram) {
+              cards.push({
+                id: "live-silver-999",
+                metalType: "SILVER",
+                purityLabel: "Silver 999",
+                purityPct: "99.9",
+                ratePerGram: String(liveFeed.silverPerGram),
+                effectiveAt: new Date().toISOString(),
+                recordedBy: "Live Feed",
+                notes: liveFeed.source || null,
+              });
+            }
+          }
+          // Append any extra custom purities if present
+          for (const item of latest) {
+            if (!orderedLabels.includes(item.purityLabel)) cards.push(item);
+          }
+
+          return cards.map((r) => {
+            const isSilver = r.metalType === "SILVER" || r.purityLabel.toLowerCase().includes("silver");
+            const val = Number(r.ratePerGram);
+            return (
+              <Card
+                key={r.id}
+                className={`overflow-hidden border-t-[3px] hover:shadow-[0_8px_22px_rgba(15,23,42,0.06)] transition-all ${
+                  isSilver ? "border-t-slate-400" : "border-t-[#C89F53]"
+                }`}
+              >
+                <CardContent className="p-4 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant={isSilver ? "secondary" : "gold"}>{r.purityLabel}</Badge>
+                  </div>
+                  <p className="mt-3 text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">
+                    ₹{val.toLocaleString("en-IN")}
+                  </p>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                    <span>per gram</span>
+                    <span className="font-semibold text-slate-600 tabular-nums">
+                      10g: ₹{(val * 10).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          });
+        })()}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -229,11 +280,11 @@ export default function RatesPage() {
             <form onSubmit={saveRate} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-medium text-slate-700">Metal</label>
+                  <label className="block font-medium text-slate-600 mb-1">Metal</label>
                   <select
                     value={form.metalType}
                     onChange={(e) => setForm({ ...form, metalType: e.target.value as "GOLD" | "SILVER" | "PLATINUM" })}
-                    className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5"
+                    className="h-9.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 text-sm text-slate-900"
                   >
                     <option value="GOLD">Gold</option>
                     <option value="SILVER">Silver</option>
@@ -241,11 +292,11 @@ export default function RatesPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="font-medium text-slate-700">Purity</label>
+                  <label className="block font-medium text-slate-600 mb-1">Purity</label>
                   <select
                     value={form.purityLabel}
                     onChange={(e) => setForm({ ...form, purityLabel: e.target.value })}
-                    className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5"
+                    className="h-9.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 text-sm text-slate-900"
                   >
                     {["24K (999)", "22K (916)", "18K (750)", "14K (585)", "Silver 999", "Silver 925"].map((p) => (
                       <option key={p} value={p}>
@@ -257,17 +308,18 @@ export default function RatesPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-medium text-slate-700">Rate per Gram (₹)</label>
+                  <label className="block font-medium text-slate-600 mb-1">Rate per Gram (₹)</label>
                   <Input
                     type="number"
                     step="0.01"
+                    className="tabular-nums"
                     value={form.ratePerGram}
                     onChange={(e) => setForm({ ...form, ratePerGram: e.target.value })}
                     required
                   />
                 </div>
                 <div>
-                  <label className="font-medium text-slate-700">Notes</label>
+                  <label className="block font-medium text-slate-600 mb-1">Notes</label>
                   <Input
                     value={form.notes}
                     onChange={(e) => setForm({ ...form, notes: e.target.value })}
@@ -275,7 +327,7 @@ export default function RatesPage() {
                   />
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 pt-1">
                 <Button type="submit">Save New Rate</Button>
                 <Button type="button" variant="outline" onClick={syncFrom24k}>
                   Sync 22K / 18K / 14K from 24K
@@ -288,42 +340,46 @@ export default function RatesPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Calculator className="h-4 w-4 text-[#4F46E5]" />
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-[#4F46E5]">
+                <Calculator className="h-4 w-4" />
+              </span>
               Weight &amp; Purity Price Simulator
             </CardTitle>
             <CardDescription>Exact Decimal.js breakdown for customer quotation</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3 text-xs">
-            <div className="grid grid-cols-3 gap-2">
+          <CardContent className="space-y-3.5 text-xs">
+            <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="text-slate-600">Net Wt (g)</label>
-                <Input type="number" step="0.001" value={simWeight} onChange={(e) => setSimWeight(e.target.value)} />
+                <label className="block font-medium text-slate-600 mb-1">Net Wt (g)</label>
+                <Input type="number" step="0.001" className="tabular-nums" value={simWeight} onChange={(e) => setSimWeight(e.target.value)} />
               </div>
               <div>
-                <label className="text-slate-600">Making (₹/g)</label>
-                <Input type="number" value={simMaking} onChange={(e) => setSimMaking(e.target.value)} />
+                <label className="block font-medium text-slate-600 mb-1">Making (₹/g)</label>
+                <Input type="number" className="tabular-nums" value={simMaking} onChange={(e) => setSimMaking(e.target.value)} />
               </div>
               <div>
-                <label className="text-slate-600">Stone (₹)</label>
-                <Input type="number" value={simStone} onChange={(e) => setSimStone(e.target.value)} />
+                <label className="block font-medium text-slate-600 mb-1">Stone (₹)</label>
+                <Input type="number" className="tabular-nums" value={simStone} onChange={(e) => setSimStone(e.target.value)} />
               </div>
             </div>
-            <div className="rounded-lg bg-slate-50 p-3 space-y-1 tabular-nums">
-              <div className="flex justify-between">
-                <span>Metal Value ({form.purityLabel} @ ₹{activeRate}/g)</span>
-                <span>₹{sim.metalValue}</span>
+            <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white tabular-nums">
+              <div className="divide-y divide-slate-100">
+                <div className="flex justify-between px-3.5 py-2.5 text-slate-700">
+                  <span>Metal Value ({form.purityLabel} @ ₹{Number(activeRate).toLocaleString("en-IN")}/g)</span>
+                  <span className="font-semibold text-slate-900">₹{Number(sim.metalValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between px-3.5 py-2.5 text-slate-700">
+                  <span>Making + Stone</span>
+                  <span className="font-semibold text-slate-900">₹{(Number(sim.makingCharge) + Number(sim.stoneCharge)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between px-3.5 py-2.5 text-slate-700">
+                  <span>GST (3%)</span>
+                  <span className="font-semibold text-slate-900">₹{Number(sim.gstAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span>Making + Stone</span>
-                <span>₹{(Number(sim.makingCharge) + Number(sim.stoneCharge)).toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>GST (3%)</span>
-                <span>₹{sim.gstAmount}</span>
-              </div>
-              <div className="flex justify-between font-bold text-[#4F46E5] border-t border-slate-200 pt-1">
+              <div className="flex justify-between items-center px-3.5 py-3 bg-indigo-50/75 border-t border-indigo-200/70 font-bold text-[#4338CA] text-sm">
                 <span>Estimated Total</span>
-                <span>₹{sim.totalAmount}</span>
+                <span>₹{Number(sim.totalAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
             </div>
           </CardContent>
@@ -335,25 +391,25 @@ export default function RatesPage() {
           <CardTitle>Rate History</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-xl border border-slate-200/80">
             <table className="w-full text-xs text-left">
-              <thead className="border-b border-slate-200 text-slate-500">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
-                  <th className="py-2">Effective At</th>
-                  <th className="py-2">Metal / Purity</th>
-                  <th className="py-2 text-right">Rate (₹/g)</th>
-                  <th className="py-2">Recorded By</th>
-                  <th className="py-2">Notes</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Effective At</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Metal / Purity</th>
+                  <th className="px-4 py-3 font-semibold text-right whitespace-nowrap">Rate (₹/g)</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Recorded By</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Notes</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 bg-white">
                 {history.map((h) => (
-                  <tr key={h.id}>
-                    <td className="py-2 text-slate-500">{new Date(h.effectiveAt).toLocaleString("en-IN")}</td>
-                    <td className="py-2 font-medium">{h.purityLabel}</td>
-                    <td className="py-2 text-right font-semibold tabular-nums">₹{Number(h.ratePerGram).toFixed(2)}</td>
-                    <td className="py-2">{h.recordedBy}</td>
-                    <td className="py-2 text-slate-500">{h.notes || "—"}</td>
+                  <tr key={h.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="px-4 py-3 text-slate-500 whitespace-nowrap tabular-nums">{new Date(h.effectiveAt).toLocaleString("en-IN")}</td>
+                    <td className="px-4 py-3 whitespace-nowrap"><Badge variant="gold">{h.purityLabel}</Badge></td>
+                    <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">₹{Number(h.ratePerGram).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className="px-4 py-3 text-slate-700 whitespace-nowrap">{h.recordedBy}</td>
+                    <td className="px-4 py-3 text-slate-500 min-w-[220px]">{h.notes || "—"}</td>
                   </tr>
                 ))}
               </tbody>
