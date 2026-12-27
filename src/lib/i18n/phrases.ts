@@ -300,18 +300,172 @@ export const UI_PHRASES: Record<string, { gu: string; hi: string }> = {
   "Pending Approvals": { gu: "મંજૂરી બાકી", hi: "लंबित अनुमोदन" },
   "Overdue Orders": { gu: "મોડા પડેલા ઓર્ડર", hi: "अतिदेय ऑर्डर" },
   "Open Alerts / Discrepancies": { gu: "ચાલુ એલર્ટ / તફાવત", hi: "सक्रिय अलर्ट / अंतर" },
+  "Total Users": { gu: "કુલ યુઝર્સ", hi: "कुल उपयोगकर्ता" },
+
+  // Platform Superadmin (exact full sentences — zero mixed Gujlish!)
+  "Nexovio Control Center": { gu: "નેક્સોવિયો કંટ્રોલ સેન્ટર", hi: "नेक्सोवियो कंट्रोल सेंटर" },
+  "Platform Superadmin — Nexovio Control Center": { gu: "પ્લેટફોર્મ સુપરએડમિન — નેક્સોવિયો કંટ્રોલ સેન્ટર", hi: "प्लेटफॉर्म सुपरएडमिन — नेक्सोवियो कंट्रोल सेंटर" },
+  "Create customer companies & Owner logins, and copy each company's licence JSON. Customer Owners can never access or assign Superadmin privileges.": {
+    gu: "ગ્રાહક કંપનીઓ અને માલિકના લોગિન બનાવો, અને દરેક કંપનીનું લાયસન્સ JSON કોપી કરો. ગ્રાહક માલિક ક્યારેય સુપરએડમિન અધિકાર મેળવી કે આપી શકતા નથી.",
+    hi: "ग्राहक कंपनियाँ और मालिक लॉगिन बनाएँ, और प्रत्येक कंपनी का लाइसेंस JSON कॉपी करें। ग्राहक मालिक कभी भी सुपरएडमिन अधिकार प्राप्त नहीं कर सकते।",
+  },
+  "Create Customer & Owner Account": { gu: "નવો ગ્રાહક અને માલિક ખાતું બનાવો", hi: "नया ग्राहक और मालिक खाता बनाएँ" },
+  "Create Customer & Owner": { gu: "ગ્રાહક અને માલિક બનાવો", hi: "ग्राहक और मालिक बनाएँ" },
+  "The Owner can then create their own Managers, Staff & Karigars inside Settings.": {
+    gu: "ત્યારબાદ માલિક સેટિંગ્સમાંથી પોતાના મેનેજર, સ્ટાફ અને કારીગર ખાતા બનાવી શકશે.",
+    hi: "इसके बाद मालिक सेटिंग्स से अपने मैनेजर, स्टाफ और कारीगर बना सकेंगे।",
+  },
+  "Jewellery Business Name": { gu: "જ્વેલરી દુકાન / કંપનીનું નામ", hi: "ज्वेलरी व्यवसाय का नाम" },
+  "GSTIN (Optional)": { gu: "GST નંબર (વૈકલ્પિક)", hi: "GST नंबर (वैकल्पिक)" },
+  "Customer Owner Login": { gu: "ગ્રાહક માલિક લોગિન વિગત", hi: "ग्राहक मालिक लॉगिन विवरण" },
+  "Owner Full Name": { gu: "માલિકનું પૂરું નામ", hi: "मालिक का पूरा नाम" },
+  "Owner Email": { gu: "માલિકનો ઈમેઈલ", hi: "मालिक का ईमेल" },
+  "Owner Password (min 8 chars)": { gu: "માલિકનો પાસવર્ડ (ઓછામાં ઓછા 8 અક્ષર)", hi: "मालिक का पासवर्ड (कम से कम 8 अक्षर)" },
+  "All Customer Companies": { gu: "બધી ગ્રાહક કંપનીઓ", hi: "सभी ग्राहक कंपनियाँ" },
+  "Metadata only — confidential customer invoices & gold ledgers remain isolated.": {
+    gu: "ફક્ત મૂળભૂત વિગત — ગ્રાહકના બિલ અને સોનાના ખાતા સંપૂર્ણપણે અલગ અને સુરક્ષિત રહે છે.",
+    hi: "केवल मेटाडेटा — ग्राहकों के बिल और सोने के खाते पूर्णतः अलग व सुरक्षित रहते हैं।",
+  },
+  "Edit Owner Menus": { gu: "માલિકના મેનુ બદલો", hi: "मालिक के मेनू संपादित करें" },
+  "Copy Owner License": { gu: "માલિકનું લાયસન્સ કોપી કરો", hi: "मालिक लाइसेंस कॉपी करें" },
+  "Download .json": { gu: "JSON ડાઉનલોડ કરો", hi: "JSON डाउनलोड करें" },
+  "SHOWROOM_ONLY": { gu: "ફક્ત શોરૂમ", hi: "केवल शोरूम" },
+  "MANUFACTURING_ONLY": { gu: "ફક્ત વર્કશોપ", hi: "केवल वर्कशॉप" },
+  "FULL_SUITE": { gu: "સંપૂર્ણ પેકેજ", hi: "पूर्ण पैकेज" },
+  "AI": { gu: "AI", hi: "AI" },
+  "By Nexovio": { gu: "નેક્સોવિયો દ્વારા", hi: "नेक्सोवियो द्वारा" },
+  "Backup Access Requests": { gu: "બેકઅપ ઍક્સેસ વિનંતીઓ", hi: "बैकअप एक्सेस अनुरोध" },
+  "Owners need approval before they can create and download backups.": {
+    gu: "બેકઅપ બનાવવા અને ડાઉનલોડ કરવા માટે માલિકને સુપરએડમિનની મંજૂરી જરૂરી છે.",
+    hi: "बैकअप बनाने और डाउनलोड करने से पहले मालिक को स्वीकृति लेनी होती है।",
+  },
+  "Restricted — Platform Superadmin Only": { gu: "પ્રતિબંધિત — ફક્ત પ્લેટફોર્મ સુપરએડમિન માટે", hi: "प्रतिबंधित — केवल प्लेटफॉर्म सुपरएडमिन के लिए" },
+
+  // Dashboard, BI, Movement Control & All Hub Headings
+  "OrnaOS Jewellery Operations": { gu: "ઓર્નાઓએસ જ્વેલરી મેનેજમેન્ટ", hi: "ओर्नाओएस ज्वेलरी संचालन" },
+  "1. Trading Account (Gross Profit)": { gu: "1. ટ્રેડિંગ ખાતું (ગ્રોસ નફો)", hi: "1. ट्रेडिंग खाता (सकल लाभ)" },
+  "2. Profit & Loss Account (Net Result)": { gu: "2. નફા-નુકસાન ખાતું (ચોખ્ખો નફો)", hi: "2. लाभ-हानि खाता (शुद्ध लाभ)" },
+  "4-Scenario Business Simulator": { gu: "4-પરિસ્થિતિ બિઝનેસ સિમ્યુલેટર", hi: "4-परिदृश्य बिजनेस सिम्युलेटर" },
+  "Active Customer Orders": { gu: "ચાલુ ગ્રાહક ઓર્ડર", hi: "सक्रिय ग्राहक ऑर्डर" },
+  "Active Job Cards Overview": { gu: "ચાલુ જોબ કાર્ડની વિગત", hi: "सक्रिय जॉब कार्ड अवलोकन" },
+  "Activity & Security Log": { gu: "પ્રવૃત્તિ અને સુરક્ષા લોગ", hi: "गतिविधि और सुरक्षा लॉग" },
+  "Add Branch & Transfer Stock": { gu: "શાખા ઉમેરો અને સ્ટોક ટ્રાન્સફર કરો", hi: "शाखा जोड़ें और स्टॉक ट्रांसफर करें" },
+  "AI Budget-Based Jewellery Finder": { gu: "AI બજેટ આધારિત દાગીના શોધક", hi: "AI बजट आधारित आभूषण खोजक" },
+  "AI Recommendations": { gu: "AI સૂચનો", hi: "AI सुझाव" },
+  "All Gold & Silver Entries": { gu: "સોના-ચાંદીની બધી એન્ટ્રી", hi: "सोना-चांदी की सभी प्रविष्टियाँ" },
+  "All Money Entries": { gu: "નાણાંની બધી એન્ટ્રી", hi: "सभी धन प्रविष्टियाँ" },
+  "Append-Only Karigar Metal Ledger": { gu: "કારીગર સોનાનું સુરક્ષિત ખાતું", hi: "कारीगर गोल्ड लेजर" },
+  "Append-Only Stone Movement Log": { gu: "સ્ટોન હલનચલન લોગ", hi: "स्टोन मूवमेंट लॉग" },
+  "Assets (What You Own)": { gu: "મિલકતો (તમારી પાસે શું છે)", hi: "संपत्ति (आपके पास क्या है)" },
+  "Liabilities & Equity (What You Owe)": { gu: "દેવા અને મૂડી", hi: "देनदारियाँ और पूंजी" },
+  "Clean Close Status": { gu: "ક્લીન ક્લોઝ સ્થિતિ", hi: "क्लीन क्लोज स्थिति" },
+  "Closing Gate & First Missing Handover (T14)": { gu: "ક્લોઝિંગ ગેટ અને ખૂટતું હેન્ડઓવર", hi: "क्लोजिंग गेट और छूटा हैंडओवर" },
+  "Company Profile & Module Switches": { gu: "કંપની વિગત અને મોડ્યુલ સ્વિચ", hi: "कंपनी प्रोफाइल और मॉड्यूल स्विच" },
+  "Daily Cashbook & Add Entry": { gu: "દૈનિક રોકડમેળ અને એન્ટ્રી", hi: "दैनिक कैशबुक और प्रविष्टि" },
+  "Daily Vault Opening / Closing": { gu: "દૈનિક તિજોરી (વોલ્ટ) ખોલવું / બંધ કરવું", hi: "दैनिक वॉल्ट खोलना / बंद करना" },
+  "Day Book": { gu: "રોજમેળ (ડે બુક)", hi: "डे बुक" },
+  "Dispatch Register": { gu: "ડિસ્પેચ રજિસ્ટર", hi: "डिस्पैच रजिस्टर" },
+  "Employee Training Mode": { gu: "કર્મચારી તાલીમ મોડ", hi: "कर्मचारी प्रशिक्षण मोड" },
+  "Enroll Customer (11+1 Scheme)": { gu: "ગ્રાહકને 11+1 સ્કીમમાં જોડો", hi: "ग्राहक को 11+1 स्कीम में जोड़ें" },
+  "Enterprise Operations Hub": { gu: "એન્ટરપ્રાઇઝ ઓપરેશન્સ હબ", hi: "एंटरप्राइज ऑपरेशंस हब" },
+  "Equal-Count Tray Swap Detector (T01)": { gu: "સમાન સંખ્યા ટ્રે સ્વેપ ડિટેક્ટર", hi: "समान संख्या ट्रे स्वैप डिटेक्टर" },
+  "Gold Accountability & Karigar Aging": { gu: "સોનાનો હિસાબ અને કારીગર બાકી સમય", hi: "गोल्ड जवाबदेही और कारीगर बकाया" },
+  "Gold Settlement Statement Scanner": { gu: "ગોલ્ડ સેટલમેન્ટ સ્ટેટમેન્ટ સ્કેનર", hi: "गोल्ड सेटलमेंट स्टेटमेंट स्कैनर" },
+  "Individual stone inventory": { gu: "વ્યક્તિગત સ્ટોન સ્ટોક", hi: "व्यक्तिगत स्टोन इन्वेंट्री" },
+  "Inter-Branch Transfer Challans": { gu: "શાખા વચ્ચે ટ્રાન્સફર ચલણ", hi: "शाखा ट्रांसफर चालान" },
+  "Inventory & Sales Intelligence": { gu: "સ્ટોક અને વેચાણ ઇન્ટેલિજન્સ", hi: "इन्वेंट्री और बिक्री इंटेलिजेंस" },
+  "Issue / Return Gold (Append-Only)": { gu: "સોનું આપો / પરત લો", hi: "सोना जारी / वापसी" },
+  "Issue Approval / Memo": { gu: "જાંગડ / મેમો આપો", hi: "जांगड़ / मेमो जारी करें" },
+  "Live Weight Capture & Tag Builder": { gu: "લાઇવ વજન અને ટેગ નિર્માતા", hi: "लाइव वजन और टैग बिल्डर" },
+  "Lost Tag Recovery Matcher": { gu: "ટેગ વગર દાગીનો શોધક", hi: "खोया टैग रिकवरी मैचर" },
+  "Manufacturing Defect DNA Tracer": { gu: "મેન્યુફેક્ચરિંગ ખામી ટ્રેસર", hi: "मैन्युफैक्चरिंग डिफेक्ट ट्रेसर" },
+  "Missing Jewellery Recreation": { gu: "ખોવાયેલ દાગીનાની પુનઃરચના", hi: "खोए आभूषण का पुनर्निर्माण" },
+  "New Rate Lock Booking": { gu: "નવું રેટ લોક બુકિંગ", hi: "नई रेट लॉक बुकिंग" },
+  "New Voucher": { gu: "નવું વાઉચર", hi: "नया वाउचर" },
+  "Old Gold Ledger": { gu: "જૂના સોનાનું ખાતું", hi: "पुराने सोने का खाता" },
+  "One-Scan Identity & Timeline": { gu: "એક-સ્કેન ઓળખ અને ઇતિહાસ", hi: "वन-स्कैन पहचान और इतिहास" },
+  "Tracked Entities": { gu: "ટ્રેક કરેલ વસ્તુઓ", hi: "ट्रैक की गई वस्तुएँ" },
+  "Open Obligations": { gu: "બાકી જવાબદારીઓ", hi: "लंबित जिम्मेदारियाँ" },
+  "Unknown Purity Lots": { gu: "પ્યોરિટી બાકી લોટ", hi: "अज्ञात शुद्धता लॉट" },
+  "Scan & Inspect": { gu: "સ્કેન કરીને તપાસો", hi: "स्कैन और जांच करें" },
+  "Tray Swap Check": { gu: "ટ્રે સ્વેપ તપાસ", hi: "ट્રે स्वैप जांच" },
+  "Obligations & Close": { gu: "જવાબદારીઓ અને ક્લોઝ", hi: "जिम्मेदारियाँ और क्लोज" },
+  "Capture Coverage": { gu: "કેપ્ચર કવરેજ", hi: "कैप्चर कवरेज" },
+  "Section 7 Workbench": { gu: "વિભાગ 7 વર્કબેન્ચ", hi: "सेक्शन 7 वर्कबेंच" },
+  "Reconcile Both Trays": { gu: "બંને ટ્રે મેળવો", hi: "दोनों ट्रे मिलान करें" },
+  "Station Capture Coverage & Health": { gu: "સ્ટેશન કેપ્ચર કવરેજ અને સ્થિતિ", hi: "स्टेशन कैप्चर कवरेज और स्थिति" },
+  "Check Promise & Persist Evidence": { gu: "વચન તપાસો અને પુરાવો સાચવો", hi: "वादा जांचें और प्रमाण सहेजें" },
+  "READY": { gu: "તૈયાર", hi: "तैयार" },
+  "BLOCKED": { gu: "અટકાવેલ", hi: "अवरुद्ध" },
+  "Internal View": { gu: "આંતરિક વ્યૂ", hi: "आंतरिक दृश्य" },
+  "Customer-Safe Copy": { gu: "ગ્રાહક-સુરક્ષિત નકલ", hi: "ग्राहक-सुरक्षित प्रति" },
+  "Mode: Corrected Now": { gu: "મોડ: હાલનું સુધારેલું", hi: "मोड: वर्तमान संशोधित" },
+  "Mode: Known Then": { gu: "મોડ: તે સમયનું", hi: "मोड: उस समय का" },
+  "No blockers — Clean Close Ready.": { gu: "કોઈ અવરોધ નથી — ક્લીન ક્લોઝ તૈયાર છે.", hi: "कोई बाधा नहीं — क्लीन क्लोज तैयार है।" },
+
+  // Schemes, Rate Lock, Approval Memos, Stock Audit & Vault Register
+  "Showroom Schemes, Rate Lock, Memos, Stock Audit & Vault Register": { gu: "શોરૂમ સ્કીમ, રેટ લોક, જાંગડ મેમો, સ્ટોક ઓડિટ અને વોલ્ટ રજિસ્ટર", hi: "शोरूम स्कीम, रेट लॉक, मेमो, स्टॉक ऑडिट और वॉल्ट रजिस्टर" },
+  "Essential Indian jeweller workflows with exact decimal math, WhatsApp reminders & insurance locker tracking.": { gu: "ચોક્કસ ગણતરી, વોટ્સએપ રિમાઇન્ડર અને લોકર ટ્રેકિંગ સાથે સંપૂર્ણ જ્વેલરી વ્યવસ્થાપન.", hi: "सटीक गणना, व्हाट्सएप रिमाइंडर और लॉकर ट्रैकिंग के साथ पूर्ण ज्वेलरी प्रबंधन।" },
+  "Total Active Scheme Liability (Paid + Bonus)": { gu: "કુલ ચાલુ સ્કીમ જવાબદારી (ભરેલ + બોનસ)", hi: "कुल सक्रिय स्कीम देयता (भुगतान + बोनस)" },
+  "No gold savings schemes enrolled yet.": { gu: "હજી સુધી કોઈ ગોલ્ડ સેવિંગ સ્કીમ નોંધાઈ નથી.", hi: "अभी तक कोई गोल्ड सेविंग स्कीम दर्ज नहीं हुई है।" },
+  "Customer Name": { gu: "ગ્રાહકનું નામ", hi: "ग्राहक का नाम" },
+  "WhatsApp Phone": { gu: "વોટ્સએપ મોબાઇલ નંબર", hi: "व्हाट्सएप मोबाइल नंबर" },
+  "Monthly Amount (₹)": { gu: "માસિક રકમ (₹)", hi: "मासिक राशि (₹)" },
+  "Months (11)": { gu: "મહિના (11)", hi: "महीने (11)" },
+  "Bonus Months (1)": { gu: "બોનસ મહિના (1)", hi: "बोनस महीने (1)" },
+  "Create Gold Scheme": { gu: "ગોલ્ડ સ્કીમ બનાવો", hi: "गोल्ड स्कीम बनाएँ" },
+  "Stock Audit": { gu: "સ્ટોક ઓડિટ", hi: "स्टॉक ऑडिट" },
 };
+
+// Regex templates for dynamic numeric labels (keeps pure Gujarati/Hindi — zero mixed Gujlish!)
+const TEMPLATE_RULES: Array<{ regex: RegExp; gu: (...m: string[]) => string; hi: (...m: string[]) => string }> = [
+  {
+    regex: /^All\s+Customer\s+Companies\s*\((\d+)\)$/i,
+    gu: (n) => `બધી ગ્રાહક કંપનીઓ (${n})`,
+    hi: (n) => `सभी ग्राहक कंपनियाँ (${n})`,
+  },
+  {
+    regex: /^(\d+)\s+user\(s\)$/i,
+    gu: (n) => `${n} યુઝર`,
+    hi: (n) => `${n} उपयोगकर्ता`,
+  },
+  {
+    regex: /^Sidebar\s+menus\s+for\s+(.+)$/i,
+    gu: (name) => `${name} માટે સાઇડબાર મેનુ`,
+    hi: (name) => `${name} के लिए साइडबार मेनू`,
+  },
+  {
+    regex: /^Requested\s+(.+)$/i,
+    gu: (dt) => `વિનંતી સમય: ${dt}`,
+    hi: (dt) => `अनुरोध समय: ${dt}`,
+  },
+  {
+    regex: /^(\d+)\s+open\s+custody\s+obligation\(s\)$/i,
+    gu: (n) => `${n} બાકી કસ્ટડી જવાબદારી`,
+    hi: (n) => `${n} लंबित कस्टडी जिम्मेदारी`,
+  },
+  {
+    regex: /^(\d+)\s+unresolved\s+tray\s+swap\/mismatch\s+incident\(s\)$/i,
+    gu: (n) => `${n} ઉકેલાયેલ ન હોય તેવા ટ્રે સ્વેપ`,
+    hi: (n) => `${n} अनसुलझे ट्रे स्वैप`,
+  },
+  {
+    regex: /^(\d+)\s+offline\/unsynced\s+station\(s\)$/i,
+    gu: (n) => `${n} ઓફલાઇન / અનસિંક સ્ટેશન`,
+    hi: (n) => `${n} ऑफलाइन / अनसिंक स्टेशन`,
+  },
+  {
+    regex: /^Automation\s+Settings\s*\((\d+)\)$/i,
+    gu: (n) => `ઓટોમેશન સેટિંગ્સ (${n})`,
+    hi: (n) => `ऑटोमेशन सेटिंग्स (${n})`,
+  },
+];
 
 // Build normalized lowercase lookup map once for O(1) exact matching
 const NORMALIZED_MAP = new Map<string, { gu: string; hi: string }>();
 for (const [en, trans] of Object.entries(UI_PHRASES)) {
   NORMALIZED_MAP.set(en.toLowerCase().trim(), trans);
 }
-
-// Ordered longest-first pairs for safe substring replacement of compound UI labels
-const SORTED_ENTRIES = Object.entries(UI_PHRASES)
-  .filter(([en]) => en.length >= 8)
-  .sort((a, b) => b[0].length - a[0].length);
 
 const SKIP_PATTERN = /^[\d\s.,₹$%+\-/:()•|→←×#]+$|@|https?:\/\//i;
 
@@ -328,29 +482,20 @@ export function translateText(original: string, lang: Lang): string {
   const core = punctMatch ? punctMatch[1].trim() : trimmed;
   const punct = punctMatch ? punctMatch[2] : "";
 
+  // 1. Exact full-phrase match (pure Gujarati / Hindi — NEVER partial Gujlish!)
   const exact = NORMALIZED_MAP.get(core.toLowerCase());
   if (exact) {
     return `${leading}${exact[lang]}${punct}${trailing}`;
   }
 
-  // Safe phrase replacement for longer UI sentences (word-boundary guarded)
-  if (trimmed.length >= 10 && /[A-Za-z]{3,}/.test(trimmed)) {
-    let out = core;
-    let changed = false;
-    for (const [en, trans] of SORTED_ENTRIES) {
-      if (out.toLowerCase().includes(en.toLowerCase())) {
-        const escaped = en.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const re = new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, "gi");
-        if (re.test(out)) {
-          out = out.replace(re, trans[lang]);
-          changed = true;
-        }
-      }
-    }
-    if (changed) {
-      return `${leading}${out}${punct}${trailing}`;
+  // 2. Dynamic template match (e.g. "All Customer Companies (1)")
+  for (const rule of TEMPLATE_RULES) {
+    const m = core.match(rule.regex);
+    if (m) {
+      return `${leading}${rule[lang](...m.slice(1))}${punct}${trailing}`;
     }
   }
 
+  // Keep original intact rather than creating ugly half-English / half-Gujarati text!
   return original;
 }

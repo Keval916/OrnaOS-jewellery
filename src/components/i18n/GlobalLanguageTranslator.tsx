@@ -18,6 +18,10 @@ const SKIP_TAGS = new Set([
   "KBD",
 ]);
 
+// Skip emails, URLs, SKUs, pure numbers/currency, barcodes, and short acronyms
+const SKIP_DYNAMIC =
+  /^[\d\s.,₹$%+\-/:()•|→←×#*]+$|@|https?:\/\/|^[A-Z0-9_-]{3,}$|^(?:OrnaOS|PDF|CSV|JSON|GST|GSTIN|HUID|RFID|POS|OCR|SKU|UPI|CAD|STL|API|AI|BI|EN|Ctrl\+K)$/i;
+
 function shouldSkipElement(el: Element | null): boolean {
   let cur: Element | null = el;
   while (cur) {
@@ -29,18 +33,46 @@ function shouldSkipElement(el: Element | null): boolean {
   return false;
 }
 
+function loadLocalCache(lang: Lang): Record<string, string> {
+  if (lang === "en") return {};
+  try {
+    const raw = window.localStorage.getItem(`ornaos_i18n_v2_${lang}`);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalCache(lang: Lang, cache: Record<string, string>) {
+  if (lang === "en") return;
+  try {
+    window.localStorage.setItem(`ornaos_i18n_v2_${lang}`, JSON.stringify(cache));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function hasEnglishWords(text: string): boolean {
+  const t = text.trim();
+  if (t.length < 2 || t.length > 260) return false;
+  if (SKIP_DYNAMIC.test(t)) return false;
+  // Require at least one 2+ letter English word
+  return /[A-Za-z]{2,}/.test(t);
+}
+
 /**
- * Offline-first global UI translator.
- * - Remembers every node's original English text in a WeakMap so switching
- *   EN ↔ ગુજ ↔ હિં restores originals cleanly with zero double-translation.
- * - Translates visible text nodes, placeholders, titles, and aria-labels.
- * - Watches DOM mutations (tabs, modals, API loads, custom dropdowns).
+ * Full-Software Automatic Gujarati / Hindi Translator:
+ * 1. Instant offline lookup from phrases.ts (0 ms)
+ * 2. Instant persistent localStorage cache (0 ms)
+ * 3. Optional batched live translation via /api/i18n/translate for any unseen UI text
+ * 4. WeakMap preserves exact originals so switching back to EN restores cleanly.
  */
 export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
   const pathname = usePathname();
   const originalTextMap = useRef<WeakMap<Text, string>>(new WeakMap());
   const originalAttrMap = useRef<WeakMap<Element, Record<string, string>>>(new WeakMap());
   const langRef = useRef<Lang>(lang);
+  const inflightRef = useRef<Set<string>>(new Set());
   langRef.current = lang;
 
   useEffect(() => {
@@ -48,10 +80,82 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
     const textMap = originalTextMap.current;
     const attrMap = originalAttrMap.current;
     let applying = false;
+    let cancelled = false;
+    const cache = loadLocalCache(lang);
+    const pendingTexts = new Set<string>();
+    let batchTimer: number | null = null;
+
+    const lookup = (orig: string, currentLang: Lang): string => {
+      if (currentLang === "en") return orig;
+      const leading = orig.match(/^\s*/)?.[0] ?? "";
+      const trailing = orig.match(/\s*$/)?.[0] ?? "";
+      const trimmed = orig.trim();
+      if (!trimmed) return orig;
+
+      // 1. Offline exact / template dictionary (pure Gujarati/Hindi)
+      const dict = translateText(orig, currentLang);
+      if (dict !== orig) return dict;
+
+      // 2. Cached full translation from previous visit
+      const cached = cache[trimmed];
+      if (cached) return `${leading}${cached}${trailing}`;
+
+      // 3. Queue unseen English UI text for automatic live batch translation
+      if (hasEnglishWords(trimmed) && !inflightRef.current.has(`${currentLang}::${trimmed}`)) {
+        pendingTexts.add(trimmed);
+      }
+      return orig;
+    };
+
+    const flushPending = () => {
+      if (cancelled || langRef.current === "en" || pendingTexts.size === 0) return;
+      const currentLang = langRef.current;
+      const batch = Array.from(pendingTexts).slice(0, 60);
+      batch.forEach((t) => {
+        pendingTexts.delete(t);
+        inflightRef.current.add(`${currentLang}::${t}`);
+      });
+
+      fetch("/api/i18n/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lang: currentLang, texts: batch }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { translations?: Record<string, string> } | null) => {
+          if (!data?.translations || cancelled || langRef.current !== currentLang) return;
+          let added = false;
+          for (const [orig, tr] of Object.entries(data.translations)) {
+            if (tr && tr !== orig) {
+              cache[orig] = tr;
+              added = true;
+            }
+          }
+          if (added) {
+            saveLocalCache(currentLang, cache);
+            runFullPass();
+          }
+          if (pendingTexts.size > 0) {
+            batchTimer = window.setTimeout(flushPending, 250);
+          }
+        })
+        .catch(() => {
+          // Offline fallback: stay clean without throwing errors
+        });
+    };
+
+    const scheduleBatch = () => {
+      if (pendingTexts.size === 0 || batchTimer !== null) return;
+      batchTimer = window.setTimeout(() => {
+        batchTimer = null;
+        flushPending();
+      }, 220);
+    };
 
     const applyToNode = (root: Node) => {
       const currentLang = langRef.current;
-      // 1. Text nodes
+
+      // Text nodes
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       let node = walker.nextNode();
       while (node) {
@@ -61,21 +165,17 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
           let orig = textMap.get(textNode);
           if (orig === undefined) {
             orig = textNode.nodeValue ?? "";
-            if (orig.trim()) {
-              textMap.set(textNode, orig);
-            }
+            if (orig.trim()) textMap.set(textNode, orig);
           }
           if (orig) {
-            const target = currentLang === "en" ? orig : translateText(orig, currentLang);
-            if (textNode.nodeValue !== target) {
-              textNode.nodeValue = target;
-            }
+            const target = lookup(orig, currentLang);
+            if (textNode.nodeValue !== target) textNode.nodeValue = target;
           }
         }
         node = walker.nextNode();
       }
 
-      // 2. Attributes (placeholder, title, aria-label)
+      // Attributes
       const elements: Element[] = [];
       if (root instanceof Element) elements.push(root);
       if ("querySelectorAll" in root) {
@@ -93,34 +193,30 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
             saved = {};
             attrMap.set(el, saved);
           }
-          if (saved[attr] === undefined) {
-            saved[attr] = curVal;
-          }
-          const target = currentLang === "en" ? saved[attr] : translateText(saved[attr], currentLang);
-          if (curVal !== target) {
-            el.setAttribute(attr, target);
-          }
+          if (saved[attr] === undefined) saved[attr] = curVal;
+          const target = lookup(saved[attr], currentLang);
+          if (curVal !== target) el.setAttribute(attr, target);
         }
       }
     };
 
     const runFullPass = () => {
-      if (applying) return;
+      if (applying || cancelled) return;
       applying = true;
       try {
         applyToNode(document.body);
       } finally {
         applying = false;
       }
+      scheduleBatch();
     };
 
     runFullPass();
-    // Re-run shortly after route/hydration settles
-    const t1 = window.setTimeout(runFullPass, 120);
-    const t2 = window.setTimeout(runFullPass, 450);
+    const t1 = window.setTimeout(runFullPass, 150);
+    const t2 = window.setTimeout(runFullPass, 600);
 
     const observer = new MutationObserver((mutations) => {
-      if (applying || langRef.current === "en") return;
+      if (applying || cancelled || langRef.current === "en") return;
       applying = true;
       try {
         for (const m of mutations) {
@@ -132,7 +228,7 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
                   const orig = n.nodeValue ?? "";
                   if (orig.trim()) {
                     textMap.set(n as Text, orig);
-                    const next = translateText(orig, langRef.current);
+                    const next = lookup(orig, langRef.current);
                     if (n.nodeValue !== next) n.nodeValue = next;
                   }
                 }
@@ -146,10 +242,9 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
             if (parent && !shouldSkipElement(parent)) {
               const cur = textNode.nodeValue ?? "";
               const saved = textMap.get(textNode);
-              // Only re-record original if React updated it to new English text
-              if (saved === undefined || (cur !== translateText(saved, langRef.current) && /[A-Za-z]/.test(cur))) {
+              if (saved === undefined || (cur !== lookup(saved, langRef.current) && /[A-Za-z]{2,}/.test(cur))) {
                 textMap.set(textNode, cur);
-                const next = translateText(cur, langRef.current);
+                const next = lookup(cur, langRef.current);
                 if (textNode.nodeValue !== next) textNode.nodeValue = next;
               }
             }
@@ -158,6 +253,7 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
       } finally {
         applying = false;
       }
+      scheduleBatch();
     });
 
     observer.observe(document.body, {
@@ -167,8 +263,10 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
     });
 
     return () => {
+      cancelled = true;
       window.clearTimeout(t1);
       window.clearTimeout(t2);
+      if (batchTimer !== null) window.clearTimeout(batchTimer);
       observer.disconnect();
     };
   }, [lang, pathname]);
