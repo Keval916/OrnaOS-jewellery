@@ -1,4 +1,4 @@
-﻿-- CreateEnum
+-- CreateEnum
 CREATE TYPE "TrackedEntityKind" AS ENUM ('PIECE', 'COMPONENT', 'STONE', 'METAL_LOT', 'FINDING', 'TOOL', 'CUSTOMER_PART', 'RECOVERY_LOT');
 
 -- CreateEnum
