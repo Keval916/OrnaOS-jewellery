@@ -313,7 +313,7 @@ export default function AiControlCenterPage() {
               </Badge>
             </div>
             <div className="space-y-1 text-[11px] text-slate-600 rounded-xl bg-slate-50/80 border border-slate-100 p-2.5">
-              <p className="truncate"><span className="text-slate-500">Model:</span> <span className="font-medium text-slate-800">{data.models.whisper.modelPath || "Browser Speech"}</span></p>
+              <p className="truncate"><span className="text-slate-500">Model:</span> <span className="font-medium text-slate-800">{data.models.whisper.modelPath ? data.models.whisper.modelPath.split(/[\\/]/).pop() || "Local Whisper Model" : "Browser Speech"}</span></p>
               <p className="text-slate-500">Gujarati, Hindi &amp; English extraction</p>
             </div>
           </CardContent>
