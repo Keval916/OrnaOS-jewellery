@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import { Settings, Database, Users, ShieldCheck, KeyRound, History, Pencil, Lock, AlertTriangle, Download } from "lucide-react";
@@ -698,14 +698,14 @@ export default function SettingsPage() {
                   </div>
                   <div className="mt-2.5 flex justify-end">
                     <Button size="sm" variant="outline" asChild>
-                      <a href="/settings/pdf-designer">Open Full PDF Designer &amp; Live A4 Preview â†’</a>
+                      <a href="/settings/pdf-designer">Open Full PDF Designer &amp; Live A4 Preview →</a>
                     </Button>
                   </div>
                 </div>
               </div>
               ) : (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
-                  <strong>PDF Invoice Design &amp; Company Logo:</strong> Locked â€” only the Company Owner can edit PDF branding and logo settings.
+                  <strong>PDF Invoice Design &amp; Company Logo:</strong> Locked — only the Company Owner can edit PDF branding and logo settings.
                 </div>
               )}
 
@@ -726,7 +726,7 @@ export default function SettingsPage() {
             <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
                 <p className="font-semibold text-slate-900">Your Account Session Protection</p>
-                <p className="text-[11px] text-slate-500">Uses DB-verified `tokenVersion` â€” clicking below signs out every old device immediately.</p>
+                <p className="text-[11px] text-slate-500">Uses DB-verified `tokenVersion` — clicking below signs out every old device immediately.</p>
               </div>
               <Button
                 type="button"
@@ -750,7 +750,7 @@ export default function SettingsPage() {
           <Card className="mt-4 max-w-2xl border-emerald-200 bg-emerald-50/20">
             <CardHeader>
               <CardTitle className="flex items-center gap-1.5 text-sm">
-                <Lock className="h-4 w-4 text-emerald-700" /> My Account Security â€” Change Password (OTP Verified)
+                <Lock className="h-4 w-4 text-emerald-700" /> My Account Security — Change Password (OTP Verified)
               </CardTitle>
               <CardDescription className="text-xs">
                 Received an initial password from Platform Superadmin? Change it privately here with a 6-digit OTP so only <strong>you</strong> know your password.
@@ -890,7 +890,7 @@ export default function SettingsPage() {
                     <div>
                       <p className="font-mono font-semibold">{b.fileName}</p>
                       <p className="text-slate-500">
-                        {new Date(b.createdAt).toLocaleString("en-IN")} â€¢ {formatBytes(b.sizeBytes)}
+                        {new Date(b.createdAt).toLocaleString("en-IN")} • {formatBytes(b.sizeBytes)}
                       </p>
                       {!b.downloadable && <p className="mt-1 text-amber-700">{isSuperadmin ? "This legacy backup has no tenant-safe downloadable archive." : "Download is available only for a backup created after Superadmin approval."}</p>}
                     </div>

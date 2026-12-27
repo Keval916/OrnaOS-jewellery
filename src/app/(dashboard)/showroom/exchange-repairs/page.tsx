@@ -38,14 +38,18 @@ export default function ExchangeRepairsPage() {
         setOgForm((f) => ({ ...f, ratePerGram24k: String(map["24K (999)"]) }));
       }
       if (map["22K (916)"]) {
-        const est = calculateJewelleryPrice({
-          netWeightG: 6,
-          ratePerGram: map["22K (916)"],
-          makingChargeType: "PER_GRAM",
-          makingChargeVal: 650,
-          gstPct: 3,
+        setOrdForm((f) => {
+          const rate = map[f.purityLabel] ?? map["22K (916)"];
+          const wt = Math.max(0, Number(f.targetWeightG || 0)) * Math.max(1, Number(f.quantity || 1));
+          const est = calculateJewelleryPrice({
+            netWeightG: wt,
+            ratePerGram: rate,
+            makingChargeType: "PER_GRAM",
+            makingChargeVal: 650,
+            gstPct: 3,
+          });
+          return { ...f, estimatedPrice: est.totalAmount };
         });
-        setOrdForm((f) => ({ ...f, estimatedPrice: est.totalAmount }));
       }
     }
     if (pt.ok) {
@@ -241,24 +245,34 @@ export default function ExchangeRepairsPage() {
               <Input placeholder="Item description" value={ogForm.itemDescription} onChange={(e) => setOgForm({ ...ogForm, itemDescription: e.target.value })} />
               <div className="grid grid-cols-3 gap-2">
                 <Input placeholder="Gross g" type="number" step="0.001" value={ogForm.grossWeightG} onChange={(e) => setOgForm({ ...ogForm, grossWeightG: e.target.value })} />
-                <Input placeholder="Purity %" type="number" step="0.1" value={ogForm.meltedPurityPct} onChange={(e) => setOgForm({ ...ogForm, meltedPurityPct: e.target.value })} />
-                <Input placeholder="Deduct %" type="number" step="0.1" value={ogForm.deductionPct} onChange={(e) => setOgForm({ ...ogForm, deductionPct: e.target.value })} />
+                <Input placeholder="Purity %" type="number" step="0.1" min="0.1" max="100" value={ogForm.meltedPurityPct} onChange={(e) => setOgForm({ ...ogForm, meltedPurityPct: e.target.value })} />
+                <Input placeholder="Deduct %" type="number" step="0.1" min="0" max="20" value={ogForm.deductionPct} onChange={(e) => setOgForm({ ...ogForm, deductionPct: e.target.value })} />
               </div>
               <Input placeholder="24K Rate/g" type="number" value={ogForm.ratePerGram24k} onChange={(e) => setOgForm({ ...ogForm, ratePerGram24k: e.target.value })} />
               {(() => {
-                const effPct = Math.max(0, Number(ogForm.meltedPurityPct || 0) - Number(ogForm.deductionPct || 0));
+                const rawPurity = Number(ogForm.meltedPurityPct || 0);
+                const invalidPurity = rawPurity <= 0 || rawPurity > 100;
+                const effPct = invalidPurity ? 0 : Math.min(100, Math.max(0, rawPurity - Number(ogForm.deductionPct || 0)));
                 const fine = toFineWeight(ogForm.grossWeightG, effPct);
                 const credit = fine.mul(D(ogForm.ratePerGram24k || 0)).toDecimalPlaces(2);
                 return (
-                  <div className="rounded bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-[11px] tabular-nums flex justify-between">
-                    <span>Fine Gold: <b>{fine.toFixed(3)}g</b></span>
-                    <span className="text-emerald-700 font-semibold">Credit: ₹{Number(credit.toFixed(2)).toLocaleString("en-IN")}</span>
-                  </div>
+                  <>
+                    {invalidPurity ? (
+                      <div className="rounded border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700">
+                        Purity must be between 0.1% and 100%. Credit cannot exceed physical gold weight.
+                      </div>
+                    ) : (
+                      <div className="rounded bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-[11px] tabular-nums flex justify-between">
+                        <span>Fine Gold: <b>{fine.toFixed(3)}g</b></span>
+                        <span className="text-emerald-700 font-semibold">Credit: ₹{Number(credit.toFixed(2)).toLocaleString("en-IN")}</span>
+                      </div>
+                    )}
+                    <Button className="w-full" disabled={invalidPurity} onClick={() => post({ action: "CREATE_OLD_GOLD", ...ogForm, grossWeightG: Number(ogForm.grossWeightG), meltedPurityPct: Number(ogForm.meltedPurityPct), deductionPct: Number(ogForm.deductionPct), ratePerGram24k: Number(ogForm.ratePerGram24k) })}>
+                      Record Old Gold Exchange
+                    </Button>
+                  </>
                 );
               })()}
-              <Button className="w-full" onClick={() => post({ action: "CREATE_OLD_GOLD", ...ogForm, grossWeightG: Number(ogForm.grossWeightG), meltedPurityPct: Number(ogForm.meltedPurityPct), deductionPct: Number(ogForm.deductionPct), ratePerGram24k: Number(ogForm.ratePerGram24k) })}>
-                Record Old Gold Exchange
-              </Button>
             </CardContent>
           </Card>
           <Card className="lg:col-span-2">

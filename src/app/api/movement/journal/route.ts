@@ -87,22 +87,35 @@ export async function GET(req: Request) {
     });
   }
 
-  const [readiness, containers, entities, stations, recentEvents] = await Promise.all([
-    computeClosingReadiness(prisma, companyId),
-    prisma.movementContainer.findMany({ where: { companyId, isActive: true }, orderBy: { code: "asc" }, take: 100 }),
-    prisma.trackedEntity.findMany({
-      where: { companyId },
-      include: { location: { select: { code: true, name: true } } },
-      orderBy: { updatedAt: "desc" },
-      take: 50,
-    }),
-    prisma.stationHealthHeartbeat.findMany({ where: { companyId }, orderBy: { updatedAt: "desc" }, take: 50 }),
-    prisma.movementEvent.findMany({ where: { companyId }, include: { lines: true }, orderBy: { sequenceNo: "desc" }, take: 25 }),
-  ]);
-
-  const unknownPurityCount = await prisma.trackedEntity.count({
-    where: { companyId, purityVerified: false, entityKind: { in: ["PIECE", "METAL_LOT", "RECOVERY_LOT"] } },
-  });
+  let readiness, containers, entities, stations, recentEvents, unknownPurityCount;
+  try {
+    [readiness, containers, entities, stations, recentEvents, unknownPurityCount] = await Promise.all([
+      computeClosingReadiness(prisma, companyId),
+      prisma.movementContainer.findMany({ where: { companyId, isActive: true }, orderBy: { code: "asc" }, take: 100 }),
+      prisma.trackedEntity.findMany({
+        where: { companyId },
+        include: { location: { select: { code: true, name: true } } },
+        orderBy: { updatedAt: "desc" },
+        take: 50,
+      }),
+      prisma.stationHealthHeartbeat.findMany({ where: { companyId }, orderBy: { updatedAt: "desc" }, take: 50 }),
+      prisma.movementEvent.findMany({ where: { companyId }, include: { lines: true }, orderBy: { sequenceNo: "desc" }, take: 25 }),
+      prisma.trackedEntity.count({
+        where: { companyId, purityVerified: false, entityKind: { in: ["PIECE", "METAL_LOT", "RECOVERY_LOT"] } },
+      }),
+    ]);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const staleClient = /Cannot read properties of undefined/i.test(msg);
+    return NextResponse.json(
+      {
+        error: staleClient
+          ? "Prisma Client is outdated in the running server. Stop `npm run dev` (Ctrl+C) and restart `npm run dev`."
+          : `Movement Control DB error: ${msg}`,
+      },
+      { status: 500 },
+    );
+  }
 
   return NextResponse.json({
     readiness,

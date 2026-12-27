@@ -545,7 +545,7 @@ export async function reconcileTraysAndSave(
  * swap/mismatch incident, or offline/degraded station heartbeat!
  */
 export async function computeClosingReadiness(prisma: PrismaClient, companyId: string) {
-  const [openObligations, swapIncidents, offlineStations, openTransfers] = await Promise.all([
+  const [openObligations, swapIncidents, offlineStations, openTransfers, activeProducts, trackedLegacyIds] = await Promise.all([
     prisma.custodyObligation.findMany({
       where: { companyId, status: { in: ["OPEN", "PARTIALLY_RESOLVED", "DISPUTED"] } },
       include: { entity: { select: { permanentCode: true, displayName: true } } },
@@ -560,13 +560,27 @@ export async function computeClosingReadiness(prisma: PrismaClient, companyId: s
       where: { companyId, OR: [{ status: { in: ["OFFLINE", "DEGRADED"] } }, { unsyncedCount: { gt: 0 } }, { missingSeqCount: { gt: 0 } }] },
     }),
     prisma.stockTransfer.count({ where: { companyId, status: "DISPATCHED" } }),
+    prisma.product.findMany({
+      where: { companyId, stockQty: { gt: 0 }, status: { in: ["IN_STOCK", "RESERVED"] } },
+      select: { id: true, code: true },
+    }),
+    prisma.trackedEntity.findMany({
+      where: { companyId, legacyProductId: { not: null } },
+      select: { legacyProductId: true },
+    }),
   ]);
+
+  const trackedSet = new Set(trackedLegacyIds.map((t) => t.legacyProductId).filter(Boolean));
+  const untrackedProducts = activeProducts.filter((p) => !trackedSet.has(p.id));
 
   const blockers: string[] = [];
   if (openObligations.length > 0) blockers.push(`${openObligations.length} open custody obligation(s)`);
   if (swapIncidents.length > 0) blockers.push(`${swapIncidents.length} unresolved tray swap/mismatch incident(s)`);
   if (offlineStations.length > 0) blockers.push(`${offlineStations.length} offline/unsynced station(s)`);
   if (openTransfers > 0) blockers.push(`${openTransfers} in-transit branch transfer(s) awaiting receipt`);
+  if (untrackedProducts.length > 0) {
+    blockers.push(`${untrackedProducts.length} active SKU(s) missing from Movement Control journal (${untrackedProducts.slice(0, 3).map((p) => p.code).join(", ")}${untrackedProducts.length > 3 ? "…" : ""})`);
+  }
 
   return {
     cleanCloseAllowed: blockers.length === 0,
@@ -576,6 +590,7 @@ export async function computeClosingReadiness(prisma: PrismaClient, companyId: s
     swapIncidents,
     offlineStations,
     openTransfers,
+    untrackedProducts,
   };
 }
 

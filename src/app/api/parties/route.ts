@@ -60,11 +60,23 @@ function priceRuleData(rules: z.infer<typeof customerPriceRulesSchema>) {
   return data;
 }
 
+const validPhoneSchema = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/[\s\-+()]/g, ""))
+  .refine(
+    (digits) => {
+      const clean = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+      return /^[1-9]\d{9}$/.test(clean) && !/^0+$/.test(clean) && !/^(\d)\1{9}$/.test(clean);
+    },
+    { message: "Enter a valid 10-digit mobile number (cannot start with 0 or repeat digits)." },
+  );
+
 const partyActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("CREATE_CUSTOMER"),
     name: z.string().min(2),
-    phone: z.string().min(6),
+    phone: validPhoneSchema,
     city: z.string().optional(),
     address: z.string().optional(),
     gstNumber: z.string().optional(),
@@ -74,7 +86,7 @@ const partyActionSchema = z.discriminatedUnion("action", [
     action: z.literal("UPDATE_CUSTOMER"),
     id: z.string(),
     name: z.string().min(2),
-    phone: z.string().min(6),
+    phone: validPhoneSchema,
     city: z.string().optional().nullable(),
     address: z.string().optional().nullable(),
     gstNumber: z.string().optional().nullable(),

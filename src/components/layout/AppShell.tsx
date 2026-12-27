@@ -265,7 +265,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
           { href: "/smartweigh", label: "SmartWeigh Tagging", icon: Scale },
           { href: "/movement-control", label: "Movement Control", icon: ShieldCheck },
-          { href: "/worker", label: "Smart Worker Mode", icon: QrCode },
+          ...(showManufacturing ? [{ href: "/worker", label: "Smart Worker Mode", icon: QrCode }] : []),
           ...(user.showVision ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
           ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
           { href: "/features", label: "Powerful Features", icon: Sparkles },

@@ -572,15 +572,25 @@ export default function SmartAssistantPage() {
                             className="h-9 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs"
                             value={activeItem?.id || ""}
                             onChange={(e) => {
-                              const found = slot.options.find((o) => o.id === e.target.value) || null;
+                              const targetId = e.target.value;
+                              const usedElsewhere = Object.entries(chosenMap).some(
+                                ([cat, item]) => cat !== slot.category && item?.id === targetId,
+                              );
+                              if (usedElsewhere) return;
+                              const found = slot.options.find((o) => o.id === targetId) || null;
                               setChosenMap((prev) => ({ ...prev, [slot.category]: found }));
                             }}
                           >
-                            {slot.options.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.name} — {fmtINR(opt.estimatedTotal)} ({Number(opt.netWeightG).toFixed(2)}g)
-                              </option>
-                            ))}
+                            {slot.options.map((opt) => {
+                              const usedElsewhere = Object.entries(chosenMap).some(
+                                ([cat, item]) => cat !== slot.category && item?.id === opt.id,
+                              );
+                              return (
+                                <option key={opt.id} value={opt.id} disabled={usedElsewhere}>
+                                  {opt.name} — {fmtINR(opt.estimatedTotal)} ({Number(opt.netWeightG).toFixed(2)}g){usedElsewhere ? " [Already in package]" : ""}
+                                </option>
+                              );
+                            })}
                           </select>
                         </div>
                       )}

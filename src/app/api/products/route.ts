@@ -7,6 +7,7 @@ import { getOrAutoRefreshLiveRates } from "@/lib/rates/auto-live";
 import { generateDeterministicCode } from "@/lib/utils";
 import { saveUploadedFile } from "@/lib/storage";
 import { writeAuditLog } from "@/lib/ledger";
+import { createOrGetContainer, postMovementEvent, registerTrackedEntity } from "@/lib/movement/command-service";
 
 export async function GET(req: Request) {
   const session = await getActiveSession();
@@ -203,6 +204,60 @@ export async function POST(req: Request) {
     },
     include: { images: true },
   });
+
+  // Auto-sync newly created SKU into canonical Movement Control Journal (never silently untracked!)
+  try {
+    const trayCode = (d.locationTray?.trim() || "MAIN-COUNTER").toUpperCase().replace(/[^A-Z0-9_-]/g, "-").slice(0, 28);
+    const container = await createOrGetContainer(prisma, {
+      companyId,
+      containerKind: d.locationTray ? "TRAY" : "COUNTER",
+      code: trayCode,
+      name: d.locationTray?.trim() || "Main Counter",
+    });
+    const tracked = await registerTrackedEntity(prisma, {
+      companyId,
+      permanentCode: product.code,
+      displayName: product.name,
+      entityKind: "PIECE",
+      granularity: product.stockQty === 1 ? "SERIALISED" : "LOT",
+      ownershipType: "COMPANY",
+      locationId: container.id,
+      category: product.category,
+      grossWeightG: d.grossWeightG,
+      netMetalWeightG: netWeight,
+      stoneWeightG: d.stoneWeightG,
+      purityPpt: D(purityPct).mul(10),
+      purityBasis: "DECLARED_PENDING",
+      purityVerified: false,
+      qtyOnHand: d.stockQty,
+      unit: "PCS",
+      barcodeValue: product.barcodeValue,
+      legacyProductId: product.id,
+    });
+    await postMovementEvent(prisma, {
+      companyId,
+      actorUserId: session.user.id,
+      actorName: session.user.name || "Staff",
+      idempotencyKey: `product-opening-${product.id}`,
+      eventKind: "OPENING",
+      reason: "Added to showroom catalogue",
+      documentType: "PRODUCT",
+      documentId: product.id,
+      lines: [
+        {
+          entityId: tracked.id,
+          qtyDelta: 0,
+          toLocationId: container.id,
+          nextCommercialStatus: "AVAILABLE",
+          grossWeightG: d.grossWeightG,
+          netMetalWeightG: netWeight,
+          stoneWeightG: d.stoneWeightG,
+        },
+      ],
+    });
+  } catch (err) {
+    console.warn("[movement-sync] Failed to auto-register product in journal:", err);
+  }
 
   await writeAuditLog(prisma, {
     companyId,

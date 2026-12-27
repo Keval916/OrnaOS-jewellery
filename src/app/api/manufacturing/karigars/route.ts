@@ -128,9 +128,9 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
   }
-  if (!["OWNER", "MANAGER", "SUPERVISOR"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER", "SUPERVISOR"].includes(session.user.role)) {
     return NextResponse.json(
-      { error: "Forbidden: Only Owner, Manager, or Supervisor can add, edit, delete karigars or post gold entries." },
+      { error: "Forbidden: Only Superadmin, Owner, Manager, or Supervisor can add, edit, delete karigars or post gold entries." },
       { status: 403 }
     );
   }

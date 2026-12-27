@@ -39,20 +39,21 @@ export async function POST(req: Request) {
   const def = CATEGORY_MAKING_DEFAULTS[category] ?? CATEGORY_MAKING_DEFAULTS.Ring;
   const gstPct = Number(company?.defaultGstPct ?? 3);
 
+  // Match Catalogue & POS exact pricing: do NOT inject hidden default wastagePct when user didn't set one
   const calc = calculateJewelleryPrice({
     netWeightG,
     ratePerGram,
     makingChargeType: def.makingChargeType,
     makingChargeVal: def.makingChargeVal,
     stoneCharges: 0,
-    wastagePct: def.wastagePct,
+    wastagePct: 0,
     gstPct,
   });
 
   return NextResponse.json({
     makingChargeType: def.makingChargeType,
     makingChargeVal: def.makingChargeVal,
-    wastagePct: def.wastagePct,
+    wastagePct: 0,
     reason: def.reason,
     ratePerGram,
     gstPct,

@@ -13,7 +13,7 @@ export function normalizeIndicDigits(text: string): string {
 
 export const JEWELLERY_CATEGORY_RULES: Array<{ canonical: string; regex: RegExp }> = [
   { canonical: "Mangalsutra", regex: /\bmangalsutra\b|\bmangal\s*sutra\b|મંગળસૂત્ર|मंगलसूत्र/i },
-  { canonical: "Earring", regex: /\bearrings?\b|\bjhumkas?\b|\bstuds?\b|\btops?\b|બુટ્ટી|ઝુમકા|ઇયરિંગ|झुमका|इयररिंग|बाली/i },
+  { canonical: "Earring", regex: /\bearrings?\b|\bjhumk[aei]s?\b|\bstuds?\b|\btops?\b|બુટ્ટી|ઝુમકા|ઝુમકી|ઝુમખાં|ઇયરિંગ|झुमका|झुमके|झुमकों|झुमकी|इयररिंग|बाली|बालियां|बालियाँ|टॉप्स/i },
   { canonical: "Bracelet", regex: /\bbracelets?\b|\bbracelate\b|\blucky\b|બ્રેસલેટ|ब्रेसलेट|लकी/i },
   { canonical: "Bangle", regex: /\bbangles?\b|\bkadas?\b|\bpatla\b|બંગડી|કડું|કડા|પાટલા|चूड़ी|कंगन|कड़ा/i },
   { canonical: "Necklace", regex: /\bnecklaces?\b|\bchokers?\b|\bhaar\b|\bharam\b|\bset\b|હાર|ચોકર|નેકલેસ|हार|चोकर|नेकलेस/i },
@@ -139,21 +139,42 @@ export function detectIntentMultilingual(
     return { toolName: "delete_karigar", args: { karigarName: nameMatch ? nameMatch[1].trim() : "" } };
   }
 
-  // 2. Customer Create
+  // 2. Customer Create (BUG 04 fix: preserve full name + extract city!)
   if (/(?:add|create|new|register)\s+customer|customer\s+(?:add|create|new)|નવો\s*ગ્રાહક|ગ્રાહક\s*(?:ઉમેરો|એડ|બનાવો)|नया\s*ग्राहक|ग्राहक\s*(?:जोड़|ऐड|बना)/i.test(q)) {
-    const phoneMatch = q.match(/(\d{10})/);
-    const namePart = q
+    const phoneMatch = q.match(/\b([1-9]\d{9})\b/);
+    const cityMatch = q.match(/(?:city|from|શહેર|शहर)\s+([A-Za-z\u0A80-\u0AFF\u0900-\u097F]+)/i);
+    let knownCity = cityMatch?.[1]?.trim() || "";
+    if (!knownCity) {
+      const cities = ["Ahmedabad", "Rajkot", "Surat", "Vadodara", "Baroda", "Gandhinagar", "Bhavnagar", "Jamnagar", "Junagadh", "Anand", "Mehsana", "Morbi", "Mumbai", "Jaipur", "Delhi"];
+      knownCity = cities.find((c) => new RegExp(`\\b${c}\\b`, "i").test(q)) || "";
+    }
+    let namePart = q
       .replace(/(?:add|create|new|register)\s+customer|customer\s+(?:add|create|new)|નવો\s*ગ્રાહક|ગ્રાહક\s*(?:ઉમેરો|એડ|બનાવો)|नया\s*ग्राहक|ग्राहक\s*(?:जोड़|ऐड|बना)/gi, " ")
-      .replace(/\b(?:phone|mobile|no|number|city|ફોન|નંબર|શહેર)\b/gi, " ")
-      .replace(/\d{6,12}/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+      .replace(/\b(?:phone|mobile|no|number|city|from|with|ફોન|નંબર|શહેર)\b/gi, " ")
+      .replace(/\b[1-9]\d{9}\b/g, " ");
+    if (knownCity) {
+      namePart = namePart.replace(new RegExp(`\\b${knownCity}\\b`, "i"), " ");
+    }
+    namePart = namePart.replace(/[,]+/g, " ").replace(/\s+/g, " ").trim();
     return {
       toolName: "create_customer",
       args: {
-        name: namePart.split(/\s+/).slice(0, 3).join(" "),
+        name: namePart,
         phone: phoneMatch ? phoneMatch[1] : "",
+        ...(knownCity ? { city: knownCity } : {}),
       },
+    };
+  }
+
+  // 2b. Customer Lookup / Balance Enquiry (BUG 05 fix: run BEFORE budget search!)
+  if (/(?:find|search|show|get|check)\s+customer|customer\s+(?:balance|due|details|ledger)|(?:show|check)\s+(?:the\s+)?balance|ગ્રાહક.*બાકી|બાકી.*ગ્રાહક|ग्राहक.*बकाया/i.test(q)) {
+    const cleanedName = q
+      .replace(/(?:find|search|show|get|check)\s+customer|and\s+(?:show|get|check)\s+(?:the\s+)?(?:balance|due|details)|balance|due|customer|details|ledger|ગ્રાહક|બાકી|बकाया/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return {
+      toolName: "find_customer_balance",
+      args: { customerQuery: cleanedName },
     };
   }
 
@@ -220,14 +241,24 @@ export function detectIntentMultilingual(
     return { toolName: "sync_ahmedabad_live_rates", args: {} };
   }
 
-  // 13. Price Calculator / Making Charge Autofill
+  // 13. Price Calculator / Making Charge Autofill (BUG 01 fix: extract explicit rate, making & GST!)
   if (/calculate\s*price|making\s*charge|auto.?fill|price\s*for|કિંમત|ભાવ\s*ગણો|બિલ\s*કેટલું|कीमत|बिल\s*कितना/i.test(q)) {
+    const rateMatch = q.replace(/,/g, "").match(/(?:at|@|rate)\s*₹?\s*(\d+(?:\.\d+)?)\s*(?:\/\s*g|per\s*g|per\s*gram)?/i);
+    const makingMatch = q.replace(/,/g, "").match(/₹?\s*(\d+(?:\.\d+)?)\s*(?:\/\s*g|per\s*g|per\s*gram)?\s*making|making\s*(?:charge)?\s*(?:of|is|@)?\s*₹?\s*(\d+(?:\.\d+)?)/i);
+    const gstMatch = q.match(/(\d+(?:\.\d+)?)\s*%\s*gst|gst\s*(?:of|@)?\s*(\d+(?:\.\d+)?)\s*%/i);
+    const explicitRate = rateMatch ? Number(rateMatch[1]) : undefined;
+    const explicitMaking = makingMatch ? Number(makingMatch[1] || makingMatch[2]) : undefined;
+    const explicitGst = gstMatch ? Number(gstMatch[1] || gstMatch[2]) : undefined;
     return {
       toolName: "smart_price_autofill",
       args: {
         category: detectJewelleryCategory(q) ?? "Ring",
         weightGrams: extractWeightGrams(q) ?? 5,
         purityLabel: detectPurityLabel(q) ?? "22K (916)",
+        ...(explicitRate !== undefined ? { ratePerGram: explicitRate } : {}),
+        ...(explicitMaking !== undefined ? { makingChargeType: "PER_GRAM", makingChargeVal: explicitMaking } : {}),
+        ...(explicitGst !== undefined ? { gstPct: explicitGst } : {}),
+        wastagePct: 0,
       },
     };
   }

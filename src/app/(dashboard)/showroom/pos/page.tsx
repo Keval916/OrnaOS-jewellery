@@ -205,18 +205,45 @@ export default function PosBillingPage() {
     scanRef.current?.focus();
   }
 
-  // Exact deterministic totals
+  // Exact deterministic totals — applies selected customer's custom price rules!
+  const selectedCustomer = customers.find((c) => c.id === customerId) as ({
+    makingDiscountPct?: string | number | null;
+    makingOverrideType?: "PER_GRAM" | "FIXED" | "PERCENTAGE" | null;
+    makingOverrideVal?: string | number | null;
+    wastageOverridePct?: string | number | null;
+    rateAdjustmentPerGram?: string | number | null;
+    gstOverridePct?: string | number | null;
+  }) | undefined;
+  const effectiveGstPct =
+    selectedCustomer?.gstOverridePct !== null && selectedCustomer?.gstOverridePct !== undefined
+      ? Number(selectedCustomer.gstOverridePct)
+      : 3;
+
   let subtotal = D(0);
   let totalGst = D(0);
   const lineCalcs = cart.map((line) => {
+    const rateAdj = Number(selectedCustomer?.rateAdjustmentPerGram ?? 0);
+    const effectiveRate = Math.max(0, Number(line.ratePerGram) + rateAdj);
+    const baseMakingType = selectedCustomer?.makingOverrideType || line.product.makingChargeType;
+    const rawMakingVal =
+      selectedCustomer?.makingOverrideType && selectedCustomer?.makingOverrideVal !== null && selectedCustomer?.makingOverrideVal !== undefined
+        ? Number(selectedCustomer.makingOverrideVal)
+        : Number(line.product.makingChargeVal);
+    const discPct = Number(selectedCustomer?.makingDiscountPct ?? 0);
+    const effectiveMakingVal = rawMakingVal * (1 - Math.min(100, Math.max(0, discPct)) / 100);
+    const effectiveWastagePct =
+      selectedCustomer?.wastageOverridePct !== null && selectedCustomer?.wastageOverridePct !== undefined
+        ? Number(selectedCustomer.wastageOverridePct)
+        : Number(line.product.wastagePct);
+
     const calc = calculateJewelleryPrice({
       netWeightG: line.product.netWeightG,
-      ratePerGram: line.ratePerGram,
-      makingChargeType: line.product.makingChargeType,
-      makingChargeVal: line.product.makingChargeVal,
+      ratePerGram: effectiveRate,
+      makingChargeType: baseMakingType,
+      makingChargeVal: effectiveMakingVal,
       stoneCharges: line.product.stoneCharges,
-      wastagePct: line.product.wastagePct,
-      gstPct: 3,
+      wastagePct: effectiveWastagePct,
+      gstPct: effectiveGstPct,
     });
     const lineSub = D(calc.taxableAmount).mul(line.qty);
     const lineGst = D(calc.gstAmount).mul(line.qty);
@@ -228,7 +255,9 @@ export default function PosBillingPage() {
   const rate24k = ratesMap["24K (999)"] ?? 7850;
   let oldGoldCredit = D(0);
   if (useOldGold) {
-    const effPct = Math.max(0, Number(oldGold.meltedPurityPct) - Number(oldGold.deductionPct));
+    const rawPurity = Number(oldGold.meltedPurityPct);
+    const clampedPurity = rawPurity > 0 && rawPurity <= 100 ? rawPurity : 0;
+    const effPct = clampedPurity > 0 ? Math.min(100, Math.max(0, clampedPurity - Number(oldGold.deductionPct))) : 0;
     const fine = toFineWeight(oldGold.grossWeightG, effPct);
     oldGoldCredit = fine.mul(rate24k).toDecimalPlaces(2);
   }
@@ -595,6 +624,8 @@ export default function PosBillingPage() {
                         placeholder="Purity %"
                         type="number"
                         step="0.1"
+                        min="0.1"
+                        max="100"
                         value={oldGold.meltedPurityPct}
                         onChange={(e) => setOldGold({ ...oldGold, meltedPurityPct: e.target.value })}
                       />

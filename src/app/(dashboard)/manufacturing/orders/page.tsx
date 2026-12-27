@@ -131,6 +131,9 @@ export default function ProductionOrdersPage() {
           dueDate: data.plan.estimatedDeliveryDate.slice(0, 10),
           karigarId: data.plan.rankedKarigars[0]?.id || f.karigarId,
         }));
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || `Smart Plan failed (${res.status}). Check category, purity, quantity, and weight.`);
       }
     } finally {
       setPlanning(false);

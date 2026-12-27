@@ -116,7 +116,7 @@ export async function POST(req: Request) {
             content: `Summarize this deterministic jewellery production plan in 2 concise sentences without changing any numbers: ${JSON.stringify(plan)}`,
           },
         ],
-        { timeoutMs: 12000 }
+        { timeoutMs: 2000 }
       );
       if (ai.ok && ai.content) aiSummary = ai.content;
     }

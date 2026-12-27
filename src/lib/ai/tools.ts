@@ -448,30 +448,53 @@ export const APPROVED_AI_TOOLS: Record<
       orderBy: { effectiveAt: "desc" },
     });
 
-    const ratePerGram = latestRate ? Number(latestRate.ratePerGram) : 7200;
+    // Honor explicit user-supplied rate, making charge, GST, and wastage FIRST!
+    const ratePerGram =
+      typeof args.ratePerGram === "number" && args.ratePerGram > 0
+        ? args.ratePerGram
+        : latestRate
+          ? Number(latestRate.ratePerGram)
+          : 7200;
     const def = CATEGORY_MAKING_DEFAULTS[category] ?? CATEGORY_MAKING_DEFAULTS.Ring;
+    const makingChargeType =
+      args.makingChargeType === "FIXED" || args.makingChargeType === "PERCENTAGE" || args.makingChargeType === "PER_GRAM"
+        ? args.makingChargeType
+        : def.makingChargeType;
+    const makingChargeVal =
+      typeof args.makingChargeVal === "number" && args.makingChargeVal >= 0
+        ? args.makingChargeVal
+        : def.makingChargeVal;
+    // Never inject hidden default wastage when user didn't specify one (BUG 01 & BUG 07 fix!)
+    const wastagePct =
+      typeof args.wastagePct === "number" && args.wastagePct >= 0
+        ? args.wastagePct
+        : 0;
+
     const company = await prisma.company.findUnique({ where: { id: ctx.companyId } });
-    const gstPct = Number(company?.defaultGstPct ?? 3);
+    const gstPct =
+      typeof args.gstPct === "number" && args.gstPct >= 0
+        ? args.gstPct
+        : Number(company?.defaultGstPct ?? 3);
 
     const calc = calculateJewelleryPrice({
       netWeightG: weightGrams,
       ratePerGram,
-      makingChargeType: def.makingChargeType,
-      makingChargeVal: def.makingChargeVal,
-      stoneCharges: 0,
-      wastagePct: def.wastagePct,
+      makingChargeType,
+      makingChargeVal,
+      stoneCharges: typeof args.stoneCharges === "number" ? args.stoneCharges : 0,
+      wastagePct,
       gstPct,
     });
 
     return {
       toolName: "smart_price_autofill",
-      summary: `${weightGrams}g ${purityLabel} ${category} @ live store rate ${formatINR(ratePerGram)}/g → Metal ${formatINR(calc.metalValue)} + Making ${formatINR(calc.makingCharge)} (${def.makingChargeType}: ${def.makingChargeVal}) + GST ${gstPct}% (${formatINR(calc.gstAmount)}) = Total ${formatINR(calc.totalAmount)}.`,
+      summary: `${weightGrams}g ${purityLabel} ${category} @ ${formatINR(ratePerGram)}/g → Metal ${formatINR(calc.metalValue)} + Making ${formatINR(calc.makingCharge)} (${makingChargeType}: ${makingChargeVal}) + GST ${gstPct}% (${formatINR(calc.gstAmount)}) = Total ${formatINR(calc.totalAmount)}.`,
       data: {
         category,
         weightGrams,
         purityLabel,
         liveRatePerGram: ratePerGram,
-        suggestedMaking: def,
+        suggestedMaking: { makingChargeType, makingChargeVal, wastagePct },
         gstPct,
         breakdown: calc,
       },
@@ -836,12 +859,14 @@ export const APPROVED_AI_TOOLS: Record<
     if (!ctx.enableShowroom) {
       return { toolName: "create_customer", summary: "Showroom module is disabled.", data: null };
     }
-    const name = extractCleanPersonName(String(args.name || ""));
+    // BUG 04 fix: preserve full requested name including QA prefixes/codes (never truncate to "Qa Test"!)
+    const rawName = String(args.name || "").replace(/\s+/g, " ").trim();
+    const name = rawName.length >= 2 ? rawName : extractCleanPersonName(rawName);
     const phone = String(args.phone || "").replace(/\D/g, "").slice(-10);
-    if (!name || name.length < 2 || phone.length < 10) {
+    if (!name || name.length < 2 || phone.length < 10 || /^[0]/.test(phone) || /^(\d)\1{9}$/.test(phone)) {
       return {
         toolName: "create_customer",
-        summary: 'Please provide customer name and 10-digit mobile (e.g., "Add customer Rajeshbhai Patel 9825012345").',
+        summary: 'Please provide customer name and valid 10-digit mobile (e.g., "Add customer Rajeshbhai Patel 9825012345 city Rajkot").',
         data: null,
       };
     }
@@ -851,7 +876,7 @@ export const APPROVED_AI_TOOLS: Record<
     if (existing) {
       return {
         toolName: "create_customer",
-        summary: `Customer "${existing.name}" (${existing.phone}) already exists.`,
+        summary: `Customer "${existing.name}" (${existing.phone}${existing.city ? `, ${existing.city}` : ""}) already exists.`,
         data: existing,
         links: [{ label: "Open Customers", href: "/showroom/parties" }],
       };
@@ -861,7 +886,7 @@ export const APPROVED_AI_TOOLS: Record<
         companyId: ctx.companyId,
         name,
         phone,
-        city: args.city ? String(args.city) : null,
+        city: args.city ? String(args.city).trim() : null,
       },
     });
     await writeAuditLog(prisma, {
@@ -870,12 +895,49 @@ export const APPROVED_AI_TOOLS: Record<
       action: "AI_CREATE_CUSTOMER",
       entityType: "Customer",
       entityId: customer.id,
-      summary: `OrnaAI added customer ${customer.name} (${customer.phone})`,
+      summary: `OrnaAI added customer ${customer.name} (${customer.phone}${customer.city ? `, ${customer.city}` : ""})`,
     });
     return {
       toolName: "create_customer",
-      summary: `Added new customer ${customer.name} (${customer.phone}).`,
+      summary: `Added new customer ${customer.name} (${customer.phone}${customer.city ? `, City: ${customer.city}` : ""}).`,
       data: customer,
+      links: [{ label: "Open Customers", href: "/showroom/parties" }],
+    };
+  },
+
+  async find_customer_balance(ctx, args) {
+    if (!ctx.enableShowroom) {
+      return { toolName: "find_customer_balance", summary: "Showroom module is disabled.", data: null };
+    }
+    const query = String(args.customerQuery || args.name || "").trim();
+    if (!query) {
+      return { toolName: "find_customer_balance", summary: "Please specify customer name or mobile number.", data: null };
+    }
+    const customers = await prisma.customer.findMany({
+      where: {
+        companyId: ctx.companyId,
+        OR: [
+          { name: { contains: query, mode: "insensitive" } },
+          { phone: { contains: query.replace(/\D/g, "") || "__none__" } },
+        ],
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+    });
+    if (customers.length === 0) {
+      return {
+        toolName: "find_customer_balance",
+        summary: `No customer found matching "${query}".`,
+        data: [],
+        links: [{ label: "Open Customers", href: "/showroom/parties" }],
+      };
+    }
+    return {
+      toolName: "find_customer_balance",
+      summary: customers
+        .map((c) => `${c.name} (${c.phone}${c.city ? `, ${c.city}` : ""}) — Balance Due: ${formatINR(c.balanceDue)}`)
+        .join(" • "),
+      data: customers,
       links: [{ label: "Open Customers", href: "/showroom/parties" }],
     };
   },

@@ -89,22 +89,27 @@ export async function POST(req: Request) {
     });
 
   const usedIds = new Set<string>();
+  const matchesSlotCategory = (productCategory: string, slotCategory: string) => {
+    const p = productCategory.toLowerCase().trim();
+    const s = slotCategory.toLowerCase().trim();
+    if (p === s) return true;
+    // Strict word-boundary match so "earring" NEVER matches "ring"!!
+    const rx = new RegExp(`(?<!ear)(?<!toe)\\b${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`, "i");
+    return rx.test(p);
+  };
   const slots = allocations.map((alloc) => {
     const targetAllocation = Math.round((totalBudget * alloc.pct) / totalPct);
     const matches = priced
-      .filter(
-        (p) =>
-          p.category.toLowerCase().includes(alloc.category.toLowerCase()) ||
-          alloc.category.toLowerCase().includes(p.category.toLowerCase()),
-      )
+      .filter((p) => matchesSlotCategory(p.category, alloc.category))
       .sort((a, b) => Math.abs(a.estimatedTotal - targetAllocation) - Math.abs(b.estimatedTotal - targetAllocation));
 
-    // Strict category honesty: NEVER substitute an unrelated category (e.g. Ring inside Mangalsutra slot)
-    const withinBudget = matches.filter((p) => p.estimatedTotal <= targetAllocation * 1.15 && !usedIds.has(p.id));
-    const recommended = withinBudget[0] ?? matches.find((p) => !usedIds.has(p.id)) ?? null;
+    // Strict category honesty & NO duplicate SKUs across slots!
+    const available = matches.filter((p) => !usedIds.has(p.id));
+    const withinBudget = available.filter((p) => p.estimatedTotal <= targetAllocation * 1.15);
+    const recommended = withinBudget[0] ?? available[0] ?? null;
     if (recommended) usedIds.add(recommended.id);
 
-    const options = (withinBudget.length > 0 ? withinBudget : matches).slice(0, 6);
+    const options = (withinBudget.length > 0 ? withinBudget : available).slice(0, 6);
 
     return {
       category: alloc.category,
@@ -113,7 +118,7 @@ export async function POST(req: Request) {
       targetAllocation,
       recommended,
       options,
-      exactCategoryFound: matches.length > 0,
+      exactCategoryFound: available.length > 0,
     };
   });
 

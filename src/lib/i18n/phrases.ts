@@ -74,6 +74,38 @@ export const UI_PHRASES: Record<string, { gu: string; hi: string }> = {
   "Active Job Cards": { gu: "ચાલુ જોબ કાર્ડ", hi: "सक्रिय जॉब कार्ड" },
   "Gold with Karigars": { gu: "કારીગર પાસે સોનું", hi: "कारीगर के पास सोना" },
   "Pending Confirmations": { gu: "મંજૂરી બાકી", hi: "पुष्टि लंबित" },
+  // Dashboard exact labels, buttons & subtitles (100% pure Gujarati & Hindi)
+  "AI-first jewellery showroom & workshop operating system • Powered by Nexovio Digital Solutions": {
+    gu: "એઆઈ-આધારિત જ્વેલરી શોરૂમ અને વર્કશોપ સોફ્ટવેર • નેક્સોવિયો ડિજિટલ સોલ્યુશન્સ દ્વારા",
+    hi: "एआई-आधारित ज्वेलरी शोरूम और वर्कशॉप सॉफ्टवेयर • नेक्सोवियो डिजिटल सॉल्यूशंस द्वारा",
+  },
+  "Open POS Billing": { gu: "બિલિંગ ખોલો", hi: "बिलिंग खोलें" },
+  "3D CAD Studio": { gu: "૩ડી ડિઝાઇન સ્ટુડિયો", hi: "3डी डिज़ाइन स्टूडियो" },
+  "Vision QC": { gu: "વિઝન ગુણવત્તા તપાસ", hi: "विज़न गुणवत्ता जांच" },
+  "Sync Ahmedabad Live": { gu: "અમદાવાદ લાઇવ ભાવ લો", hi: "अहमदाबाद लाइव भाव लें" },
+  "Update Rates": { gu: "ભાવ અપડેટ કરો", hi: "भाव अपडेट करें" },
+  "SHOWROOM INVENTORY": { gu: "શોરૂમ સ્ટોક", hi: "शोरूम स्टॉक" },
+  "AI & ALERTS QUEUE": { gu: "એઆઈ અને ચેતવણી કતાર", hi: "एआई और चेतावनी कतार" },
+  "Continuous ledger, worker & overdue checks": {
+    gu: "ખાતા, કારીગર અને મોડા ઓર્ડરની સતત તપાસ",
+    hi: "खाता, कारीगर और विलंबित ऑर्डर की निरंतर जांच",
+  },
+  "Last 7 Days • Indigo area (period) vs champagne gold line (cumulative)": {
+    gu: "છેલ્લા 7 દિવસ • જાંબલી વિસ્તાર (દૈનિક) અને સોનેરી રેખા (કુલ)",
+    hi: "पिछले 7 दिन • नीला क्षेत्र (दैनिक) और सुनहरी रेखा (कुल)",
+  },
+  "Silver 999": { gu: "ચાંદી 999", hi: "चांदी 999" },
+  "SUPERADMIN": { gu: "સુપરએડમિન", hi: "सुपरएडमिन" },
+  "OWNER": { gu: "માલિક", hi: "मालिक" },
+  "MANAGER": { gu: "મેનેજર", hi: "मैनेजर" },
+  "SUPERVISOR": { gu: "સુપરવાઇઝર", hi: "सुपरवाइजर" },
+  "SALESPERSON": { gu: "સેલ્સ સ્ટાફ", hi: "सेल्स स्टाफ" },
+  "ACCOUNTANT": { gu: "એકાઉન્ટન્ટ", hi: "अकाउंटेंट" },
+  "KARIGAR": { gu: "કારીગર", hi: "कारीगर" },
+  "All 18 AI-automated & manual modules across Showroom, Workshop, Sales, Vision QC & Owner Control": {
+    gu: "શોરૂમ, વર્કશોપ, વેચાણ, ગુણવત્તા તપાસ અને માલિક નિયંત્રણના બધા 18 મોડ્યુલ",
+    hi: "शोरूम, वर्कशॉप, बिक्री, गुणवत्ता जांच और मालिक नियंत्रण के सभी 18 मॉड्यूल",
+  },
   "Open Alerts": { gu: "ચાલુ એલર્ટ્સ", hi: "सक्रिय अलर्ट" },
   "Live Bullion Rates": { gu: "લાઇવ સોના-ચાંદીના ભાવ", hi: "लाइव बुलियन भाव" },
   "Live Feed Connected": { gu: "લાઇવ ફીડ જોડાયેલ", hi: "लाइव फीड कनेक्टेड" },
@@ -458,6 +490,66 @@ const TEMPLATE_RULES: Array<{ regex: RegExp; gu: (...m: string[]) => string; hi:
     regex: /^Automation\s+Settings\s*\((\d+)\)$/i,
     gu: (n) => `ઓટોમેશન સેટિંગ્સ (${n})`,
     hi: (n) => `ऑटोमेशन सेटिंग्स (${n})`,
+  },
+  {
+    regex: /^(\d+)\s+invoice\(s\)\s+today$/i,
+    gu: (n) => `આજે ${n} બિલ`,
+    hi: (n) => `आज ${n} बिल`,
+  },
+  {
+    regex: /^(\d+)\s+item\(s\)\s+low\s+stock$/i,
+    gu: (n) => `${n} વસ્તુઓનો સ્ટોક ઓછો`,
+    hi: (n) => `${n} वस्तुओं का स्टॉक कम`,
+  },
+  {
+    regex: /^(\d+)\s+alert\(s\)\s*•\s*(\d+)\s+pending\s+confirmation\(s\)$/i,
+    gu: (a, p) => `${a} ચેતવણી • ${p} મંજૂરી બાકી`,
+    hi: (a, p) => `${a} चेतावनी • ${p} पुष्टि लंबित`,
+  },
+  {
+    regex: /^Fine:\s*([\d.]+)\s*g\s*\(≈\s*(₹[\d,]+)\)$/i,
+    gu: (g, rs) => `શુદ્ધ સોનું: ${g} ગ્રામ (≈ ${rs})`,
+    hi: (g, rs) => `शुद्ध सोना: ${g} ग्राम (≈ ${rs})`,
+  },
+  {
+    regex: /^Free\s+Karigar\s+Available:\s*(.+)$/i,
+    gu: (name) => `ફ્રી કારીગર ઉપલબ્ધ: ${name}`,
+    hi: (name) => `फ्री कारीगर उपलब्ध: ${name}`,
+  },
+  {
+    regex: /^Silver\s+999:\s*(.+)$/i,
+    gu: (val) => `ચાંદી 999: ${val}`,
+    hi: (val) => `चांदी 999: ${val}`,
+  },
+  {
+    regex: /^Last\s+(\d+)\s+Days$/i,
+    gu: (n) => `છેલ્લા ${n} દિવસ`,
+    hi: (n) => `पिछले ${n} दिन`,
+  },
+  {
+    regex: /^(\d+)\s+Issues?$/i,
+    gu: (n) => `${n} સમસ્યા`,
+    hi: (n) => `${n} समस्या`,
+  },
+  {
+    regex: /^Gold\s+Schemes\s*\((\d+)\)$/i,
+    gu: (n) => `ગોલ્ડ સ્કીમ્સ (${n})`,
+    hi: (n) => `गोल्ड स्कीम्स (${n})`,
+  },
+  {
+    regex: /^Rate\s+Lock\s*\((\d+)\)$/i,
+    gu: (n) => `રેટ લોક (${n})`,
+    hi: (n) => `रेट लॉक (${n})`,
+  },
+  {
+    regex: /^Approval\s+Memos\s*\((\d+)\)$/i,
+    gu: (n) => `જાંગડ મેમો (${n})`,
+    hi: (n) => `जांगड़ मेमो (${n})`,
+  },
+  {
+    regex: /^Vault\s+Register\s*\((\d+)\)$/i,
+    gu: (n) => `વોલ્ટ રજિસ્ટર (${n})`,
+    hi: (n) => `वॉल्ट रजिस्टर (${n})`,
   },
 ];
 

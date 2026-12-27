@@ -378,6 +378,7 @@ Tools:
 - update_karigar { "karigarName": string, "phone": string|null, "specialty": string|null, "newName": string|null }
 - delete_karigar { "karigarName": string }
 - create_customer { "name": string, "phone": string, "city": string|null }
+- find_customer_balance { "customerQuery": string }
 - check_movement_and_swaps { "scanCode": string|null }
 - check_customer_promise { "promiseText": string, "actualWeightG": number }
 - get_profit_leakage_summary {}
@@ -435,6 +436,7 @@ STRICT RULE: Never guess a wrong category. Return JSON ONLY: { "toolName": strin
   ]);
   const showroomTools = new Set([
     "create_customer",
+    "find_customer_balance",
     "get_repair_status",
     "get_dead_stock_summary",
     "smart_price_autofill",
