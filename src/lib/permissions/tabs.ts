@@ -46,6 +46,7 @@ export const ALL_APP_TABS: AppTabDefinition[] = [
   { href: "/", label: "Dashboard", group: "Core & AI" },
   { href: "/features", label: "Powerful Features", group: "Core & AI" },
   { href: "/smartweigh", label: "SmartWeigh Tagging", group: "Core & AI" },
+  { href: "/movement-control", label: "Movement Control", group: "Core & AI" },
   { href: "/worker", label: "Smart Worker Mode", group: "Core & AI" },
   { href: "/rates", label: "Gold & Silver Rates", group: "Core & AI" },
   { href: "/vision", label: "Roboflow Vision & QC", group: "Core & AI" },
@@ -60,6 +61,8 @@ export const ALL_APP_TABS: AppTabDefinition[] = [
   { href: "/showroom/exchange-repairs", label: "Old Gold & Repairs", group: "Showroom & Sales" },
   { href: "/showroom/parties", label: "Customers & Suppliers", group: "Showroom & Sales" },
   { href: "/showroom/schemes", label: "Schemes, Memos & Vault", group: "Showroom & Sales" },
+  { href: "/showroom/assistant", label: "Smart AI Assistant", group: "Showroom & Sales" },
+  { href: "/showroom/smart-ops", label: "Smart Operations", group: "Showroom & Sales" },
   { href: "/showroom/marketing", label: "WhatsApp Marketing", group: "Showroom & Sales" },
   { href: "/enterprise", label: "Enterprise Hub", group: "Showroom & Sales" },
   { href: "/showroom/reports", label: "Showroom Reports", group: "Showroom & Sales" },
@@ -71,6 +74,7 @@ export const ALL_APP_TABS: AppTabDefinition[] = [
   { href: "/manufacturing/board", label: "Production Board", group: "Manufacturing & Workshop" },
   { href: "/manufacturing/karigars", label: "Karigars & Gold Ledger", group: "Manufacturing & Workshop" },
   { href: "/manufacturing/intelligence", label: "Gold & Profit Hub", group: "Manufacturing & Workshop" },
+  { href: "/manufacturing/smart-suite", label: "Smart Workshop Suite", group: "Manufacturing & Workshop" },
   { href: "/manufacturing/raw-materials", label: "Raw Materials & Scrap", group: "Manufacturing & Workshop" },
   { href: "/manufacturing/designs", label: "3D CAD & Designs", group: "Manufacturing & Workshop" },
   { href: "/manufacturing/reports", label: "Manufacturing Reports", group: "Manufacturing & Workshop" },
@@ -81,6 +85,8 @@ export const ALL_APP_TABS: AppTabDefinition[] = [
 
   // Administration
   { href: "/ornabooks", label: "OrnaBooks (Tally)", group: "Administration" },
+  { href: "/bi/profit-leakage", label: "Profit Leakage Detector", group: "Administration" },
+  { href: "/bi/suite", label: "BI Intelligence Suite", group: "Administration" },
   { href: "/accounts", label: "Accounts & Audit", group: "Administration" },
   { href: "/settings/hardware", label: "Hardware & Scales", group: "Administration" },
 ];

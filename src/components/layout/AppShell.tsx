@@ -47,6 +47,7 @@ import { VoiceEntryModal } from "@/components/ai/VoiceEntryModal";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import { WelcomeSplash } from "@/components/layout/WelcomeSplash";
 import { GlobalCustomSelect } from "@/components/ui/GlobalCustomSelect";
+import { GlobalLanguageTranslator } from "@/components/i18n/GlobalLanguageTranslator";
 import { ALL_APP_TABS, DEFAULT_KARIGAR_TABS } from "@/lib/permissions/tabs";
 
 export interface ShellUser {
@@ -263,6 +264,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           { href: "/", label: t(lang, "dashboard"), icon: LayoutDashboard },
           { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
           { href: "/smartweigh", label: "SmartWeigh Tagging", icon: Scale },
+          { href: "/movement-control", label: "Movement Control", icon: ShieldCheck },
           { href: "/worker", label: "Smart Worker Mode", icon: QrCode },
           ...(user.showVision ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
           ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
@@ -282,6 +284,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               { href: "/showroom/sales", label: t(lang, "sales"), icon: Receipt },
               { href: "/showroom/exchange-repairs", label: t(lang, "exchangeRepairs"), icon: RefreshCw },
               { href: "/showroom/schemes", label: "Schemes, Memos & Vault", icon: Scale },
+              { href: "/showroom/assistant", label: "Smart AI Assistant", icon: Sparkles },
+              { href: "/showroom/smart-ops", label: "Smart Operations", icon: ShieldCheck },
               { href: "/showroom/marketing", label: "WhatsApp Marketing", icon: Sparkles },
               { href: "/enterprise", label: "Enterprise Hub", icon: TrendingUp },
               ...(showReports ? [{ href: "/showroom/reports", label: t(lang, "showroomReports"), icon: BarChart3 }] : []),
@@ -303,6 +307,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
               { href: "/manufacturing/job-cards", label: t(lang, "jobCards"), icon: QrCode },
               { href: "/manufacturing/board", label: t(lang, "productionBoard"), icon: Kanban },
               { href: "/manufacturing/intelligence", label: "Gold & Profit Hub", icon: Calculator },
+              { href: "/manufacturing/smart-suite", label: "Smart Workshop Suite", icon: Sparkles },
               ...(showReports ? [{ href: "/manufacturing/reports", label: t(lang, "mfgReports"), icon: BarChart3 }] : []),
             ],
           },
@@ -314,12 +319,12 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           ...(user.role === "SUPERADMIN"
             ? [{ href: "/superadmin", label: "Platform Superadmin", icon: ShieldCheck }]
             : []),
-          ...(user.showAccounts
-            ? [
-              { href: "/ornabooks", label: "OrnaBooks (Tally)", icon: BookOpen },
-              { href: "/accounts", label: t(lang, "accounts"), icon: Receipt },
-            ]
-            : []),
+          ...[
+            { href: "/ornabooks", label: "OrnaBooks (Tally)", icon: BookOpen },
+            { href: "/bi/profit-leakage", label: "Profit Leakage Detector", icon: BarChart3 },
+            { href: "/bi/suite", label: "BI Intelligence Suite", icon: TrendingUp },
+            { href: "/accounts", label: t(lang, "accounts"), icon: Receipt },
+          ].filter((item) => user.showAccounts || (restrictTabs?.has(item.href) ?? false)),
           ...(user.showTally
             ? [{ href: "/tally", label: "Tally Books", icon: Calculator }]
             : []),
@@ -421,6 +426,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     <div className="flex bg-transparent min-h-screen">
       <WelcomeSplash companyName={user.companyName} userName={user.name} />
       <GlobalCustomSelect />
+      <GlobalLanguageTranslator lang={lang} />
       {/* Desktop Sidebar */}
       <aside className={`hidden lg:block shrink-0 transition-all duration-200 ${collapsed ? "w-16" : "w-62"}`}>
         <div className="top-0 sticky h-screen">{SidebarContent}</div>

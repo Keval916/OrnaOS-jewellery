@@ -5,6 +5,7 @@ import { APPROVED_AI_TOOLS, type AiToolContext } from "@/lib/ai/tools";
 import { ollamaChat } from "@/lib/ai/ollama";
 import { inspectPromptSafety } from "@/lib/security";
 import { extractCleanPersonName, transliterateIndicToEnglish } from "@/lib/i18n/transliterate";
+import { detectIntentMultilingual, isAbusiveMessage } from "@/lib/ai/intent-parser";
 
 const schema = z.object({
   message: z.string().min(1),
@@ -326,6 +327,24 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: safety.reason }, { status: 400 });
   }
   const query = safety.sanitized;
+  const isGujarati = /[\u0A80-\u0AFF]/.test(query);
+  const isHindi = /[\u0900-\u097F]/.test(query);
+
+  // Strict profanity / bad-word block — NEVER execute DB tools or reply with business data!
+  if (isAbusiveMessage(query)) {
+    return NextResponse.json({
+      reply: isGujarati
+        ? "મહેરબાની કરીને યોગ્ય ભાષાનો ઉપયોગ કરો. હું ફક્ત OrnaOS શોરૂમ અને વર્કશોપ સંબંધિત માન્ય પ્રશ્નોના જ જવાબ આપી શકું છું."
+        : isHindi
+          ? "कृपया शालीन भाषा का उपयोग करें। मैं केवल OrnaOS शोरूम और वर्कशॉप से जुड़े वैध प्रश्नों के ही उत्तर दे सकता हूँ।"
+          : "Please use respectful language. I can only answer valid OrnaOS showroom and workshop questions.",
+      toolUsed: "guardrail_blocked",
+      data: null,
+      links: [],
+      pendingConfirmation: null,
+    });
+  }
+
   const ctx: AiToolContext = {
     companyId: session.user.companyId,
     userId: session.user.id,
@@ -337,12 +356,34 @@ export async function POST(req: Request) {
   let chosen =
     parsed.data.preferredTool === "create_karigar"
       ? { toolName: "create_karigar", args: parseCreateKarigarCommand(query) }
-      : detectToolDeterministic(query);
-  const routerPrompt = `Choose ONE approved OrnaOS tool for the user's request (English, Gujarati, or Hindi).
+      : detectIntentMultilingual(query, parseCreateKarigarCommand);
+
+  // Strict scope guardrail: refuse unknown / off-topic questions instead of returning Today's Report
+  if (chosen.toolName === "unsupported_query") {
+    return NextResponse.json({
+      reply: isGujarati
+        ? "હું ફક્ત OrnaOS સોફ્ટવેરમાં ઉપલબ્ધ માહિતી અને કાર્યો વિશે જ જવાબ આપી શકું છું — જેમ કે:\n• સ્ટોક / બજેટ શોધ (\"₹80,000 ની અંદર મંગળસૂત્ર\")\n• આજનું વેચાણ / રિપોર્ટ / લાઇવ સોનાના ભાવ\n• ગ્રાહક અથવા કારીગર ઉમેરવા\n• જોબ કાર્ડ, ફ્રી કારીગર, ગોલ્ડ લોસ, રિપેર, સ્ટોન સ્ટોર\n• ટ્રે સ્વેપ, શોરૂમ ક્લોઝિંગ, પ્રોફિટ લીકેજ, ડેડ સ્ટોક"
+        : isHindi
+          ? "मैं केवल OrnaOS सॉफ्टवेयर में उपलब्ध जानकारी और कार्यों के ही उत्तर दे सकता हूँ — जैसे:\n• स्टॉक / बजट खोज (\"₹80,000 के अंदर मंगलसूत्र\")\n• आज की बिक्री / रिपोर्ट / लाइव सोने के भाव\n• ग्राहक या कारीगर जोड़ना\n• जॉब कार्ड, फ्री कारीगर, गोल्ड लॉस, रिपेयर, स्टोन स्टोर\n• ट्रे स्वैप, शोरूम क्लोजिंग, प्रॉफिट लीकेज, डेड स्टॉक"
+          : "I can only answer valid questions available in OrnaOS showroom & workshop modules — for example:\n• Stock / budget search (\"Mangalsutra under ₹80,000\")\n• Today's sales, daily report, or live gold/silver rates\n• Add customer or karigar\n• Job cards, free karigars, gold loss variance, repairs, stone store\n• Tray swap check, closing status, profit leakage, dead stock",
+      toolUsed: "unsupported_query",
+      data: null,
+      links: [],
+      pendingConfirmation: null,
+    });
+  }
+  const routerPrompt = `Choose ONE approved OrnaOS tool for the user's request (English, Gujarati, Hindi, or Hinglish).
 Tools:
 - create_karigar { "name": string, "phone": string, "specialty": string }
 - update_karigar { "karigarName": string, "phone": string|null, "specialty": string|null, "newName": string|null }
 - delete_karigar { "karigarName": string }
+- create_customer { "name": string, "phone": string, "city": string|null }
+- check_movement_and_swaps { "scanCode": string|null }
+- check_customer_promise { "promiseText": string, "actualWeightG": number }
+- get_profit_leakage_summary {}
+- get_dead_stock_summary { "days": number }
+- get_repair_status {}
+- get_stone_stock {}
 - find_free_karigars_and_assign { "category": string, "quantity": number, "purityLabel": string, "assignPending": boolean }
 - audit_gold_loss_and_alert {}
 - resolve_business_issues { "autoFix": boolean }
@@ -351,19 +392,19 @@ Tools:
 - get_todays_sales {}
 - get_pending_production_orders {}
 - get_karigar_gold_balance { "karigarName": string }
-- search_products_under_budget { "maxPrice": number, "category": string|null }
+- search_products_under_budget { "maxPrice": number, "category": string|null, "gender": string|null, "purityLabel": string|null }
 - get_slow_moving_products { "days": number }
 - draft_manufacturing_order { "quantity": number, "category": string, "purityLabel": string }
 - get_daily_business_report {}
 
-Return JSON ONLY: { "toolName": string, "args": object }`;
+STRICT RULE: Never guess a wrong category. Return JSON ONLY: { "toolName": string, "args": object }`;
 
   const aiRoute = await ollamaChat(
     [
       { role: "system", content: routerPrompt },
       { role: "user", content: query },
     ],
-    { json: true, timeoutMs: 10000 }
+    { json: true, timeoutMs: 2500 }
   );
 
   if (aiRoute.ok && aiRoute.content) {
@@ -393,11 +434,17 @@ Return JSON ONLY: { "toolName": string, "args": object }`;
     "draft_manufacturing_order",
   ]);
   const showroomTools = new Set([
+    "create_customer",
+    "get_repair_status",
+    "get_dead_stock_summary",
     "smart_price_autofill",
     "get_todays_sales",
     "search_products_under_budget",
     "get_slow_moving_products",
   ]);
+  if (chosen.toolName === "get_profit_leakage_summary" && !["SUPERADMIN", "OWNER", "ACCOUNTANT"].includes(session.user.role) && !session.user.allowedTabs?.includes("/bi/profit-leakage")) {
+    return NextResponse.json({ error: "Profit Leakage Detector requires Owner, Accountant, or explicit tab access." }, { status: 403 });
+  }
   if (manufacturingTools.has(chosen.toolName) && !hasModuleAccess(session.user, "MANUFACTURING")) {
     return NextResponse.json({ error: "Manufacturing access is not enabled for this user" }, { status: 403 });
   }
@@ -416,8 +463,6 @@ Return JSON ONLY: { "toolName": string, "args": object }`;
   const toolResult = await toolFn(ctx, chosen.args);
 
   let reply = toolResult.summary;
-  const isGujarati = /[\u0A80-\u0AFF]/.test(query);
-  const isHindi = /[\u0900-\u097F]/.test(query);
   const targetLang = isGujarati ? "Gujarati" : isHindi ? "Hindi" : "English";
 
   const formatAi = await ollamaChat(
@@ -432,7 +477,7 @@ STRICT RULE: Use ONLY facts and numbers from TOOL_RESULT. Never invent data or a
         content: `User Question: ${query}\nTOOL_RESULT (${toolResult.toolName}): ${JSON.stringify(toolResult)}`,
       },
     ],
-    { timeoutMs: 15000 }
+    { timeoutMs: 4000 }
   );
 
   if (formatAi.ok && formatAi.content) {

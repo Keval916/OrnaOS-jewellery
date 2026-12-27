@@ -1952,3 +1952,387 @@ model VoucherLine {
   @@index([accountId])
   @@index([voucherId])
 }
+
+// ==========================================
+// 10. CANONICAL MOVEMENT CONTROL & CUSTODY JOURNAL
+//     (Additive, append-only, zero breaking changes to legacy tables)
+// ==========================================
+
+enum TrackedEntityKind {
+  PIECE
+  COMPONENT
+  STONE
+  METAL_LOT
+  FINDING
+  TOOL
+  CUSTOMER_PART
+  RECOVERY_LOT
+}
+
+enum IdentityGranularity {
+  SERIALISED
+  LOT
+  COUNT_ONLY_LEGACY
+}
+
+enum OwnershipKind {
+  COMPANY
+  CUSTOMER
+  SUPPLIER_MEMO
+  CONSIGNMENT
+}
+
+enum ReservationState {
+  FREE
+  RESERVED
+}
+
+enum QualityHoldState {
+  CLEAR
+  HOLD
+  QUARANTINE
+}
+
+enum CommercialState {
+  AVAILABLE
+  TRY_ON
+  ON_APPROVAL
+  IN_TRANSIT
+  IN_PRODUCTION
+  IN_REPAIR
+  DELIVERED
+  CONSUMED
+  MISSING_REVIEW
+}
+
+enum PaymentState {
+  UNPAID
+  PARTIAL
+  PAID
+  NOT_APPLICABLE
+}
+
+enum ContainerKind {
+  VAULT
+  COUNTER
+  TRAY
+  BOX
+  PACKET
+  BAG
+  CASTING_TREE
+  RECOVERY_BIN
+  RACK
+  WORKBENCH
+  VEHICLE
+  COURIER
+  EXTERNAL_PARTY
+}
+
+enum MovementLineStatus {
+  CONFIRMED
+  OPEN_TRANSIT
+  RECEIVED
+  REJECTED
+  DISPUTED
+  REVERSED
+}
+
+enum TransformationRole {
+  NONE
+  INPUT
+  OUTPUT
+  RECOVERABLE_RETURN
+  SAMPLE
+  APPROVED_LOSS
+  WIP
+  UNRESOLVED
+}
+
+enum ObligationStatus {
+  OPEN
+  PARTIALLY_RESOLVED
+  RESOLVED
+  DISPUTED
+  CARRIED_FORWARD
+}
+
+model MovementContainer {
+  id                String          @id @default(cuid())
+  companyId         String
+  branchId          String?
+  containerKind     ContainerKind
+  code              String
+  name              String
+  parentContainerId String?
+  sealCode          String?
+  isSealed          Boolean         @default(false)
+  manifestVersion   Int             @default(1)
+  custodianRef      String?
+  custodianName     String?
+  isActive          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  entities          TrackedEntity[]
+  memberships       ContainerMembership[]
+
+  @@unique([companyId, code])
+  @@index([companyId, containerKind])
+  @@index([companyId, parentContainerId])
+}
+
+model TrackedEntity {
+  id                     String              @id @default(cuid())
+  companyId              String
+  branchId               String?
+  permanentCode          String
+  displayName            String
+  entityKind             TrackedEntityKind   @default(PIECE)
+  granularity            IdentityGranularity @default(SERIALISED)
+  category               String?
+  sizeSpec               String?
+  designCode             String?
+  finishSpec             String?
+  ownershipType          OwnershipKind       @default(COMPANY)
+  ownerPartyRef          String?
+  custodianType          String?
+  custodianRef           String?
+  custodianName          String?
+  locationId             String?
+  location               MovementContainer?  @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  reservationState       ReservationState    @default(FREE)
+  reservedForRef         String?
+  qualityHoldState       QualityHoldState    @default(CLEAR)
+  stageKey               String?
+  commercialStatus       CommercialState     @default(AVAILABLE)
+  paymentState           PaymentState        @default(NOT_APPLICABLE)
+  grossWeightG           Decimal             @default(0) @db.Decimal(14, 4)
+  netMetalWeightG        Decimal             @default(0) @db.Decimal(14, 4)
+  stoneWeightG           Decimal             @default(0) @db.Decimal(14, 4)
+  otherWeightG           Decimal             @default(0) @db.Decimal(14, 4)
+  purityBasis            String?
+  purityPpt              Decimal?            @db.Decimal(8, 4)
+  purityVerified         Boolean             @default(false)
+  fineWeightG            Decimal?            @db.Decimal(14, 4)
+  qtyOnHand              Decimal             @default(1) @db.Decimal(14, 4)
+  unit                   String              @default("PCS")
+  skuCode                String?
+  barcodeValue           String?
+  rfidEpc                String?
+  hallmarkHuid           String?
+  legacyProductId        String?
+  legacyStoneId          String?
+  legacyJobCardId        String?
+  version                Int                 @default(1)
+  lastVerifiedAt         DateTime?
+  lastVerificationMethod String?
+  uncertaintyNote        String?
+  metadataJson           Json?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  memberships            ContainerMembership[]
+  eventLines             MovementEventLine[]
+  obligations            CustodyObligation[]
+
+  @@unique([companyId, permanentCode])
+  @@index([companyId, entityKind, commercialStatus])
+  @@index([companyId, locationId])
+  @@index([companyId, ownershipType])
+  @@index([companyId, barcodeValue])
+  @@index([companyId, rfidEpc])
+}
+
+model ContainerMembership {
+  id          String            @id @default(cuid())
+  companyId   String
+  containerId String
+  container   MovementContainer @relation(fields: [containerId], references: [id], onDelete: Restrict)
+  entityId    String
+  entity      TrackedEntity     @relation(fields: [entityId], references: [id], onDelete: Restrict)
+  manifestVer Int               @default(1)
+  joinedAt    DateTime          @default(now())
+  leftAt      DateTime?
+  joinedByRef String?
+  leftByRef   String?
+
+  @@index([companyId, containerId, leftAt])
+  @@index([companyId, entityId, leftAt])
+}
+
+model MovementEvent {
+  id                String              @id @default(cuid())
+  companyId         String
+  branchId          String?
+  sequenceNo        Int
+  eventTime         DateTime
+  captureTime       DateTime
+  postedAt          DateTime            @default(now())
+  timezone          String              @default("Asia/Kolkata")
+  actorUserId       String?
+  actorName         String
+  senderRef         String?
+  receiverRef       String?
+  carrierRef        String?
+  deviceId          String?
+  deviceSeqNo       Int?
+  idempotencyKey    String              @unique
+  payloadHash       String
+  correlationId     String?
+  precedingEventId  String?
+  eventKind         String
+  reason            String?
+  isObservationOnly Boolean             @default(false)
+  documentType      String?
+  documentId        String?
+  approvalId        String?
+  evidenceRefs      Json?
+  scaleMeta         Json?
+  reversalOfEventId String?
+  createdAt         DateTime            @default(now())
+
+  lines             MovementEventLine[]
+
+  @@index([companyId, sequenceNo])
+  @@index([companyId, eventKind, postedAt])
+  @@index([companyId, documentType, documentId])
+  @@index([reversalOfEventId])
+}
+
+model MovementEventLine {
+  id                 String             @id @default(cuid())
+  companyId          String
+  eventId            String
+  event              MovementEvent      @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  entityId           String
+  entity             TrackedEntity      @relation(fields: [entityId], references: [id], onDelete: Restrict)
+  expectedVersion    Int?
+  qtyDelta           Decimal            @default(0) @db.Decimal(14, 4)
+  unit               String             @default("PCS")
+  fromLocationId     String?
+  toLocationId       String?
+  fromCustodianRef   String?
+  toCustodianRef     String?
+  ownershipType      OwnershipKind      @default(COMPANY)
+  manifestVersion    Int?
+  grossWeightG       Decimal?           @db.Decimal(14, 4)
+  netMetalWeightG    Decimal?           @db.Decimal(14, 4)
+  stoneWeightG       Decimal?           @db.Decimal(14, 4)
+  otherWeightG       Decimal?           @db.Decimal(14, 4)
+  purityPpt          Decimal?           @db.Decimal(8, 4)
+  purityBasis        String?
+  purityVerified     Boolean            @default(false)
+  fineWeightG        Decimal?           @db.Decimal(14, 4)
+  lineStatus         MovementLineStatus @default(CONFIRMED)
+  transformationRole TransformationRole @default(NONE)
+  notes              String?
+
+  @@index([companyId, entityId])
+  @@index([companyId, eventId])
+  @@index([companyId, lineStatus])
+}
+
+model CustodyObligation {
+  id                String           @id @default(cuid())
+  companyId         String
+  branchId          String?
+  entityId          String
+  entity            TrackedEntity    @relation(fields: [entityId], references: [id], onDelete: Restrict)
+  sourceEventId     String
+  obligationKind    String
+  expectedQty       Decimal          @default(1) @db.Decimal(14, 4)
+  resolvedQty       Decimal          @default(0) @db.Decimal(14, 4)
+  accountableRef    String
+  destinationRef    String?
+  dueAt             DateTime?
+  status            ObligationStatus @default(OPEN)
+  resolvedByEventId String?
+  searchHint        String?
+  gujaratiHint      String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([companyId, status, accountableRef])
+  @@index([companyId, entityId, status])
+}
+
+model TrayReconciliationRun {
+  id              String   @id @default(cuid())
+  companyId       String
+  branchId        String?
+  trayCode        String
+  phase           String
+  expectedIds     String[] @default([])
+  observedIds     String[] @default([])
+  missingIds      String[] @default([])
+  extraIds        String[] @default([])
+  inconclusiveIds String[] @default([])
+  expectedWeightG Decimal  @default(0) @db.Decimal(14, 4)
+  observedWeightG Decimal  @default(0) @db.Decimal(14, 4)
+  swapDetected    Boolean  @default(false)
+  status          String
+  incidentNote    String?
+  createdBy       String
+  createdAt       DateTime @default(now())
+
+  @@index([companyId, trayCode, createdAt])
+  @@index([companyId, swapDetected])
+}
+
+model StationHealthHeartbeat {
+  id               String   @id @default(cuid())
+  companyId        String
+  branchId         String?
+  stationCode      String
+  deviceId         String
+  deviceKind       String
+  lastGoodAt       DateTime @default(now())
+  failedReadings   Int      @default(0)
+  unsyncedCount    Int      @default(0)
+  lastSeqNo        Int      @default(0)
+  missingSeqCount  Int      @default(0)
+  status           String   @default("HEALTHY")
+  notes            String?
+  updatedAt        DateTime @updatedAt
+
+  @@unique([companyId, stationCode, deviceId])
+  @@index([companyId, status])
+}
+
+model MovementOutbox {
+  id          String    @id @default(cuid())
+  companyId   String
+  eventId     String
+  topic       String
+  payloadJson Json
+  status      String    @default("PENDING")
+  attempts    Int       @default(0)
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([companyId, status, createdAt])
+}
+
+model Section7Record {
+  id              String    @id @default(cuid())
+  companyId       String
+  branchId        String?
+  capabilityKey   String
+  entityRef       String?
+  title           String
+  status          String    @default("DRAFT")
+  inputsJson      Json
+  decisionJson    Json
+  assumptionsJson Json?
+  createdBy       String
+  approvedBy      String?
+  approvedAt      DateTime?
+  reversedBy      String?
+  reversedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([companyId, capabilityKey, createdAt])
+  @@index([companyId, entityRef])
+}

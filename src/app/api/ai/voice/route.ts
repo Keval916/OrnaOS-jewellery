@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 import { fetchAhmedabadLiveRates } from "@/lib/rates/ahmedabad";
 import { extractStructuredVoiceEntry, transcribeAudioWithWhisper } from "@/lib/ai/whisper";
+import { isAbusiveMessage } from "@/lib/ai/intent-parser";
 import {
   geminiTranscribeAudio,
   geminiVoiceAgentTurn,
@@ -286,6 +287,23 @@ export async function POST(req: Request) {
     }
 
     const fallbackLang = detectLanguage(transcript);
+
+    // 0. Strict profanity / bad-word guardrail (never process abusive voice input)
+    if (isAbusiveMessage(transcript)) {
+      return NextResponse.json({
+        transcript,
+        intent: "GUARDRAIL_BLOCKED",
+        languageDetected: fallbackLang,
+        reply:
+          fallbackLang === "Gujarati"
+            ? "મહેરબાની કરીને યોગ્ય ભાષાનો ઉપયોગ કરો. હું ફક્ત OrnaOS શોરૂમ અને વર્કશોપ સંબંધિત માન્ય પ્રશ્નોના જ જવાબ આપી શકું છું."
+            : fallbackLang === "Hindi"
+              ? "कृपया शालीन भाषा का उपयोग करें। मैं केवल OrnaOS शोरूम और वर्कशॉप से जुड़े वैध प्रश्नों के ही उत्तर दे सकता हूँ।"
+              : "Please use respectful language. I can only answer valid OrnaOS showroom and workshop questions.",
+        parsed: null,
+        engineUsed: "guardrail",
+      });
+    }
 
     // 1. Immediate voice confirmation handling when a confirmation card is active
     if (hasPendingConfirmation) {

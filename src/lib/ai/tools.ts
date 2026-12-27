@@ -3,8 +3,13 @@ import { D, calculateJewelleryPrice, formatINR, formatWeight, inferPurityPercent
 import { computeInventoryAndSalesIntelligence, computeProductionPlan, evaluateJobCardVariance } from "@/lib/ai/intelligence";
 import { writeAuditLog } from "@/lib/ledger";
 import { fetchAhmedabadLiveRates } from "@/lib/rates/ahmedabad";
+import { getOrAutoRefreshLiveRates } from "@/lib/rates/auto-live";
 import { extractCleanPersonName, transliterateIndicToEnglish } from "@/lib/i18n/transliterate";
 import { resolveAiIssues, runAiIssueDiagnostics } from "@/lib/ai/issue-resolver";
+import { analyzeProfitLeakage } from "@/lib/bi/profit-leakage";
+import { computeClosingReadiness } from "@/lib/movement/command-service";
+import { checkWeightPromiseBreach, parseWeightPromise } from "@/lib/movement/section7";
+import { JEWELLERY_CATEGORY_RULES } from "@/lib/ai/intent-parser";
 
 export interface AiToolContext {
   companyId: string;
@@ -592,31 +597,49 @@ export const APPROVED_AI_TOOLS: Record<
     if (!ctx.enableShowroom) {
       return { toolName: "search_products_under_budget", summary: "Showroom module is disabled.", data: null };
     }
-    const maxPrice = Number(args.maxPrice ?? 20000);
+    const maxPrice = Number(args.maxPrice ?? 5000000);
     const category = args.category ? String(args.category) : undefined;
-    const [products, rates] = await Promise.all([
+    const gender = args.gender ? String(args.gender).toUpperCase() : undefined;
+    const purityLabel = args.purityLabel ? String(args.purityLabel) : undefined;
+
+    const [products, autoRates] = await Promise.all([
       prisma.product.findMany({
         where: {
           companyId: ctx.companyId,
           status: "IN_STOCK",
           stockQty: { gt: 0 },
-          ...(category ? { category: { contains: category, mode: "insensitive" } } : {}),
         },
       }),
-      prisma.metalRate.findMany({
-        where: { companyId: ctx.companyId },
-        orderBy: { effectiveAt: "desc" },
-      }),
+      getOrAutoRefreshLiveRates(ctx.companyId),
     ]);
 
-    const rateByPurity = new Map<string, number>();
-    for (const r of rates) {
-      if (!rateByPurity.has(r.purityLabel)) rateByPurity.set(r.purityLabel, Number(r.ratePerGram));
-    }
+    const catRule = category
+      ? JEWELLERY_CATEGORY_RULES.find((r) => r.canonical.toLowerCase() === category.toLowerCase())
+      : null;
 
-    const matches = products
+    const filtered = products.filter((p) => {
+      const text = `${p.category} ${p.name}`.toLowerCase();
+      // Strict word-boundary category honesty: Ring MUST NEVER match Earring!
+      if (category) {
+        if (catRule) {
+          if (!catRule.regex.test(text)) return false;
+        } else if (!new RegExp(`\\b${category.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text)) {
+          return false;
+        }
+      }
+      if (purityLabel && p.purityLabel !== purityLabel) return false;
+      if (gender === "GENTS" && !/\b(gents?|men'?s?|male)\b/i.test(text)) return false;
+      if (gender === "LADIES" && /\b(gents?|men'?s?|male|kids?)\b/i.test(text)) return false;
+      return true;
+    });
+
+    const matches = filtered
       .map((p) => {
-        const rate = rateByPurity.get(p.purityLabel) ?? 7200;
+        const rate =
+          autoRates.ratesMap[p.purityLabel] ??
+          autoRates.ratesMap["22K (916)"] ??
+          autoRates.ratesMap["24K (999)"] ??
+          0;
         const calc = calculateJewelleryPrice({
           netWeightG: p.netWeightG,
           ratePerGram: rate,
@@ -632,16 +655,31 @@ export const APPROVED_AI_TOOLS: Record<
           category: p.category,
           purityLabel: p.purityLabel,
           netWeightG: p.netWeightG.toString(),
+          locationTray: p.locationTray || "Main Counter",
           estimatedPriceINR: Math.round(Number(calc.totalAmount)),
         };
       })
-      .filter((p) => p.estimatedPriceINR <= maxPrice);
+      .filter((p) => p.estimatedPriceINR <= maxPrice)
+      .sort((a, b) => a.estimatedPriceINR - b.estimatedPriceINR);
+
+    const label = [gender, purityLabel, category ?? "jewellery"].filter(Boolean).join(" ");
+    const budgetText = maxPrice < 5000000 ? ` under ${formatINR(maxPrice)}` : "";
 
     return {
       toolName: "search_products_under_budget",
-      summary: `Found ${matches.length} in-stock ${category ?? "jewellery"} item(s) under ${formatINR(maxPrice)}.`,
+      summary:
+        matches.length > 0
+          ? `Found ${matches.length} in-stock ${label} item(s)${budgetText}: ` +
+            matches
+              .slice(0, 5)
+              .map((m) => `${m.name} (${m.code}, ${m.netWeightG}g, Tray: ${m.locationTray}, ${formatINR(m.estimatedPriceINR)})`)
+              .join(" • ")
+          : `No Stock Available — 0 in-stock ${label} item(s) matched${budgetText}.`,
       data: matches,
-      links: [{ label: "Open Catalogue", href: "/showroom/catalogue" }],
+      links: [
+        { label: "Smart AI Assistant", href: "/showroom/assistant" },
+        { label: "Open Catalogue", href: "/showroom/catalogue" },
+      ],
     };
   },
 
@@ -791,6 +829,223 @@ export const APPROVED_AI_TOOLS: Record<
         { label: "AI Control Center", href: "/ai-center" },
         { label: "Gold & Profit Hub", href: "/manufacturing/intelligence" },
       ],
+    };
+  },
+
+  async create_customer(ctx, args) {
+    if (!ctx.enableShowroom) {
+      return { toolName: "create_customer", summary: "Showroom module is disabled.", data: null };
+    }
+    const name = extractCleanPersonName(String(args.name || ""));
+    const phone = String(args.phone || "").replace(/\D/g, "").slice(-10);
+    if (!name || name.length < 2 || phone.length < 10) {
+      return {
+        toolName: "create_customer",
+        summary: 'Please provide customer name and 10-digit mobile (e.g., "Add customer Rajeshbhai Patel 9825012345").',
+        data: null,
+      };
+    }
+    const existing = await prisma.customer.findFirst({
+      where: { companyId: ctx.companyId, phone },
+    });
+    if (existing) {
+      return {
+        toolName: "create_customer",
+        summary: `Customer "${existing.name}" (${existing.phone}) already exists.`,
+        data: existing,
+        links: [{ label: "Open Customers", href: "/showroom/parties" }],
+      };
+    }
+    const customer = await prisma.customer.create({
+      data: {
+        companyId: ctx.companyId,
+        name,
+        phone,
+        city: args.city ? String(args.city) : null,
+      },
+    });
+    await writeAuditLog(prisma, {
+      companyId: ctx.companyId,
+      userId: ctx.userId,
+      action: "AI_CREATE_CUSTOMER",
+      entityType: "Customer",
+      entityId: customer.id,
+      summary: `OrnaAI added customer ${customer.name} (${customer.phone})`,
+    });
+    return {
+      toolName: "create_customer",
+      summary: `Added new customer ${customer.name} (${customer.phone}).`,
+      data: customer,
+      links: [{ label: "Open Customers", href: "/showroom/parties" }],
+    };
+  },
+
+  async get_repair_status(ctx) {
+    if (!ctx.enableShowroom) {
+      return { toolName: "get_repair_status", summary: "Showroom module is disabled.", data: null };
+    }
+    const repairs = await prisma.repairOrder.findMany({
+      where: { companyId: ctx.companyId, status: { not: "DELIVERED" } },
+      include: { customer: { select: { name: true, phone: true } } },
+      orderBy: { dueDate: "asc" },
+      take: 20,
+    });
+    const overdue = repairs.filter((r) => r.dueDate < new Date()).length;
+    return {
+      toolName: "get_repair_status",
+      summary:
+        repairs.length > 0
+          ? `${repairs.length} open repair order(s) (${overdue} overdue): ` +
+            repairs.slice(0, 5).map((r) => `${r.repairNo} ${r.customer.name} — ${r.itemDescription} [${r.status}]`).join(" • ")
+          : "No pending customer repair orders right now.",
+      data: repairs,
+      links: [{ label: "Old Gold & Repairs", href: "/showroom/exchange-repairs" }],
+    };
+  },
+
+  async get_stone_stock(ctx) {
+    const stones = await prisma.stone.findMany({
+      where: { companyId: ctx.companyId, currentStatus: { in: ["AVAILABLE", "ON_MEMO", "WITH_KARIGAR"] } },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+    const avail = stones.filter((s) => s.currentStatus === "AVAILABLE");
+    const totalCarat = avail.reduce((acc, s) => acc.plus(D(s.carat)), D(0));
+    return {
+      toolName: "get_stone_stock",
+      summary: `Stone Store: ${avail.length} available stone(s) (${totalCarat.toFixed(2)} ct total), ${stones.length - avail.length} on memo/with karigar.`,
+      data: { availableCount: avail.length, totalAvailableCarat: totalCarat.toFixed(4), sample: stones.slice(0, 10) },
+      links: [{ label: "Open Stone Store", href: "/showroom/stone-store" }],
+    };
+  },
+
+  async get_dead_stock_summary(ctx, args) {
+    if (!ctx.enableShowroom) {
+      return { toolName: "get_dead_stock_summary", summary: "Showroom module is disabled.", data: null };
+    }
+    const days = Number(args.days ?? 90);
+    const cutoff = Date.now() - days * 86400000;
+    const [products, autoRates] = await Promise.all([
+      prisma.product.findMany({ where: { companyId: ctx.companyId, stockQty: { gt: 0 } } }),
+      getOrAutoRefreshLiveRates(ctx.companyId),
+    ]);
+    const dead = products.filter((p) => new Date(p.createdAt).getTime() < cutoff);
+    let tiedVal = D(0);
+    let tiedWt = D(0);
+    for (const p of dead) {
+      const rate = autoRates.ratesMap[p.purityLabel] ?? autoRates.ratesMap["22K (916)"] ?? 0;
+      const calc = calculateJewelleryPrice({
+        netWeightG: p.netWeightG.toString(),
+        ratePerGram: rate,
+        makingChargeType: p.makingChargeType,
+        makingChargeVal: p.makingChargeVal.toString(),
+        stoneCharges: p.stoneCharges.toString(),
+        gstPct: 3,
+      });
+      tiedVal = tiedVal.plus(D(calc.totalAmount).mul(p.stockQty));
+      tiedWt = tiedWt.plus(D(p.netWeightG.toString()).mul(p.stockQty));
+    }
+    return {
+      toolName: "get_dead_stock_summary",
+      summary: `Dead Stock (${days}+ days): ${dead.length} SKU(s), ${tiedWt.toFixed(2)}g net weight, est. ${formatINR(tiedVal)} tied up at live rates.`,
+      data: { days, count: dead.length, weightG: tiedWt.toFixed(3), valueINR: tiedVal.toFixed(2) },
+      links: [{ label: "BI Intelligence Suite", href: "/bi/suite" }],
+    };
+  },
+
+  async get_profit_leakage_summary(ctx) {
+    const [autoRates, invoices, returns, repairs, jobCards, approvals] = await Promise.all([
+      getOrAutoRefreshLiveRates(ctx.companyId),
+      prisma.saleInvoice.findMany({ where: { companyId: ctx.companyId }, include: { items: true }, take: 200 }),
+      prisma.salesReturn.findMany({ where: { companyId: ctx.companyId }, take: 100 }),
+      prisma.repairOrder.findMany({ where: { companyId: ctx.companyId }, take: 100 }),
+      prisma.jobCard.findMany({ where: { companyId: ctx.companyId }, take: 150 }),
+      prisma.approvalRequest.findMany({ where: { companyId: ctx.companyId, status: "APPROVED" }, select: { entityId: true } }),
+    ]);
+    const summary = analyzeProfitLeakage({
+      ratesMap: autoRates.ratesMap,
+      approvedDiscountEntityIds: new Set(approvals.map((a) => a.entityId || "")),
+      invoices: invoices.map((i) => ({
+        ...i,
+        subtotal: i.subtotal.toString(),
+        discountAmount: i.discountAmount.toString(),
+        gstAmount: i.gstAmount.toString(),
+        grandTotal: i.grandTotal.toString(),
+        items: i.items.map((it) => ({
+          ...it,
+          netWeightG: it.netWeightG.toString(),
+          ratePerGram: it.ratePerGram.toString(),
+          metalValue: it.metalValue.toString(),
+          makingCharge: it.makingCharge.toString(),
+          stoneCharge: it.stoneCharge.toString(),
+          lineTotal: it.lineTotal.toString(),
+        })),
+      })),
+      returns: returns.map((r) => ({ ...r, refundAmount: r.refundAmount.toString() })),
+      repairs: repairs.map((r) => ({
+        ...r,
+        estimatedCharge: r.estimatedCharge.toString(),
+        finalCharge: r.finalCharge ? r.finalCharge.toString() : null,
+      })),
+      jobCards: jobCards.map((j) => ({ ...j, varianceFineG: j.varianceFineG.toString() })),
+    });
+    return {
+      toolName: "get_profit_leakage_summary",
+      summary: `Profit Leakage Detector: ${summary.exceptions.length} exception(s) found — Potential: ${formatINR(summary.potentialLeakageINR)}, Confirmed: ${formatINR(summary.confirmedLeakageINR)}, Approved: ${formatINR(summary.approvedExceptionsINR)}.`,
+      data: summary,
+      links: [{ label: "Profit Leakage Detector", href: "/bi/profit-leakage" }],
+    };
+  },
+
+  async check_movement_and_swaps(ctx, args) {
+    const scanCode = String(args.scanCode || "").trim();
+    if (scanCode) {
+      const entity = await prisma.trackedEntity.findFirst({
+        where: {
+          companyId: ctx.companyId,
+          OR: [
+            { permanentCode: { equals: scanCode, mode: "insensitive" } },
+            { barcodeValue: { equals: scanCode, mode: "insensitive" } },
+          ],
+        },
+        include: { location: true, obligations: { where: { status: { in: ["OPEN", "DISPUTED"] } } } },
+      });
+      if (entity) {
+        const hint = entity.obligations[0]?.gujaratiHint || entity.obligations[0]?.searchHint;
+        return {
+          toolName: "check_movement_and_swaps",
+          summary: `${entity.displayName} (${entity.permanentCode}): Status=${entity.commercialStatus}, Location=${entity.location?.name ?? "Unassigned"}, Custodian=${entity.custodianName ?? "None"}, Fine=${entity.fineWeightG?.toString() ?? "PENDING"}.${hint ? ` ${hint}` : ""}`,
+          data: entity,
+          links: [{ label: "Movement Control", href: "/movement-control" }],
+        };
+      }
+    }
+    const readiness = await computeClosingReadiness(prisma, ctx.companyId);
+    return {
+      toolName: "check_movement_and_swaps",
+      summary: readiness.cleanCloseAllowed
+        ? "Clean Close Ready — 0 open obligations, 0 tray swap incidents, 0 offline stations."
+        : `Clean Close BLOCKED: ${readiness.blockers.join("; ")}.${readiness.openObligations[0]?.gujaratiHint ? ` First gap: ${readiness.openObligations[0].gujaratiHint}` : ""}`,
+      data: readiness,
+      links: [{ label: "Movement Control", href: "/movement-control" }],
+    };
+  },
+
+  async check_customer_promise(ctx, args) {
+    const promiseText = String(args.promiseText || "");
+    const actualWeightG = Number(args.actualWeightG ?? 20);
+    const parsedPromise = parseWeightPromise(promiseText);
+    const check = checkWeightPromiseBreach(parsedPromise, actualWeightG);
+    return {
+      toolName: "check_customer_promise",
+      summary:
+        check.status === "PASS"
+          ? `Promise PASS: ${actualWeightG}g satisfies "${promiseText}" (${parsedPromise.comparator} ${parsedPromise.targetWeightG}g).`
+          : check.status === "BREACH_REQUIRES_APPROVAL"
+            ? `Promise BREACH: ${actualWeightG}g violates "${promiseText}" (${parsedPromise.comparator} ${parsedPromise.targetWeightG}g). Revised customer approval required before casting/billing.`
+            : `No weight limit detected in "${promiseText}".`,
+      data: { parsedPromise, check },
+      links: [{ label: "Movement Control (Section 7)", href: "/movement-control" }],
     };
   },
 };
