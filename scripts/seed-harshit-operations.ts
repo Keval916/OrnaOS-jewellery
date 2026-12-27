@@ -181,7 +181,7 @@ async function main() {
     if (already) continue;
     const net = D(tpl.gross).minus(tpl.stone);
     const pPct = inferPurityPercent(tpl.purity);
-    const qty = i % 3 === 0 ? 3 : 2;
+    const qty: number = i % 3 === 0 ? 3 : 2;
     const prod = await prisma.product.create({
       data: {
         companyId,
