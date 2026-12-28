@@ -283,7 +283,9 @@ export default function AccountsAndAuditPage() {
             <CardContent className="p-3.5">
               <span className="text-indigo-800 font-medium">GST Collected</span>
               <p className="mt-1 text-base font-bold tabular-nums text-[#4F46E5]">₹{Number(s.totalGstCollected).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-              <p className="text-[10px] text-slate-500">CGST ₹{s.cgstCollected} + SGST ₹{s.sgstCollected}</p>
+              <p className="text-[10px] text-slate-500">
+                CGST ₹{Number(s.cgstCollected).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} + SGST ₹{Number(s.sgstCollected).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
             </CardContent>
           </Card>
           <Card>

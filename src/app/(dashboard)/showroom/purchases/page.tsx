@@ -40,7 +40,7 @@ export default function PurchasesOcrPage() {
     purityLabel: "22K (916)",
     netWeightG: "10.000",
     qty: "1",
-    ratePerGram: "7150",
+    ratePerGram: "",
     makingCharge: "2500",
   });
 
@@ -57,7 +57,9 @@ export default function PurchasesOcrPage() {
     if (rRes.ok) {
       const rData = await rRes.json();
       const map: Record<string, number> = {};
-      for (const r of rData.latest || []) map[r.purityLabel] = Number(r.ratePerGram);
+      for (const r of rData.latest || rData.rates || []) {
+        if (!(r.purityLabel in map)) map[r.purityLabel] = Number(r.ratePerGram);
+      }
       setRatesMap(map);
       if (map["22K (916)"]) {
         setForm((f) => ({ ...f, ratePerGram: String(map["22K (916)"]) }));

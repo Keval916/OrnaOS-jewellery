@@ -91,6 +91,9 @@ export async function GET() {
   const totalSalesGst = sales.reduce((a, s) => a.plus(D(s.gstAmount)), D(0));
   const totalPurchaseGst = purchases.reduce((a, p) => a.plus(D(p.gstAmount)), D(0));
 
+  const fmtINR = (v: string | number) =>
+    Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
   const checklist = [
     {
       key: "pending_vouchers",
@@ -102,13 +105,13 @@ export async function GET() {
       key: "trial_balance",
       label: "Trial Balance double-entry check (Dr = Cr)",
       ok: statements.trialBalance.isBalanced,
-      detail: `Dr ₹${statements.trialBalance.totalDebit} | Cr ₹${statements.trialBalance.totalCredit} | Diff ₹${statements.trialBalance.difference}`,
+      detail: `Dr ₹${fmtINR(statements.trialBalance.totalDebit)} | Cr ₹${fmtINR(statements.trialBalance.totalCredit)} | Diff ₹${fmtINR(statements.trialBalance.difference)}`,
     },
     {
       key: "gst_reconciled",
       label: "GST output vs input summary verified",
       ok: true,
-      detail: `Output GST ₹${statements.gstSummary.outputTotal} (POS ₹${totalSalesGst.toFixed(2)}) | Input GST ₹${statements.gstSummary.inputTotal} (Pur ₹${totalPurchaseGst.toFixed(2)})`,
+      detail: `Output GST ₹${fmtINR(statements.gstSummary.outputTotal)} (POS ₹${fmtINR(totalSalesGst.toFixed(2))}) | Input GST ₹${fmtINR(statements.gstSummary.inputTotal)} (Pur ₹${fmtINR(totalPurchaseGst.toFixed(2))})`,
     },
     {
       key: "gold_variance",

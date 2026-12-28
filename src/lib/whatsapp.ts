@@ -21,11 +21,11 @@ export function invoiceWhatsAppMessage(input: {
   balanceDue: string | number;
 }): string {
   const name = input.customerName?.trim() || "Customer";
-  const total = `₹${Number(input.grandTotal).toLocaleString("en-IN")}`;
+  const total = `₹${Number(input.grandTotal).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const due = Number(input.balanceDue);
   const dueLine =
     due > 0
-      ? `Balance due: ₹${due.toLocaleString("en-IN")}. Please let us know when you can clear it.`
+      ? `Balance due: ₹${due.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Please let us know when you can clear it.`
       : "Payment received in full. Thank you!";
   return `Namaste ${name},\n\nThank you for shopping with us. Invoice ${input.invoiceNo} for ${total} is ready.\n${dueLine}\n\nRegards`;
 }
