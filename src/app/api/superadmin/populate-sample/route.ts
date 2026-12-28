@@ -213,9 +213,10 @@ export async function POST(req: Request) {
   }
   const products = await prisma.product.findMany({ where: { companyId }, take: 60 });
 
-  // 5. 30 Job Cards across all 6 stages & Bengali karigars
+  // 5. 30 Job Cards across all 6 stages & Bengali karigars (idempotent: only top up to 30)
   const poStart = await prisma.productionOrder.count({ where: { companyId } });
-  for (let i = 0; i < Math.min(30, karigars.length); i++) {
+  const poToCreate = Math.max(0, Math.min(30, karigars.length) - poStart);
+  for (let i = 0; i < poToCreate; i++) {
     const k = karigars[i];
     const prod = products[i % products.length];
     if (!prod) continue;
@@ -302,9 +303,10 @@ export async function POST(req: Request) {
     });
   }
 
-  // 6. 35 Completed Sales Invoices (10 today + 25 across last 30 days)
+  // 6. 35 Completed Sales Invoices (10 today + 25 across last 30 days) (idempotent: only top up to 35)
   const invStart = await prisma.saleInvoice.count({ where: { companyId } });
-  for (let i = 0; i < Math.min(35, customers.length); i++) {
+  const invToCreate = Math.max(0, Math.min(35, customers.length) - invStart);
+  for (let i = 0; i < invToCreate; i++) {
     const cust = customers[i];
     const prod = products[i % products.length];
     if (!prod) continue;

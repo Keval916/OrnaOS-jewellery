@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   else if (range === "6m") rangeStart.setMonth(rangeStart.getMonth() - 5, 1);
   else rangeStart.setMonth(rangeStart.getMonth() - 11, 1);
 
-  const [company, rates, todaysSales, recentSales, products, activeJobs, karigars, alerts, openAlertsCount, recs, pendingConfirmations] =
+  const [company, rates, todaysSales, recentSales, products, activeJobs, activeJobsCount, karigars, alerts, openAlertsCount, recs, pendingConfirmations] =
     await Promise.all([
       prisma.company.findUnique({ where: { id: companyId } }),
       // Live gold & silver rates are visible to all authenticated users across every module
@@ -48,6 +48,9 @@ export async function GET(req: Request) {
         orderBy: { dueDate: "asc" },
         take: 10,
       }) : Promise.resolve([]),
+      canUseManufacturing ? prisma.jobCard.count({
+        where: { companyId, currentStage: { not: "COMPLETED" } },
+      }) : Promise.resolve(0),
       canUseManufacturing ? prisma.karigar.findMany({ where: { companyId, isActive: true } }) : Promise.resolve([]),
       canUseAutomation ? prisma.alertRecord.findMany({
         where: {
@@ -212,7 +215,7 @@ export async function GET(req: Request) {
       todaysSalesCount: todaysSales.length,
       inStockCount: products.reduce((a, p) => a + p.stockQty, 0),
       lowStockCount,
-      activeJobCards: activeJobs.length,
+      activeJobCards: activeJobsCount,
       karigarGoldFineG: karigarGold.toFixed(4),
       karigarIssuedGrossG: karigarIssuedGross.toFixed(4),
       openAlerts: openAlertsCount,

@@ -52,6 +52,10 @@ function saveLocalCache(lang: Lang, cache: Record<string, string>) {
   }
 }
 
+function hasIndicChars(text: string): boolean {
+  return /[\u0A80-\u0AFF\u0900-\u097F]/.test(text);
+}
+
 function hasEnglishWords(text: string): boolean {
   const t = text.trim();
   if (t.length < 2 || t.length > 260) return false;
@@ -164,10 +168,14 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
         if (parent && !shouldSkipElement(parent)) {
           let orig = textMap.get(textNode);
           if (orig === undefined) {
-            orig = textNode.nodeValue ?? "";
-            if (orig.trim()) textMap.set(textNode, orig);
+            const cur = textNode.nodeValue ?? "";
+            // Never record an already-translated Gujarati/Hindi string as the English original
+            if (cur.trim() && (currentLang === "en" || !hasIndicChars(cur))) {
+              orig = cur;
+              textMap.set(textNode, orig);
+            }
           }
-          if (orig) {
+          if (orig !== undefined && orig) {
             const target = lookup(orig, currentLang);
             if (textNode.nodeValue !== target) textNode.nodeValue = target;
           }
@@ -193,9 +201,13 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
             saved = {};
             attrMap.set(el, saved);
           }
-          if (saved[attr] === undefined) saved[attr] = curVal;
-          const target = lookup(saved[attr], currentLang);
-          if (curVal !== target) el.setAttribute(attr, target);
+          if (saved[attr] === undefined && (currentLang === "en" || !hasIndicChars(curVal))) {
+            saved[attr] = curVal;
+          }
+          if (saved[attr] !== undefined) {
+            const target = lookup(saved[attr], currentLang);
+            if (curVal !== target) el.setAttribute(attr, target);
+          }
         }
       }
     };
@@ -226,7 +238,7 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
                 const parent = n.parentElement;
                 if (parent && !shouldSkipElement(parent)) {
                   const orig = n.nodeValue ?? "";
-                  if (orig.trim()) {
+                  if (orig.trim() && !hasIndicChars(orig)) {
                     textMap.set(n as Text, orig);
                     const next = lookup(orig, langRef.current);
                     if (n.nodeValue !== next) n.nodeValue = next;
@@ -242,7 +254,10 @@ export function GlobalLanguageTranslator({ lang }: { lang: Lang }) {
             if (parent && !shouldSkipElement(parent)) {
               const cur = textNode.nodeValue ?? "";
               const saved = textMap.get(textNode);
-              if (saved === undefined || (cur !== lookup(saved, langRef.current) && /[A-Za-z]{2,}/.test(cur))) {
+              if (
+                !hasIndicChars(cur) &&
+                (saved === undefined || (cur !== lookup(saved, langRef.current) && /[A-Za-z]{2,}/.test(cur)))
+              ) {
                 textMap.set(textNode, cur);
                 const next = lookup(cur, langRef.current);
                 if (textNode.nodeValue !== next) textNode.nodeValue = next;

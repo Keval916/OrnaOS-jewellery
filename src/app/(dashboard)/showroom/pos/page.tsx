@@ -382,7 +382,7 @@ export default function PosBillingPage() {
           <span className={`h-7 w-7 shrink-0 rounded-full font-bold flex items-center justify-center text-xs text-white shadow-xs ${step3Done ? "bg-emerald-600" : "bg-slate-400"}`}>{step3Done ? "✓" : "3"}</span>
           <div className="min-w-0">
             <p className="font-bold text-slate-900 truncate">Check Bill &amp; GST</p>
-            <p className="text-[11px] text-slate-600 truncate tabular-nums">{step3Done ? `Total ₹${Number(grandTotal.toFixed(2)).toLocaleString("en-IN")}` : "Auto-calculated"}</p>
+            <p className="text-[11px] text-slate-600 truncate tabular-nums">{step3Done ? `Total ₹${Number(grandTotal.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "Auto-calculated"}</p>
           </div>
         </div>
         <div className={`rounded-2xl border p-3.5 flex items-center gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all ${lastInvoice ? "border-emerald-300 bg-emerald-50" : "border-slate-200/80 bg-white"}`}>
@@ -402,7 +402,7 @@ export default function PosBillingPage() {
             <div>
               <p className="font-bold">Bill Created Successfully: {lastInvoice.invoiceNo}</p>
               <p className="text-[11px] text-emerald-800">
-                Customer: {lastInvoice.customerName} • Grand Total: ₹{Number(lastInvoice.grandTotal).toLocaleString("en-IN")}
+                Customer: {lastInvoice.customerName} • Grand Total: ₹{Number(lastInvoice.grandTotal).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
             </div>
           </div>
@@ -509,7 +509,7 @@ export default function PosBillingPage() {
                         {Number(p.netWeightG).toFixed(3)}g • Stock: {p.stockQty}
                       </span>
                       <span className="font-bold text-slate-900">
-                        ₹{Number(livePrice.totalAmount).toLocaleString("en-IN")}
+                        ₹{Number(livePrice.totalAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
                   </button>
@@ -582,7 +582,7 @@ export default function PosBillingPage() {
                           +
                         </button>
                       </div>
-                      <span className="font-semibold tabular-nums">₹{Number(line.lineSub).toLocaleString("en-IN")}</span>
+                      <span className="font-semibold tabular-nums">₹{Number(line.lineSub).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                       <button
                         type="button"
                         onClick={() => setCart((c) => c.filter((x) => x.product.id !== line.product.id))}
@@ -676,7 +676,7 @@ export default function PosBillingPage() {
                 </div>
                 <div className="flex justify-between text-base font-bold text-[#4F46E5] pt-1.5 border-t border-slate-200">
                   <span>Grand Total</span>
-                  <span>₹{Number(grandTotal.toFixed(2)).toLocaleString("en-IN")}</span>
+                  <span>₹{Number(grandTotal.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
               </div>
 
@@ -724,7 +724,7 @@ export default function PosBillingPage() {
                 </div>
                 {step1Done && balanceRemaining.gt(0) && (
                   <p className="text-[11px] font-medium text-amber-700">
-                    Remaining balance due from customer: ₹{Number(balanceRemaining.toFixed(2)).toLocaleString("en-IN")}
+                    Remaining balance due from customer: ₹{Number(balanceRemaining.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </p>
                 )}
 

@@ -9,6 +9,10 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CustomerPriceRulesEditor, EMPTY_PRICE_RULES, hasPriceRules, priceRulesFromCustomer, priceRulesPayload, validatePriceRules, type PriceRuleForm } from "@/components/parties/CustomerPriceRulesEditor";
 
+function formatINR(value: string | number) {
+  return Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export default function PartiesAndPaymentsPage() {
   const [customers, setCustomers] = useState<Array<{ id: string; name: string; phone: string; city: string | null; balanceDue: string } & Partial<Record<keyof PriceRuleForm, string | null>>>>([]);
   const [companyGstPct, setCompanyGstPct] = useState(3);
@@ -151,31 +155,33 @@ export default function PartiesAndPaymentsPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <CardTitle>Customer Directory ({customers.length})</CardTitle>
-              <div className="relative w-full sm:w-72">
-                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-3" />
-                <Input
-                  placeholder="Search name, phone or city..."
-                  value={custSearch}
-                  onChange={(e) => setCustSearch(e.target.value)}
-                  className="pl-8 h-9 text-xs"
-                />
-              </div>
-            </CardHeader>
-            <CardContent className="text-xs">
-              {(() => {
-                const q = custSearch.trim().toLowerCase();
-                const visible = customers.filter(
-                  (c) =>
-                    !q ||
-                    c.name.toLowerCase().includes(q) ||
-                    c.phone.includes(q) ||
-                    (c.city || "").toLowerCase().includes(q),
-                );
-                if (visible.length === 0) {
-                  return (
+          {(() => {
+            const q = custSearch.trim().toLowerCase();
+            const visible = customers.filter(
+              (c) =>
+                !q ||
+                c.name.toLowerCase().includes(q) ||
+                c.phone.includes(q) ||
+                (c.city || "").toLowerCase().includes(q),
+            );
+            return (
+              <Card>
+                <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <CardTitle>
+                    Customer Directory ({q ? `${visible.length} of ${customers.length}` : customers.length})
+                  </CardTitle>
+                  <div className="relative w-full sm:w-72">
+                    <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-3" />
+                    <Input
+                      placeholder="Search name, phone or city..."
+                      value={custSearch}
+                      onChange={(e) => setCustSearch(e.target.value)}
+                      className="pl-8 h-9 text-xs"
+                    />
+                  </div>
+                </CardHeader>
+                <CardContent className="text-xs">
+                  {visible.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-10 text-center">
                       <Users className="h-7 w-7 text-slate-300 mx-auto mb-2" />
                       <p className="font-semibold text-slate-600">
@@ -187,52 +193,51 @@ export default function PartiesAndPaymentsPage() {
                           : "Try clearing the search box."}
                       </p>
                     </div>
-                  );
-                }
-                return (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {visible.map((c) => (
-                      <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 hover:border-indigo-200 hover:shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            data-no-translate
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[#4F46E5] font-bold text-xs overflow-hidden whitespace-nowrap"
-                          >
-                            {c.name.slice(0, 2).toUpperCase()}
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {visible.map((c) => (
+                        <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 hover:border-indigo-200 hover:shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              data-no-translate
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[#4F46E5] font-bold text-xs overflow-hidden whitespace-nowrap"
+                            >
+                              {c.name.slice(0, 2).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 truncate">{c.name}</p>
+                              <p className="text-[11px] text-slate-500 truncate">{c.phone}{c.city ? ` • ${c.city}` : ""}</p>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <p className="font-semibold text-slate-900 truncate">{c.name}</p>
-                            <p className="text-[11px] text-slate-500 truncate">{c.phone}{c.city ? ` • ${c.city}` : ""}</p>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {hasPriceRules(c) && <Badge variant="default">Custom</Badge>}
+                            <Badge variant={Number(c.balanceDue) > 0 ? "warning" : "success"}>
+                              ₹{formatINR(c.balanceDue)}
+                            </Badge>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              onClick={() => {
+                                setCustForm({ id: c.id, name: c.name, phone: c.phone, city: c.city || "", rules: priceRulesFromCustomer(c) });
+                                setShowPriceRules(true);
+                                window.scrollTo({ top: 0, behavior: "smooth" });
+                              }}
+                            >
+                              <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                            </Button>
+                            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => post({ action: "DELETE_CUSTOMER", id: c.id })}>
+                              <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                            </Button>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {hasPriceRules(c) && <Badge variant="default">Custom</Badge>}
-                          <Badge variant={Number(c.balanceDue) > 0 ? "warning" : "success"}>
-                            ₹{Number(c.balanceDue).toLocaleString("en-IN")}
-                          </Badge>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => {
-                              setCustForm({ id: c.id, name: c.name, phone: c.phone, city: c.city || "", rules: priceRulesFromCustomer(c) });
-                              setShowPriceRules(true);
-                              window.scrollTo({ top: 0, behavior: "smooth" });
-                            }}
-                          >
-                            <Pencil className="h-3.5 w-3.5 text-slate-500" />
-                          </Button>
-                          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => post({ action: "DELETE_CUSTOMER", id: c.id })}>
-                            <Trash2 className="h-3.5 w-3.5 text-red-500" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
-            </CardContent>
-          </Card>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })()}
         </TabsContent>
 
         <TabsContent value="suppliers" className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -277,7 +282,7 @@ export default function PartiesAndPaymentsPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="text-right">
-                      <p className="font-semibold">₹{Number(s.balancePayable).toLocaleString("en-IN")}</p>
+                      <p className="font-semibold">₹{formatINR(s.balancePayable)}</p>
                       <p className="text-slate-500">Metal: {Number(s.metalPayableG).toFixed(3)}g</p>
                     </div>
                     <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setSupForm({ id: s.id, name: s.name, phone: s.phone, city: s.city || "", gstNumber: "" })}>
@@ -342,7 +347,7 @@ export default function PartiesAndPaymentsPage() {
                     <p className="text-slate-500">{p.paymentMode} • {new Date(p.paidAt).toLocaleDateString("en-IN")}</p>
                   </div>
                   <Badge variant={p.direction === "IN" ? "success" : "destructive"}>
-                    {p.direction === "IN" ? "+" : "-"} ₹{Number(p.amount).toLocaleString("en-IN")}
+                    {p.direction === "IN" ? "+" : "-"} ₹{formatINR(p.amount)}
                   </Badge>
                 </div>
               ))}
