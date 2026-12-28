@@ -352,21 +352,29 @@ export async function POST(req: Request) {
       status: (i % 3 === 0 ? "PENDING_APPROVAL" : "APPROVED") as "PENDING_APPROVAL" | "APPROVED",
     }));
 
-    await Promise.all([
-      goldSchemes.length ? prisma.goldScheme.createMany({ data: goldSchemes, skipDuplicates: true }) : Promise.resolve(),
-      rateLocks.length ? prisma.rateLockBooking.createMany({ data: rateLocks, skipDuplicates: true }) : Promise.resolve(),
-      approvalMemos.length ? prisma.approvalMemo.createMany({ data: approvalMemos, skipDuplicates: true }) : Promise.resolve(),
-      oldGolds.length ? prisma.oldGoldExchange.createMany({ data: oldGolds, skipDuplicates: true }) : Promise.resolve(),
-      repairs.length ? prisma.repairOrder.createMany({ data: repairs, skipDuplicates: true }) : Promise.resolve(),
-      customerOrders.length ? prisma.customerOrder.createMany({ data: customerOrders, skipDuplicates: true }) : Promise.resolve(),
-      salesReturns.length ? prisma.salesReturn.createMany({ data: salesReturns, skipDuplicates: true }) : Promise.resolve(),
-      stockTransfers.length ? prisma.stockTransfer.createMany({ data: stockTransfers, skipDuplicates: true }) : Promise.resolve(),
-      prisma.vendorOutsourceJob.createMany({ data: vendorJobs, skipDuplicates: true }),
-      prisma.vaultRegisterEntry.createMany({ data: vaultEntries, skipDuplicates: true }),
-      prisma.dispatchRecord.createMany({ data: dispatches, skipDuplicates: true }),
-      prisma.salesTarget.createMany({ data: salesTargets, skipDuplicates: true }),
-      vouchers.length ? prisma.ornaVoucher.createMany({ data: vouchers, skipDuplicates: true }) : Promise.resolve(),
-    ]);
+    const batchOps: Array<[string, Promise<unknown>]> = [];
+    if (goldSchemes.length) batchOps.push(["Gold Schemes", prisma.goldScheme.createMany({ data: goldSchemes, skipDuplicates: true })]);
+    if (rateLocks.length) batchOps.push(["Rate Locks", prisma.rateLockBooking.createMany({ data: rateLocks, skipDuplicates: true })]);
+    if (approvalMemos.length) batchOps.push(["Approval Memos", prisma.approvalMemo.createMany({ data: approvalMemos, skipDuplicates: true })]);
+    if (oldGolds.length) batchOps.push(["Old Gold", prisma.oldGoldExchange.createMany({ data: oldGolds, skipDuplicates: true })]);
+    if (repairs.length) batchOps.push(["Repairs", prisma.repairOrder.createMany({ data: repairs, skipDuplicates: true })]);
+    if (customerOrders.length) batchOps.push(["Customer Orders", prisma.customerOrder.createMany({ data: customerOrders, skipDuplicates: true })]);
+    if (salesReturns.length) batchOps.push(["Sales Returns", prisma.salesReturn.createMany({ data: salesReturns, skipDuplicates: true })]);
+    if (stockTransfers.length) batchOps.push(["Stock Transfers", prisma.stockTransfer.createMany({ data: stockTransfers, skipDuplicates: true })]);
+    batchOps.push(["Vendor Outsource", prisma.vendorOutsourceJob.createMany({ data: vendorJobs, skipDuplicates: true })]);
+    batchOps.push(["Vault Register", prisma.vaultRegisterEntry.createMany({ data: vaultEntries, skipDuplicates: true })]);
+    batchOps.push(["Dispatches", prisma.dispatchRecord.createMany({ data: dispatches, skipDuplicates: true })]);
+    batchOps.push(["Sales Targets", prisma.salesTarget.createMany({ data: salesTargets, skipDuplicates: true })]);
+    if (vouchers.length) batchOps.push(["OrnaVouchers", prisma.ornaVoucher.createMany({ data: vouchers, skipDuplicates: true })]);
+
+    const results = await Promise.allSettled(batchOps.map(([, p]) => p));
+    const skipped: string[] = [];
+    results.forEach((r, idx) => {
+      if (r.status === "rejected") {
+        skipped.push(batchOps[idx][0]);
+        console.warn(`[populate-extra] skipped ${batchOps[idx][0]}:`, r.reason);
+      }
+    });
 
     for (const [station, dev, kind] of [
       ["COUNTER-1", "SCALE-01", "SCALE"],
@@ -377,14 +385,19 @@ export async function POST(req: Request) {
         where: { companyId_stationCode_deviceId: { companyId, stationCode: station, deviceId: dev } },
         create: { companyId, stationCode: station, deviceId: dev, deviceKind: kind, status: "HEALTHY", lastGoodAt: new Date() },
         update: { status: "HEALTHY", lastGoodAt: new Date() },
+      }).catch((e) => {
+        console.warn(`[populate-extra] skipped heartbeat ${station}:`, e);
+        if (!skipped.includes("Station Heartbeats")) skipped.push("Station Heartbeats");
       });
     }
 
+    const skippedNote = skipped.length ? ` (Skipped missing DB table(s): ${skipped.join(", ")})` : "";
     return NextResponse.json({
       ok: true,
       companyId,
       companyName: targetCompany.name,
-      summary: `All remaining tabs populated for "${targetCompany.name}"! (Schemes: +${goldSchemes.length}, Rate Locks: +${rateLocks.length}, Memos: +${approvalMemos.length}, Old Gold: +${oldGolds.length}, Repairs: +${repairs.length}, Orders: +${customerOrders.length}, Returns: +${salesReturns.length}, Transfers: +${stockTransfers.length}, Outsource: +${vendorJobs.length}, Vault Days: +${vaultEntries.length}, Vouchers: +${vouchers.length})`,
+      skipped,
+      summary: `Remaining tabs populated for "${targetCompany.name}"! (Schemes: +${goldSchemes.length}, Rate Locks: +${rateLocks.length}, Memos: +${approvalMemos.length}, Old Gold: +${oldGolds.length}, Repairs: +${repairs.length}, Orders: +${customerOrders.length}, Returns: +${salesReturns.length}, Transfers: +${stockTransfers.length}, Outsource: +${vendorJobs.length}, Vault Days: +${vaultEntries.length}, Vouchers: +${vouchers.length})${skippedNote}`,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown server error while populating remaining tabs.";
