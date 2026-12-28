@@ -332,6 +332,31 @@ export default function SuperadminPage() {
           >
             {saving ? "Populating..." : "Populate Live Operations Data"}
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving}
+            onClick={async () => {
+              if (!window.confirm("Populate ALL remaining tabs (Schemes, Rate Locks, Jangad Memos, Old Gold, Repairs, Customer Orders, Returns, Raw Materials, 3D CAD, Branches, Transfers, Outsource, Vault Register, Vouchers)?")) return;
+              setSaving(true);
+              setErr("");
+              setMsg("");
+              try {
+                const res = await fetch("/api/superadmin/populate-extra", { method: "POST" });
+                const j = await res.json().catch(() => ({}));
+                if (res.ok) {
+                  setMsg(j.summary || "All remaining tabs populated!");
+                  await load();
+                } else {
+                  setErr(j.error || "Failed to populate remaining tabs.");
+                }
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            Populate All Remaining Tabs
+          </Button>
         </div>
       )}
 
