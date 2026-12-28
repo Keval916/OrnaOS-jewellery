@@ -5,7 +5,7 @@ import { D, calculateJewelleryPrice } from "../src/lib/decimal";
 import { appendFinancialLedger, appendMetalLedger } from "../src/lib/ledger";
 
 const prisma = new PrismaClient();
-const COMPANY_ID = "cmxxfzqn20000ud1gkrq2r9gn"; // Harshit Jwellers (kevalsoni254@gmail.com)
+const COMPANY_ID = process.env.SEED_COMPANY_ID || "cmxxfzqn20000ud1gkrq2r9gn"; // Harshit Jwellers
 
 const STAGES = ["CASTING", "FILING", "STONE_SETTING", "POLISHING", "QUALITY_CHECK", "COMPLETED"] as const;
 const PAY_MODES = ["UPI", "CASH", "CARD", "BANK_TRANSFER"] as const;

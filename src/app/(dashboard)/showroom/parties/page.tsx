@@ -194,7 +194,10 @@ export default function PartiesAndPaymentsPage() {
                     {visible.map((c) => (
                       <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3 hover:border-indigo-200 hover:shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[#4F46E5] font-bold text-xs">
+                          <div
+                            data-no-translate
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[#4F46E5] font-bold text-xs overflow-hidden whitespace-nowrap"
+                          >
                             {c.name.slice(0, 2).toUpperCase()}
                           </div>
                           <div className="min-w-0">

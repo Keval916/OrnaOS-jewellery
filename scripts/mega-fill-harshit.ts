@@ -5,7 +5,7 @@ import { D, calculateJewelleryPrice, inferPurityPercent, toFineWeight } from "..
 import { appendFinancialLedger, appendMetalLedger } from "../src/lib/ledger";
 
 const prisma = new PrismaClient();
-const COMPANY_ID = "cmxxfzqn20000ud1gkrq2r9gn"; // Harshit Jwellers (kevalsoni254@gmail.com)
+const COMPANY_ID = process.env.SEED_COMPANY_ID || "cmxxfzqn20000ud1gkrq2r9gn"; // Harshit Jwellers
 const STAMP = Date.now().toString().slice(-5);
 
 const EXTRA_FIRST = [

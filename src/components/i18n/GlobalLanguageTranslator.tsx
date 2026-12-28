@@ -18,9 +18,9 @@ const SKIP_TAGS = new Set([
   "KBD",
 ]);
 
-// Skip emails, URLs, SKUs, pure numbers/currency, barcodes, and short acronyms
+// Skip emails, URLs, SKUs, pure numbers/currency, barcodes, 2-letter initials (QA, AM, RS), and short acronyms
 const SKIP_DYNAMIC =
-  /^[\d\s.,₹$%+\-/:()•|→←×#*]+$|@|https?:\/\/|^[A-Z0-9_-]{3,}$|^(?:OrnaOS|PDF|CSV|JSON|GST|GSTIN|HUID|RFID|POS|OCR|SKU|UPI|CAD|STL|API|AI|BI|EN|Ctrl\+K)$/i;
+  /^[\d\s.,₹$%+\-/:()•|→←×#*]+$|@|https?:\/\/|^[A-Z0-9_-]{1,3}$|^(?:OrnaOS|PDF|CSV|JSON|GST|GSTIN|HUID|RFID|POS|OCR|SKU|UPI|CAD|STL|API|AI|BI|EN|Ctrl\+K)$/i;
 
 function shouldSkipElement(el: Element | null): boolean {
   let cur: Element | null = el;
@@ -36,7 +36,7 @@ function shouldSkipElement(el: Element | null): boolean {
 function loadLocalCache(lang: Lang): Record<string, string> {
   if (lang === "en") return {};
   try {
-    const raw = window.localStorage.getItem(`ornaos_i18n_v2_${lang}`);
+    const raw = window.localStorage.getItem(`ornaos_i18n_v3_${lang}`);
     return raw ? (JSON.parse(raw) as Record<string, string>) : {};
   } catch {
     return {};
@@ -46,7 +46,7 @@ function loadLocalCache(lang: Lang): Record<string, string> {
 function saveLocalCache(lang: Lang, cache: Record<string, string>) {
   if (lang === "en") return;
   try {
-    window.localStorage.setItem(`ornaos_i18n_v2_${lang}`, JSON.stringify(cache));
+    window.localStorage.setItem(`ornaos_i18n_v3_${lang}`, JSON.stringify(cache));
   } catch {
     // Ignore storage quota errors
   }

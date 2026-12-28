@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { D } from "../src/lib/decimal";
 
 const prisma = new PrismaClient();
-const COMPANY_ID = "cmxxfzqn20000ud1gkrq2r9gn"; // Harshit Jwellers (kevalsoni254@gmail.com)
+const COMPANY_ID = process.env.SEED_COMPANY_ID || "cmxxfzqn20000ud1gkrq2r9gn"; // Harshit Jwellers
 const CITIES = ["Ahmedabad", "Rajkot", "Surat", "Vadodara", "Jamnagar", "Bhavnagar", "Junagadh", "Anand", "Gandhinagar", "Mehsana"];
 const STAMP = Date.now().toString().slice(-5);
 
