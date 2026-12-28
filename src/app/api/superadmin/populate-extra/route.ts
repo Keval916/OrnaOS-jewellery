@@ -7,14 +7,24 @@ export const maxDuration = 60;
 
 const CITIES = ["Ahmedabad", "Rajkot", "Surat", "Vadodara", "Jamnagar", "Bhavnagar", "Junagadh", "Anand", "Gandhinagar", "Mehsana"];
 
-export async function POST() {
+export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (session.user.role !== "SUPERADMIN") {
     return NextResponse.json({ error: "Only Platform Superadmin can populate remaining tabs." }, { status: 403 });
   }
 
-  const companyId = session.user.companyId;
+  const body = await req.json().catch(() => ({} as { companyId?: string }));
+  const requestedId = typeof body?.companyId === "string" && body.companyId.trim() ? body.companyId.trim() : null;
+  const targetCompany = await prisma.company.findUnique({
+    where: { id: requestedId ?? session.user.companyId },
+    select: { id: true, name: true },
+  });
+  if (!targetCompany) {
+    return NextResponse.json({ error: "Target company not found." }, { status: 404 });
+  }
+
+  const companyId = targetCompany.id;
   const adminName = session.user.name || "Superadmin";
   const stamp = Date.now().toString().slice(-5);
 
@@ -338,6 +348,8 @@ export async function POST() {
 
   return NextResponse.json({
     ok: true,
-    summary: "All remaining tabs populated (Raw Materials, 3D CAD, Gold Schemes, Rate Locks, Jangad Memos, Old Gold, Repairs, Customer Orders, Sales Returns, 3 Branches, Transfers, Outsource Jobs, 15-Day Vault Register, Dispatches, Sales Targets, OrnaVouchers & Station Heartbeats)!",
+    companyId,
+    companyName: targetCompany.name,
+    summary: `All remaining tabs populated for "${targetCompany.name}" (Raw Materials, 3D CAD, Gold Schemes, Rate Locks, Jangad Memos, Old Gold, Repairs, Customer Orders, Sales Returns, 3 Branches, Transfers, Outsource Jobs, 15-Day Vault Register, Dispatches, Sales Targets, OrnaVouchers & Station Heartbeats)!`,
   });
 }

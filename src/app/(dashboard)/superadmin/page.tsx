@@ -68,6 +68,7 @@ export default function SuperadminPage() {
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [editingOwner, setEditingOwner] = useState<{ id: string; name: string; allowedTabs: string[] } | null>(null);
   const [savingMenus, setSavingMenus] = useState(false);
+  const [targetCompanyId, setTargetCompanyId] = useState<string>("");
 
   const [form, setForm] = useState({
     companyName: "",
@@ -87,7 +88,13 @@ export default function SuperadminPage() {
     }
     if (res.ok) {
       const data = await res.json();
-      setCompanies(data.companies || []);
+      const loadedCompanies: TenantRow[] = data.companies || [];
+      setCompanies(loadedCompanies);
+      setTargetCompanyId((prev) => {
+        if (prev && loadedCompanies.some((c) => c.id === prev)) return prev;
+        const firstOwner = loadedCompanies.find((c) => c.users.some((u) => u.role === "OWNER"));
+        return firstOwner?.id || loadedCompanies[0]?.id || "";
+      });
       setBackupRequests(data.backupAccessRequests || []);
       setCanDeleteCompanies(data.canDeleteCompanies === true);
       setStats(data.stats || null);
@@ -308,19 +315,43 @@ export default function SuperadminPage() {
             <Card><CardContent className="p-3"><p className="text-slate-500">Total Customers</p><p className="font-bold text-lg">{stats.totalCompanies}</p></CardContent></Card>
             <Card><CardContent className="p-3"><p className="text-slate-500">Total Users</p><p className="font-bold text-lg">{stats.totalUsers}</p></CardContent></Card>
           </div>
+          {companies.length > 0 && (
+            <div className="flex flex-col gap-1 min-w-[230px]">
+              <label className="font-semibold text-[11px] text-slate-600">Target Company to Populate</label>
+              <select
+                value={targetCompanyId}
+                onChange={(e) => setTargetCompanyId(e.target.value)}
+                className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-[#4F46E5] focus:outline-none"
+              >
+                {companies.map((c) => {
+                  const ownerEmail = c.users.find((u) => u.role === "OWNER")?.email || c.users[0]?.email || "No user";
+                  return (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({ownerEmail})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
           <Button
             type="button"
-            disabled={saving}
+            disabled={saving || !targetCompanyId}
             onClick={async () => {
-              if (!window.confirm("Populate realistic Gujarati customers, 35 Bengali karigars, 30 job cards, 35 POS sales, RFID tags, stones & purchases into your active company?")) return;
+              const target = companies.find((c) => c.id === targetCompanyId);
+              if (!window.confirm(`Populate realistic Gujarati customers, 35 Bengali karigars, 30 job cards, 35 POS sales, RFID tags, stones & purchases into "${target?.name || "selected company"}"?`)) return;
               setSaving(true);
               setErr("");
               setMsg("");
               try {
-                const res = await fetch("/api/superadmin/populate-sample", { method: "POST" });
+                const res = await fetch("/api/superadmin/populate-sample", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ companyId: targetCompanyId }),
+                });
                 const j = await res.json().catch(() => ({}));
                 if (res.ok && j.summary) {
-                  setMsg(`Live data populated! Customers: ${j.summary.customers} | Karigars: ${j.summary.karigars} | Job Cards: ${j.summary.jobCards} | Sales: ${j.summary.sales} | Products: ${j.summary.products} | Stones: ${j.summary.stones} | RFID: ${j.summary.rfidTags}`);
+                  setMsg(`Live data populated for "${j.companyName || target?.name}"! Customers: ${j.summary.customers} | Karigars: ${j.summary.karigars} | Job Cards: ${j.summary.jobCards} | Sales: ${j.summary.sales} | Products: ${j.summary.products} | Stones: ${j.summary.stones} | RFID: ${j.summary.rfidTags}`);
                   await load();
                 } else {
                   setErr(j.error || "Failed to populate live data.");
@@ -335,17 +366,22 @@ export default function SuperadminPage() {
           <Button
             type="button"
             variant="outline"
-            disabled={saving}
+            disabled={saving || !targetCompanyId}
             onClick={async () => {
-              if (!window.confirm("Populate ALL remaining tabs (Schemes, Rate Locks, Jangad Memos, Old Gold, Repairs, Customer Orders, Returns, Raw Materials, 3D CAD, Branches, Transfers, Outsource, Vault Register, Vouchers)?")) return;
+              const target = companies.find((c) => c.id === targetCompanyId);
+              if (!window.confirm(`Populate ALL remaining tabs (Schemes, Rate Locks, Jangad Memos, Old Gold, Repairs, Customer Orders, Returns, Raw Materials, 3D CAD, Branches, Transfers, Outsource, Vault Register, Vouchers) into "${target?.name || "selected company"}"?`)) return;
               setSaving(true);
               setErr("");
               setMsg("");
               try {
-                const res = await fetch("/api/superadmin/populate-extra", { method: "POST" });
+                const res = await fetch("/api/superadmin/populate-extra", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ companyId: targetCompanyId }),
+                });
                 const j = await res.json().catch(() => ({}));
                 if (res.ok) {
-                  setMsg(j.summary || "All remaining tabs populated!");
+                  setMsg(j.summary || `All remaining tabs populated for "${target?.name}"!`);
                   await load();
                 } else {
                   setErr(j.error || "Failed to populate remaining tabs.");

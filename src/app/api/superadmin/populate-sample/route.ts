@@ -49,14 +49,24 @@ const PRODUCTS = [
   { name: "Laxmi 24K Gold Coin 5g", category: "Coin", purity: "24K (999)", gross: 5.0, stone: 0, mType: "FIXED" as const, mVal: 250, sChg: 0, tray: "T-10" },
 ];
 
-export async function POST() {
+export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (session.user.role !== "SUPERADMIN") {
     return NextResponse.json({ error: "Only Platform Superadmin can populate live sample data." }, { status: 403 });
   }
 
-  const companyId = session.user.companyId;
+  const body = await req.json().catch(() => ({} as { companyId?: string }));
+  const requestedId = typeof body?.companyId === "string" && body.companyId.trim() ? body.companyId.trim() : null;
+  const targetCompany = await prisma.company.findUnique({
+    where: { id: requestedId ?? session.user.companyId },
+    select: { id: true, name: true },
+  });
+  if (!targetCompany) {
+    return NextResponse.json({ error: "Target company not found." }, { status: 404 });
+  }
+
+  const companyId = targetCompany.id;
   const adminName = session.user.name || "Superadmin";
   const stamp = Date.now().toString().slice(-5);
 
@@ -431,6 +441,8 @@ export async function POST() {
 
   return NextResponse.json({
     ok: true,
+    companyId,
+    companyName: targetCompany.name,
     summary: { customers: totC, karigars: totK, jobCards: totJ, sales: totS, products: totP, stones: totSt, rfidTags: totR },
   });
 }
