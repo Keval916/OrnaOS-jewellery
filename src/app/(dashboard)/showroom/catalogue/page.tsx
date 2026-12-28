@@ -97,7 +97,7 @@ export default function CataloguePage() {
         : null;
       return (
         `${i + 1}. *${p.name}* (${p.code})\n   • ${p.purityLabel} | Net: ${Number(p.netWeightG).toFixed(3)} g` +
-        (includeSamplePrice && est ? ` | Est: ₹${Number(est).toLocaleString("en-IN")}` : " | Reply for today's best price") +
+        (includeSamplePrice && est ? ` | Est: ₹${Number(est).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : " | Reply for today's best price") +
         (absImg ? `\n   • Photo: ${absImg}` : "")
       );
     });
@@ -328,7 +328,7 @@ export default function CataloguePage() {
         makingChargeType: d.makingChargeType,
         makingChargeVal: String(d.makingChargeVal),
       }));
-      setAiNotice(`AI Auto-Filled: ${d.reason} • Est. Total ₹${Number(d.breakdown.totalAmount).toLocaleString("en-IN")}`);
+      setAiNotice(`AI Auto-Filled: ${d.reason} • Est. Total ₹${Number(d.breakdown.totalAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
     }
   }
 
@@ -774,7 +774,7 @@ export default function CataloguePage() {
                         stoneCharges: p.stoneCharges,
                         gstPct: 3,
                       }).totalAmount
-                    ).toLocaleString("en-IN")}
+                    ).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
                 <div className="flex items-center gap-1">

@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const isKarigar = session.user.role === "KARIGAR";
   const userName = (session.user.name || "").trim();
 
-  const [rawJobCards, stages] = await Promise.all([
+  const [rawJobCards, configuredStages] = await Promise.all([
     prisma.jobCard.findMany({
       where: {
         companyId,
@@ -42,6 +42,16 @@ export async function GET(req: Request) {
       orderBy: { sortOrder: "asc" },
     }),
   ]);
+
+  const DEFAULT_STAGES = [
+    { id: "default-casting", companyId, stageKey: "CASTING", stageName: "Casting", sortOrder: 1, isActive: true },
+    { id: "default-filing", companyId, stageKey: "FILING", stageName: "Filing", sortOrder: 2, isActive: true },
+    { id: "default-stone-setting", companyId, stageKey: "STONE_SETTING", stageName: "Stone Setting", sortOrder: 3, isActive: true },
+    { id: "default-polishing", companyId, stageKey: "POLISHING", stageName: "Polishing", sortOrder: 4, isActive: true },
+    { id: "default-qc", companyId, stageKey: "QUALITY_CHECK", stageName: "Quality Check", sortOrder: 5, isActive: true },
+    { id: "default-completed", companyId, stageKey: "COMPLETED", stageName: "Completed", sortOrder: 6, isActive: true },
+  ];
+  const stages = configuredStages.length > 0 ? configuredStages : DEFAULT_STAGES;
 
   // High-security redaction: KARIGAR role cannot see gold weights held, variance, or cost totals
   const jobCards = isKarigar

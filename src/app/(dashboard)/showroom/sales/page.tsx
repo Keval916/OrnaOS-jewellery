@@ -137,9 +137,9 @@ export default function SalesAndReturnsPage() {
                       <Badge variant="secondary">{inv.paymentMode}</Badge>
                     </td>
                     <td className="py-2.5 text-right font-semibold tabular-nums">
-                      ₹{Number(inv.grandTotal).toLocaleString("en-IN")}
+                      ₹{Number(inv.grandTotal).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
-                    <td className="py-2.5 text-right tabular-nums">₹{Number(inv.paidAmount).toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 text-right tabular-nums">₹{Number(inv.paidAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap">
                       <Button size="sm" variant="outline" asChild>
                         <a href={`/api/sales/${inv.id}/pdf`} target="_blank" rel="noreferrer">
@@ -210,7 +210,7 @@ export default function SalesAndReturnsPage() {
                   <p className="text-slate-500">{r.reason}</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-semibold text-red-600">₹{Number(r.refundAmount).toLocaleString("en-IN")}</p>
+                  <p className="font-semibold text-red-600">₹{Number(r.refundAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                   <Badge variant={r.restocked ? "success" : "secondary"}>{r.restocked ? "Restocked" : "Not Restocked"}</Badge>
                 </div>
               </div>

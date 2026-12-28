@@ -157,7 +157,7 @@ export default function AccountsAndAuditPage() {
         setErr(typeof json.error === "string" ? json.error : "Could not save entry.");
         return;
       }
-      setMsg(`Saved ${voucher.voucherType === "RECEIPT" ? "Money In" : "Money Out"} entry of ₹${Number(voucher.amount).toLocaleString("en-IN")} (${voucher.accountName}).`);
+      setMsg(`Saved ${voucher.voucherType === "RECEIPT" ? "Money In" : "Money Out"} entry of ₹${Number(voucher.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${voucher.accountName}).`);
       setVoucher({ ...voucher, amount: "", description: "" });
       await load();
     } finally {
@@ -275,35 +275,35 @@ export default function AccountsAndAuditPage() {
           <Card className="border-emerald-200/80 bg-emerald-50/20">
             <CardContent className="p-3.5">
               <span className="text-emerald-800 font-medium">Total Sales (In)</span>
-              <p className="mt-1 text-base font-bold tabular-nums text-emerald-700">₹{Number(s.totalSalesRevenue).toLocaleString("en-IN")}</p>
+              <p className="mt-1 text-base font-bold tabular-nums text-emerald-700">₹{Number(s.totalSalesRevenue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               <p className="text-[10px] text-slate-500">From {s.invoiceCount} bill(s)</p>
             </CardContent>
           </Card>
           <Card className="border-indigo-200/80 bg-indigo-50/20">
             <CardContent className="p-3.5">
               <span className="text-indigo-800 font-medium">GST Collected</span>
-              <p className="mt-1 text-base font-bold tabular-nums text-[#4F46E5]">₹{Number(s.totalGstCollected).toLocaleString("en-IN")}</p>
+              <p className="mt-1 text-base font-bold tabular-nums text-[#4F46E5]">₹{Number(s.totalGstCollected).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               <p className="text-[10px] text-slate-500">CGST ₹{s.cgstCollected} + SGST ₹{s.sgstCollected}</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-3.5">
               <span className="text-slate-600 font-medium">Purchases</span>
-              <p className="mt-1 text-base font-bold tabular-nums text-slate-900">₹{Number(s.totalPurchases).toLocaleString("en-IN")}</p>
-              <p className="text-[10px] text-slate-500">Supplier due: ₹{Number(s.totalPayables).toLocaleString("en-IN")}</p>
+              <p className="mt-1 text-base font-bold tabular-nums text-slate-900">₹{Number(s.totalPurchases).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+              <p className="text-[10px] text-slate-500">Supplier due: ₹{Number(s.totalPayables).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
             </CardContent>
           </Card>
           <Card className="border-red-200/80 bg-red-50/20">
             <CardContent className="p-3.5">
               <span className="text-red-700 font-medium">Shop Expenses (Out)</span>
-              <p className="mt-1 text-base font-bold tabular-nums text-red-600">₹{Number(s.totalExpenses).toLocaleString("en-IN")}</p>
+              <p className="mt-1 text-base font-bold tabular-nums text-red-600">₹{Number(s.totalExpenses).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               <p className="text-[10px] text-slate-500">Rent, salary, bills, etc.</p>
             </CardContent>
           </Card>
           <Card className="border-amber-200/80 bg-amber-50/20">
             <CardContent className="p-3.5">
               <span className="text-amber-800 font-medium">To Collect (Due)</span>
-              <p className="mt-1 text-base font-bold tabular-nums text-amber-700">₹{Number(s.totalReceivables).toLocaleString("en-IN")}</p>
+              <p className="mt-1 text-base font-bold tabular-nums text-amber-700">₹{Number(s.totalReceivables).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
               <p className="text-[10px] text-slate-500">Pending from customers</p>
             </CardContent>
           </Card>
@@ -311,7 +311,7 @@ export default function AccountsAndAuditPage() {
             <CardContent className="p-3.5">
               <span className="text-slate-700 font-medium flex items-center gap-1"><TrendingUp className="h-3 w-3 text-emerald-600" /> Net Profit Est.</span>
               <p className={`mt-1 text-base font-bold tabular-nums ${Number(s.netContribution) >= 0 ? "text-emerald-700" : "text-red-600"}`}>
-                ₹{Number(s.netContribution).toLocaleString("en-IN")}
+                ₹{Number(s.netContribution).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
               <p className="text-[10px] text-slate-500">Sales minus expenses</p>
             </CardContent>
@@ -452,7 +452,7 @@ export default function AccountsAndAuditPage() {
                           <p className="text-[10px] text-slate-500">{isPositive ? "Received (Money In)" : "Spent / Paid (Money Out)"}</p>
                         </div>
                         <Badge variant={isPositive ? "success" : "destructive"} className="tabular-nums font-bold">
-                          {isPositive ? "+" : "-"} ₹{Math.abs(num).toLocaleString("en-IN")}
+                          {isPositive ? "+" : "-"} ₹{Math.abs(num).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </Badge>
                       </div>
                     );
@@ -582,16 +582,16 @@ export default function AccountsAndAuditPage() {
                     </div>
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-2">
                       <p className="text-[10px] text-emerald-700">Total Money In</p>
-                      <p className="font-bold text-emerald-800 tabular-nums">+ ₹{Number(data.filteredSummary.totalIn).toLocaleString("en-IN")}</p>
+                      <p className="font-bold text-emerald-800 tabular-nums">+ ₹{Number(data.filteredSummary.totalIn).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                     </div>
                     <div className="rounded-lg border border-red-200 bg-red-50/70 px-2.5 py-2">
                       <p className="text-[10px] text-red-700">Total Money Out</p>
-                      <p className="font-bold text-red-700 tabular-nums">- ₹{Number(data.filteredSummary.totalOut).toLocaleString("en-IN")}</p>
+                      <p className="font-bold text-red-700 tabular-nums">- ₹{Number(data.filteredSummary.totalOut).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                     </div>
                     <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-2">
                       <p className="text-[10px] text-indigo-700">Net Cashflow</p>
                       <p className={`font-bold tabular-nums ${Number(data.filteredSummary.netCashflow) >= 0 ? "text-emerald-800" : "text-red-700"}`}>
-                        ₹{Number(data.filteredSummary.netCashflow).toLocaleString("en-IN")}
+                        ₹{Number(data.filteredSummary.netCashflow).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                     </div>
                   </div>
@@ -611,7 +611,7 @@ export default function AccountsAndAuditPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className={`font-bold tabular-nums ${f.direction === "IN" ? "text-emerald-700" : "text-red-600"}`}>
-                        {f.direction === "IN" ? "+" : "-"} ₹{Number(f.amount).toLocaleString("en-IN")}
+                        {f.direction === "IN" ? "+" : "-"} ₹{Number(f.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                       {data.canEditEntries && (
                         <Button
@@ -656,7 +656,7 @@ export default function AccountsAndAuditPage() {
                     <p className="text-slate-500">{f.description} • {new Date(f.createdAt).toLocaleString("en-IN")}</p>
                   </div>
                   <Badge variant={f.direction === "IN" ? "success" : "destructive"}>
-                    {f.direction === "IN" ? "IN +" : "OUT -"} ₹{Number(f.amount).toLocaleString("en-IN")}
+                    {f.direction === "IN" ? "IN +" : "OUT -"} ₹{Number(f.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </Badge>
                 </div>
               ))}

@@ -464,8 +464,8 @@ export default function SettingsPage() {
               <form onSubmit={createUser} className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/60 p-3.5">
                 <p className="font-semibold text-slate-900">Add New Staff Account</p>
                 <Input placeholder="Full Name *" value={newUser.name} onChange={(e) => setNewUser({ ...newUser, name: e.target.value })} required />
-                <Input placeholder="Email *" type="email" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} required />
-                <Input placeholder="Password (min 8 chars) *" type="password" minLength={8} value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} required />
+                <Input placeholder="Email *" type="email" autoComplete="off" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} required />
+                <Input placeholder="Password (min 8 chars) *" type="password" autoComplete="new-password" minLength={8} value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} required />
                 <select className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
                   {isSuperadmin && <option value="OWNER">Owner (Customer Admin)</option>}
                   <option value="MANAGER">Manager</option>

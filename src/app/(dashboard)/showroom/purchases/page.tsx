@@ -321,7 +321,7 @@ export default function PurchasesOcrPage() {
                     Number(form.netWeightG || 0) * Number(form.ratePerGram || 0) * Number(form.qty || 1) +
                     Number(form.makingCharge || 0) +
                     Number(form.gstAmount || 0)
-                  ).toLocaleString("en-IN")}
+                  ).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
               <Button type="submit" className="w-full">
@@ -354,8 +354,8 @@ export default function PurchasesOcrPage() {
                     <td className="py-2 font-mono font-semibold text-[#4F46E5]">{p.purchaseNo}</td>
                     <td className="py-2">{p.supplier.name}</td>
                     <td className="py-2">{p.supplierBillNo || "—"}</td>
-                    <td className="py-2 text-right font-semibold tabular-nums">₹{Number(p.totalAmount).toLocaleString("en-IN")}</td>
-                    <td className="py-2 text-right tabular-nums">₹{Number(p.paidAmount).toLocaleString("en-IN")}</td>
+                    <td className="py-2 text-right font-semibold tabular-nums">₹{Number(p.totalAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className="py-2 text-right tabular-nums">₹{Number(p.paidAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                   </tr>
                 ))}
               </tbody>

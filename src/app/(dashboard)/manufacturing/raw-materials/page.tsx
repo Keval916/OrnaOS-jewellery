@@ -135,14 +135,17 @@ export default function RawMaterialsPage() {
           <CardHeader><CardTitle>Raw Material Vault</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-xs">
             {rawMaterials.map((m) => {
-              const liveRate = (m.purityLabel && ratesMap[m.purityLabel]) || Number(m.avgCostPerUnit || 0);
-              const liveVal = Math.round(Number(m.stockQty) * liveRate);
+              const liveRate =
+                m.unit === "GRAM" && m.purityLabel && ratesMap[m.purityLabel]
+                  ? ratesMap[m.purityLabel]
+                  : Number(m.avgCostPerUnit || 0);
+              const liveVal = Number(m.stockQty) * liveRate;
               return (
                 <div key={m.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
                   <div>
                     <p className="font-mono font-semibold text-[#4F46E5]">{m.code} — {m.name}</p>
                     <p className="text-slate-500">
-                      {m.materialType} {m.purityLabel ? `• ${m.purityLabel}` : ""} • Live Value: ₹{liveVal.toLocaleString("en-IN")}
+                      {m.materialType} {m.purityLabel ? `• ${m.purityLabel}` : ""} • {m.unit === "GRAM" ? "Live Value" : "Stock Value"}: ₹{liveVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -160,9 +163,9 @@ export default function RawMaterialsPage() {
                           materialType: m.materialType,
                           purityLabel: m.purityLabel || "",
                           unit: m.unit as "GRAM" | "CARAT" | "PIECE",
-                          stockQty: m.stockQty,
-                          reorderLevel: m.reorderLevel,
-                          avgCostPerUnit: m.avgCostPerUnit,
+                          stockQty: String(Number(Number(m.stockQty).toFixed(3))),
+                          reorderLevel: String(Number(Number(m.reorderLevel).toFixed(3))),
+                          avgCostPerUnit: String(Number(Number(m.avgCostPerUnit).toFixed(2))),
                         })
                       }
                     >

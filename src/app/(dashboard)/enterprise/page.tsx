@@ -415,7 +415,7 @@ export default function EnterpriseHubPage() {
                   >
                     <option value="">-- Quick fill from recent invoice --</option>
                     {(einvData?.recentInvoices || []).map((inv: any) => (
-                      <option key={inv.id} value={inv.id}>{inv.invoiceNo} — ₹{Number(inv.grandTotal).toLocaleString("en-IN")}</option>
+                      <option key={inv.id} value={inv.id}>{inv.invoiceNo} — ₹{Number(inv.grandTotal).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</option>
                     ))}
                   </select>
                   <Input placeholder="Invoice No *" required value={einvForm.invoiceNo} onChange={(e) => setEinvForm({ ...einvForm, invoiceNo: e.target.value })} />
@@ -455,7 +455,7 @@ export default function EnterpriseHubPage() {
                         <td className="py-2 font-mono font-semibold text-[#4F46E5]">{r.invoiceNo}</td>
                         <td>{r.buyerName} {r.buyerGstin && <span className="text-[10px] text-slate-500">({r.buyerGstin})</span>}</td>
                         <td>{r.hsnCode}</td>
-                        <td className="text-right tabular-nums">₹{Number(r.totalValue).toLocaleString("en-IN")}</td>
+                        <td className="text-right tabular-nums">₹{Number(r.totalValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td><Badge variant={r.status === "SIGNED_LIVE" ? "success" : "secondary"}>{r.status}</Badge></td>
                         <td className="text-right">
                           <Button size="sm" variant="outline" onClick={() => downloadJson(`einvoice-${r.invoiceNo}`, r.payloadJson)}>
@@ -519,14 +519,14 @@ export default function EnterpriseHubPage() {
                       <tr key={t.id}>
                         <td className="py-2 font-semibold">{t.salespersonName} <span className="text-[10px] text-slate-400">({t.invoiceCount} inv)</span></td>
                         <td className="text-slate-500">{t.periodLabel}</td>
-                        <td className="text-right tabular-nums">₹{Number(t.achievedAmountINR).toLocaleString("en-IN")} / ₹{Number(t.targetAmountINR).toLocaleString("en-IN")}</td>
+                        <td className="text-right tabular-nums">₹{Number(t.achievedAmountINR).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ₹{Number(t.targetAmountINR).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td><Badge variant={t.achievePct >= 100 ? "success" : "secondary"}>{t.achievePct}%</Badge></td>
                         <td className="text-right font-bold text-emerald-700 tabular-nums">
-                          <div>₹{Number(t.totalCommissionINR).toLocaleString("en-IN")}</div>
+                          <div>₹{Number(t.totalCommissionINR).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                           <div className="text-[9px] font-normal text-slate-500">
-                            {t.commissionPct}%: ₹{Number(t.pctCommissionINR).toLocaleString("en-IN")}
-                            {Number(t.flatCommissionINR) > 0 ? ` + Flat ₹${Number(t.flatCommissionINR).toLocaleString("en-IN")}` : ""}
-                            {Number(t.bonusEarnedINR) > 0 ? ` + Bonus ₹${Number(t.bonusEarnedINR).toLocaleString("en-IN")}` : ""}
+                            {t.commissionPct}%: ₹{Number(t.pctCommissionINR).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {Number(t.flatCommissionINR) > 0 ? ` + Flat ₹${Number(t.flatCommissionINR).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""}
+                            {Number(t.bonusEarnedINR) > 0 ? ` + Bonus ₹${Number(t.bonusEarnedINR).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ""}
                           </div>
                         </td>
                         <td className="text-right">
