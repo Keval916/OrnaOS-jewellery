@@ -303,9 +303,35 @@ export default function SuperadminPage() {
       </div>
 
       {stats && (
-        <div className="gap-3 grid grid-cols-2 max-w-md text-xs">
-          <Card><CardContent className="p-3"><p className="text-slate-500">Total Customers</p><p className="font-bold text-lg">{stats.totalCompanies}</p></CardContent></Card>
-          <Card><CardContent className="p-3"><p className="text-slate-500">Total Users</p><p className="font-bold text-lg">{stats.totalUsers}</p></CardContent></Card>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div className="gap-3 grid grid-cols-2 max-w-md flex-1">
+            <Card><CardContent className="p-3"><p className="text-slate-500">Total Customers</p><p className="font-bold text-lg">{stats.totalCompanies}</p></CardContent></Card>
+            <Card><CardContent className="p-3"><p className="text-slate-500">Total Users</p><p className="font-bold text-lg">{stats.totalUsers}</p></CardContent></Card>
+          </div>
+          <Button
+            type="button"
+            disabled={saving}
+            onClick={async () => {
+              if (!window.confirm("Populate realistic Gujarati customers, 35 Bengali karigars, 30 job cards, 35 POS sales, RFID tags, stones & purchases into your active company?")) return;
+              setSaving(true);
+              setErr("");
+              setMsg("");
+              try {
+                const res = await fetch("/api/superadmin/populate-sample", { method: "POST" });
+                const j = await res.json().catch(() => ({}));
+                if (res.ok && j.summary) {
+                  setMsg(`Live data populated! Customers: ${j.summary.customers} | Karigars: ${j.summary.karigars} | Job Cards: ${j.summary.jobCards} | Sales: ${j.summary.sales} | Products: ${j.summary.products} | Stones: ${j.summary.stones} | RFID: ${j.summary.rfidTags}`);
+                  await load();
+                } else {
+                  setErr(j.error || "Failed to populate live data.");
+                }
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            {saving ? "Populating..." : "Populate Live Operations Data"}
+          </Button>
         </div>
       )}
 
