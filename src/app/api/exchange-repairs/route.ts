@@ -119,6 +119,12 @@ export async function POST(req: Request) {
     if (d.customerId && !(await prisma.customer.findFirst({ where: { id: d.customerId, companyId } }))) {
       return NextResponse.json({ error: "Customer not found" }, { status: 404 });
     }
+    if (d.deductionPct >= d.meltedPurityPct) {
+      return NextResponse.json(
+        { error: `Deduction (${d.deductionPct}%) must be strictly less than melted purity (${d.meltedPurityPct}%).` },
+        { status: 400 }
+      );
+    }
     const effectivePct = Math.max(0, d.meltedPurityPct - d.deductionPct);
     const fineWt = toFineWeight(d.grossWeightG, effectivePct);
     const creditVal = fineWt.mul(D(d.ratePerGram24k)).toDecimalPlaces(2);

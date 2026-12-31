@@ -103,10 +103,12 @@ export const PURITY_PERCENT_MAP: Record<string, number> = {
 export function inferPurityPercent(purityLabel: string): number {
   const exact = PURITY_PERCENT_MAP[purityLabel];
   if (exact) return exact;
-  if (purityLabel.includes("24")) return 99.9;
-  if (purityLabel.includes("22") || purityLabel.includes("916")) return 91.6;
-  if (purityLabel.includes("18") || purityLabel.includes("750")) return 75.0;
-  if (purityLabel.includes("14") || purityLabel.includes("585")) return 58.5;
-  if (purityLabel.includes("925")) return 92.5;
-  return 91.6;
+  const label = String(purityLabel || "").trim();
+  if (label.includes("24") || label.includes("999")) return 99.9;
+  if (label.includes("22") || label.includes("916")) return 91.6;
+  if (label.includes("20") || label.includes("833")) return 83.3;
+  if (label.includes("18") || label.includes("750")) return 75.0;
+  if (label.includes("14") || label.includes("585")) return 58.5;
+  if (label.includes("925")) return 92.5;
+  throw new Error(`Unsupported purity label "${purityLabel}". Use 24K (999), 22K (916), 20K (833), 18K (750), 14K (585), Silver 999, or Silver 925.`);
 }

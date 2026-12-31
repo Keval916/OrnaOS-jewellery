@@ -70,7 +70,9 @@ export async function POST(req: Request) {
     if (!sourceDoc) return NextResponse.json({ error: "Scanned document not found" }, { status: 404 });
   }
 
-  const purchase = await prisma.$transaction(async (tx) => {
+  let purchase;
+  try {
+    purchase = await prisma.$transaction(async (tx) => {
     const count = await tx.purchaseEntry.count({ where: { companyId } });
     const purchaseNo = generateDocNo("PUR", count + 1);
 
@@ -103,6 +105,11 @@ export async function POST(req: Request) {
       if (d.addToCatalogue) {
         prodCount += 1;
         const code = generateDeterministicCode("ORN", it.category, prodCount);
+        const inferredMetalType = /silver|925|999\s*silver/i.test(it.purityLabel)
+          ? "SILVER"
+          : /platinum/i.test(it.purityLabel)
+            ? "PLATINUM"
+            : "GOLD";
         const createdProd = await tx.product.create({
           data: {
             companyId,
@@ -110,14 +117,14 @@ export async function POST(req: Request) {
             barcodeValue: code,
             name: it.itemName,
             category: it.category,
-            metalType: "GOLD",
+            metalType: inferredMetalType,
             purityLabel: it.purityLabel,
             purityPct: purityPct.toFixed(4),
             grossWeightG: D(it.netWeightG).toFixed(4),
             stoneWeightG: "0.0000",
             netWeightG: D(it.netWeightG).toFixed(4),
-            makingChargeType: "PER_GRAM",
-            makingChargeVal: "550.00",
+            makingChargeType: D(it.makingCharge).gt(0) ? "FIXED" : "PER_GRAM",
+            makingChargeVal: D(it.makingCharge).gt(0) ? D(it.makingCharge).toFixed(2) : "0.00",
             stockQty: it.qty,
             reorderLevel: 1,
             movements: {
@@ -150,8 +157,14 @@ export async function POST(req: Request) {
     }
 
     const gst = D(d.gstAmount).toDecimalPlaces(2);
+    if (gst.gt(subtotal)) {
+      throw new Error(`GST amount ₹${gst.toFixed(2)} cannot exceed purchase subtotal ₹${subtotal.toFixed(2)}.`);
+    }
     const totalAmount = subtotal.plus(gst).toDecimalPlaces(2);
     const paid = D(d.paidAmount).toDecimalPlaces(2);
+    if (paid.gt(totalAmount)) {
+      throw new Error(`Paid amount ₹${paid.toFixed(2)} cannot exceed total purchase bill ₹${totalAmount.toFixed(2)}.`);
+    }
 
     const created = await tx.purchaseEntry.create({
       data: {
@@ -178,7 +191,7 @@ export async function POST(req: Request) {
       });
     }
 
-    for (const it of itemsToCreate) {
+    for (const [idx, it] of itemsToCreate.entries()) {
       await appendMetalLedger(tx, {
         companyId,
         accountScope: "SHOWROOM_STOCK",
@@ -189,7 +202,7 @@ export async function POST(req: Request) {
         referenceType: "PURCHASE",
         referenceId: created.id,
         description: `Purchase ${purchaseNo}: ${it.itemName}`,
-        idempotencyKey: `pur-metal-${created.id}-${it.itemName}-${it.netWeightG}`,
+        idempotencyKey: `pur-metal-${created.id}-${idx}`,
         createdBy: session.user.name || "Staff",
       });
     }
@@ -227,7 +240,13 @@ export async function POST(req: Request) {
     });
 
     return created;
-  });
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to save purchase entry" },
+      { status: 400 }
+    );
+  }
 
   return NextResponse.json({ purchase });
 }

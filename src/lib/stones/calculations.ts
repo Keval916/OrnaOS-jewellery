@@ -18,7 +18,8 @@ export function calculateRemainingStones(params: {
   returned: number;
   lost: number;
 }): number {
-  return Math.max(0, Math.round(params.issued - params.set - params.returned - params.lost));
+  // Return signed balance so negative discrepancies (missing/over-consumed stones) are never hidden.
+  return Math.round(params.issued - params.set - params.returned - params.lost);
 }
 
 export function calculateRemainingFineGold(params: {

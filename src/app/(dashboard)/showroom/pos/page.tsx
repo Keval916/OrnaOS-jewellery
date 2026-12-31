@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { showToast } from "@/components/ui/toaster";
 import { calculateJewelleryPrice, D, toFineWeight } from "@/lib/decimal";
 import { invoiceWhatsAppMessage, whatsAppLink } from "@/lib/whatsapp";
 
@@ -299,9 +300,12 @@ export default function PosBillingPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Billing failed");
+        const msg = typeof data.error === "string" ? data.error : "Billing failed — please check your calculation.";
+        setError(msg);
+        showToast.error(msg);
         return;
       }
+      showToast.success(`Invoice ${data.invoice.invoiceNo} created cleanly.`);
       const cust = customers.find((c) => c.id === customerId);
       setLastInvoice({
         id: data.invoice.id,

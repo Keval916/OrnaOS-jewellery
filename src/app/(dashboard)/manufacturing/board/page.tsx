@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { showToast } from "@/components/ui/toaster";
 
 interface JobCardBoardItem {
   id: string;
@@ -96,9 +97,33 @@ export default function ProductionKanbanBoardPage() {
   async function submitTransfer(e: React.FormEvent) {
     e.preventDefault();
     if (!transfer) return;
+
+    const rawQty = Number(transfer.moveQty || 0);
+    if (!Number.isInteger(rawQty) || rawQty < 1 || rawQty > transfer.jobCard.batchQty) {
+      showToast.error(`Move quantity must be between 1 and ${transfer.jobCard.batchQty} pcs. Please check before moving.`);
+      return;
+    }
+    const incoming = Number(transfer.incomingWtG || 0);
+    const outgoing = Number(transfer.outgoingWtG || 0);
+    const scrap = Number(transfer.scrapWtG || 0);
+    if (incoming < 0 || outgoing < 0 || scrap < 0) {
+      showToast.error("Weights (Incoming, Outgoing, Scrap) cannot be negative.");
+      return;
+    }
+    if (incoming > 0 && outgoing + scrap > incoming * 1.001) {
+      showToast.error(
+        `Weight mismatch: Outgoing (${outgoing.toFixed(3)}g) + Scrap (${scrap.toFixed(3)}g) = ${(outgoing + scrap).toFixed(3)}g exceeds Incoming (${incoming.toFixed(3)}g). Please resolve calculation first.`
+      );
+      return;
+    }
+    if (transfer.toStage === "COMPLETED" && transfer.autoAddToShowroom && outgoing <= 0) {
+      showToast.error("Cannot complete job card and add to Showroom with 0g outgoing weight.");
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const moveQtyNum = Math.max(1, Math.min(transfer.jobCard.batchQty, Number(transfer.moveQty || transfer.jobCard.batchQty)));
+      const moveQtyNum = rawQty;
       const res = await fetch("/api/manufacturing/job-cards", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -106,30 +131,30 @@ export default function ProductionKanbanBoardPage() {
           jobCardId: transfer.jobCard.id,
           toStage: transfer.toStage,
           moveQty: moveQtyNum,
-          incomingWtG: Number(transfer.incomingWtG),
-          outgoingWtG: Number(transfer.outgoingWtG),
-          scrapWtG: Number(transfer.scrapWtG || 0),
+          incomingWtG: incoming,
+          outgoingWtG: outgoing,
+          scrapWtG: scrap,
           makingCost: Number(transfer.makingCost || 0),
           stoneCost: Number(transfer.stoneCost || 0),
           notes: transfer.notes || undefined,
           autoAddToShowroom: transfer.autoAddToShowroom,
         }),
       });
+      const d = await res.json().catch(() => ({}));
       if (res.ok) {
-        const d = await res.json();
-        if (d.splitJobCard) {
-          setBanner(
-            `Moved ${moveQtyNum} of ${transfer.jobCard.batchQty} pcs from ${transfer.jobCard.jobCardNo} (${transfer.jobCard.currentStage}) → ${d.splitJobCard.jobCardNo} (${transfer.toStage}). Variance: ${d.variance.varianceFineG}g.`
-          );
-        } else {
-          setBanner(
-            `Moved ${transfer.jobCard.jobCardNo} (${moveQtyNum} pcs) → ${transfer.toStage}. Fine Variance: ${d.variance.varianceFineG}g (${d.variance.variancePct}%)${
+        const timeStr = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        const summaryMsg = d.splitJobCard
+          ? `Moved ${moveQtyNum}/${transfer.jobCard.batchQty} pcs: ${transfer.jobCard.jobCardNo} (${transfer.jobCard.currentStage}) → ${d.splitJobCard.jobCardNo} (${transfer.toStage}) at ${timeStr}. Variance: ${d.variance.varianceFineG}g.`
+          : `Moved ${transfer.jobCard.jobCardNo} (${moveQtyNum} pcs): ${transfer.jobCard.currentStage} → ${transfer.toStage} at ${timeStr}. Fine Variance: ${d.variance.varianceFineG}g (${d.variance.variancePct}%)${
               d.finishedProductId ? " • Auto-stocked in Showroom!" : ""
-            }`
-          );
-        }
+            }`;
+        setBanner(summaryMsg);
+        showToast.success(summaryMsg, "Stage Movement Logged");
         setTransfer(null);
         await load();
+      } else {
+        const errMsg = typeof d?.error === "string" ? d.error : "Could not move job card. Please verify weights and try again.";
+        showToast.error(errMsg, "Movement Blocked");
       }
     } finally {
       setSubmitting(false);

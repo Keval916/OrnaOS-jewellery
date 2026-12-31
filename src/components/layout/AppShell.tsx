@@ -300,7 +300,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             items: [
               { href: "/manufacturing", label: t(lang, "mfgDashboard"), icon: Factory },
               { href: "/manufacturing/raw-materials", label: t(lang, "rawMaterials"), icon: Package },
-              { href: "/stones", label: "Stone Store", icon: Gem },
+              ...(!showShowroom ? [{ href: "/stones", label: "Stone Store", icon: Gem }] : []),
               ...(showCadDesign ? [{ href: "/manufacturing/designs", label: "3D CAD & Designs", icon: Palette }] : []),
               { href: "/manufacturing/orders", label: t(lang, "productionOrders"), icon: ClipboardList },
               { href: "/manufacturing/karigars", label: t(lang, "karigars"), icon: Scale },

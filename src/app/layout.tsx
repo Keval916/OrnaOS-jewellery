@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { WelcomeSplash } from "@/components/layout/WelcomeSplash";
+import { Toaster } from "@/components/ui/toaster";
 
 export const metadata: Metadata = {
   title: "OrnaOS — AI-Powered Jewellery Management",
@@ -26,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="min-h-screen bg-[#F8FAFC] text-slate-900 antialiased">
         <WelcomeSplash mode="boot" />
+        <Toaster />
         {children}
       </body>
     </html>

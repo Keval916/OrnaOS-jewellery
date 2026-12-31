@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { sanitizeSpreadsheetCell } from "@/lib/security";
+import { showToast } from "@/components/ui/toaster";
 
 interface AccountsSummary {
   totalSalesRevenue: string;
@@ -59,6 +60,19 @@ const QUICK_PRESETS: Array<{
 export default function AccountsAndAuditPage() {
   const [data, setData] = useState<{
     summary?: AccountsSummary;
+    periodProfit?: {
+      periodLabel: string;
+      invoiceCount: number;
+      grossSalesInclGst: string;
+      salesReturns: string;
+      outputGst: string;
+      netSalesExGst: string;
+      purchasesExGst: string;
+      inputGst: string;
+      netGstPayable: string;
+      operatingExpenses: string;
+      netProfit: string;
+    };
     filteredSummary?: {
       periodLabel: string;
       entryCount: number;
@@ -133,10 +147,13 @@ export default function AccountsAndAuditPage() {
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setErr(typeof json.error === "string" ? json.error : "Could not update entry.");
+      const m = typeof json.error === "string" ? json.error : "Could not update entry.";
+      setErr(m);
+      showToast.error(m);
       return;
     }
     setMsg("Entry updated & recorded in Audit Log.");
+    showToast.success("Entry updated & recorded in Audit Log.");
     setEditEntry(null);
     await load();
   }
@@ -154,10 +171,14 @@ export default function AccountsAndAuditPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setErr(typeof json.error === "string" ? json.error : "Could not save entry.");
+        const m = typeof json.error === "string" ? json.error : "Could not save entry.";
+        setErr(m);
+        showToast.error(m);
         return;
       }
-      setMsg(`Saved ${voucher.voucherType === "RECEIPT" ? "Money In" : "Money Out"} entry of ₹${Number(voucher.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${voucher.accountName}).`);
+      const okMsg = `Saved ${voucher.voucherType === "RECEIPT" ? "Money In" : "Money Out"} entry of ₹${Number(voucher.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${voucher.accountName}).`;
+      setMsg(okMsg);
+      showToast.success(okMsg);
       setVoucher({ ...voucher, amount: "", description: "" });
       await load();
     } finally {
@@ -315,10 +336,57 @@ export default function AccountsAndAuditPage() {
               <p className={`mt-1 text-base font-bold tabular-nums ${Number(s.netContribution) >= 0 ? "text-emerald-700" : "text-red-600"}`}>
                 ₹{Number(s.netContribution).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
-              <p className="text-[10px] text-slate-500">Sales minus expenses</p>
+              <p className="text-[10px] text-slate-500">Net sales (ex-GST &amp; returns) − purchases − expenses</p>
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {data.periodProfit && (
+        <Card className="border-indigo-200 bg-indigo-50/30">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center justify-between gap-2 flex-wrap">
+              <span className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-indigo-600" />
+                Calculator-Exact Profit &amp; GST ({data.periodProfit.periodLabel})
+              </span>
+              <span className={`text-base font-bold tabular-nums ${Number(data.periodProfit.netProfit) >= 0 ? "text-emerald-700" : "text-red-700"}`}>
+                Net Profit: ₹{Number(data.periodProfit.netProfit).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </CardTitle>
+            <CardDescription className="text-[11px]">
+              Formula: (Gross Sales − Output GST − Sales Returns) − Purchases (ex-GST) − Operating Expenses = Net Profit (cash basis)
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs tabular-nums">
+              <div className="rounded-lg bg-white border border-slate-200 p-2.5">
+                <p className="text-[10px] text-slate-500">Gross Sales ({data.periodProfit.invoiceCount})</p>
+                <p className="font-semibold text-slate-900">₹{Number(data.periodProfit.grossSalesInclGst).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</p>
+              </div>
+              <div className="rounded-lg bg-white border border-slate-200 p-2.5">
+                <p className="text-[10px] text-slate-500">− Output GST</p>
+                <p className="font-semibold text-slate-900">₹{Number(data.periodProfit.outputGst).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</p>
+              </div>
+              <div className="rounded-lg bg-white border border-slate-200 p-2.5">
+                <p className="text-[10px] text-slate-500">− Sales Returns</p>
+                <p className="font-semibold text-red-700">₹{Number(data.periodProfit.salesReturns).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</p>
+              </div>
+              <div className="rounded-lg bg-white border border-slate-200 p-2.5">
+                <p className="text-[10px] text-slate-500">= Net Sales (ex-GST)</p>
+                <p className="font-semibold text-indigo-700">₹{Number(data.periodProfit.netSalesExGst).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</p>
+              </div>
+              <div className="rounded-lg bg-white border border-slate-200 p-2.5">
+                <p className="text-[10px] text-slate-500">− Purchases (ex-GST)</p>
+                <p className="font-semibold text-slate-900">₹{Number(data.periodProfit.purchasesExGst).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</p>
+              </div>
+              <div className="rounded-lg bg-white border border-slate-200 p-2.5">
+                <p className="text-[10px] text-slate-500">− Expenses | Net GST</p>
+                <p className="font-semibold text-slate-900">₹{Number(data.periodProfit.operatingExpenses).toLocaleString("en-IN", { minimumFractionDigits: 2 })} | ₹{Number(data.periodProfit.netGstPayable).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {msg && (
@@ -476,16 +544,19 @@ export default function AccountsAndAuditPage() {
                   {(s?.metalBalances || []).map((m) => {
                     const fine = Number(m.fineWeightG);
                     const gross = Number(m.grossWeightG);
+                    const isNeg = fine < 0;
                     return (
-                      <div key={m.accountScope} className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+                      <div key={m.accountScope} className={`rounded-lg border p-3 ${isNeg ? "border-red-300 bg-red-50/60" : "border-amber-200 bg-amber-50/40"}`}>
                         <div className="flex items-center justify-between">
                           <span className="font-semibold text-slate-900">{m.accountScope}</span>
-                          <span className="font-bold text-[#967332] tabular-nums">{Math.abs(fine).toFixed(3)}g fine</span>
+                          <span className={`font-bold tabular-nums ${isNeg ? "text-red-700" : "text-[#967332]"}`}>
+                            {fine.toFixed(3)}g fine
+                          </span>
                         </div>
-                        <p className="text-[10px] text-slate-600 mt-1">
-                          {fine < 0
-                            ? `Currently issued out (${Math.abs(gross).toFixed(3)}g gross weight with ${m.accountScope.toLowerCase()}).`
-                            : `Available balance (${Math.abs(gross).toFixed(3)}g gross weight in ${m.accountScope.toLowerCase()}).`}
+                        <p className={`text-[10px] mt-1 ${isNeg ? "text-red-700 font-medium" : "text-slate-600"}`}>
+                          {isNeg
+                            ? `NEGATIVE / SHORTAGE (${gross.toFixed(3)}g gross). Verify opening stock or missing METAL IN entry in ${m.accountScope}.`
+                            : `Available balance (${gross.toFixed(3)}g gross weight in ${m.accountScope.toLowerCase()}).`}
                         </p>
                       </div>
                     );

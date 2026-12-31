@@ -45,6 +45,10 @@ export async function GET(req: Request) {
   ]);
 
   let totalCarat = D(0);
+  let availableCarat = D(0);
+  let withKarigarCarat = D(0);
+  let onMemoCarat = D(0);
+  let lostCarat = D(0);
   let totalCostINR = D(0);
   const statusCounts: Record<string, number> = {
     IN_STOCK: 0,
@@ -60,7 +64,11 @@ export async function GET(req: Request) {
   for (const s of stones) {
     statusCounts[s.currentStatus] = (statusCounts[s.currentStatus] ?? 0) + 1;
     if (s.currentStatus === "AVAILABLE") statusCounts.IN_STOCK += 1;
-    if (["AVAILABLE", "ON_MEMO", "WITH_KARIGAR"].includes(s.currentStatus)) {
+    if (s.currentStatus === "AVAILABLE" || s.currentStatus === "RETURNED") availableCarat = availableCarat.plus(D(s.carat));
+    if (s.currentStatus === "WITH_KARIGAR") withKarigarCarat = withKarigarCarat.plus(D(s.carat));
+    if (s.currentStatus === "ON_MEMO") onMemoCarat = onMemoCarat.plus(D(s.carat));
+    if (s.currentStatus === "LOST") lostCarat = lostCarat.plus(D(s.carat));
+    if (["AVAILABLE", "RETURNED", "ON_MEMO", "WITH_KARIGAR"].includes(s.currentStatus)) {
       totalCarat = totalCarat.plus(D(s.carat));
       totalCostINR = totalCostINR.plus(D(s.costInr));
     }
@@ -121,6 +129,10 @@ export async function GET(req: Request) {
       totalStones: stones.length,
       statusCounts,
       activeCarat: totalCarat.toFixed(4),
+      availableCarat: availableCarat.toFixed(4),
+      withKarigarCarat: withKarigarCarat.toFixed(4),
+      onMemoCarat: onMemoCarat.toFixed(4),
+      lostCarat: lostCarat.toFixed(4),
       activeCostINR: totalCostINR.toFixed(2),
       weightedAvgCostPerCarat: calculateWeightedAverageCost(totalCostINR, totalCarat),
     },

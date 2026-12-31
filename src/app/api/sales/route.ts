@@ -126,14 +126,40 @@ export async function POST(req: Request) {
     const rData = d.returnData;
     const invoice = await prisma.saleInvoice.findFirst({
       where: { id: rData.saleInvoiceId, companyId },
-      select: { id: true, items: { select: { productId: true } } },
+      select: {
+        id: true,
+        invoiceNo: true,
+        customerId: true,
+        grandTotal: true,
+        balanceDue: true,
+        items: { select: { productId: true, qty: true, netWeightG: true, purityLabel: true } },
+      },
     });
     if (!invoice) return NextResponse.json({ error: "Sale invoice not found" }, { status: 404 });
     if (rData.productId && !invoice.items.some((item) => item.productId === rData.productId)) {
       return NextResponse.json({ error: "Product was not included in this sale" }, { status: 400 });
     }
 
-    const result = await prisma.$transaction(async (tx) => {
+    let result;
+    try {
+      result = await prisma.$transaction(async (tx) => {
+      // Re-check refund cap INSIDE transaction so concurrent return clicks can never over-refund.
+      const priorRefundAgg = await tx.salesReturn.aggregate({
+        where: { companyId, saleInvoiceId: invoice.id },
+        _sum: { refundAmount: true },
+      });
+      const priorRefunded = D(priorRefundAgg._sum.refundAmount ?? 0);
+      const maxRefundable = D(invoice.grandTotal).minus(priorRefunded);
+      if (D(rData.refundAmount).gt(maxRefundable)) {
+        throw new Error(
+          `Refund ₹${D(rData.refundAmount).toFixed(2)} exceeds remaining refundable amount ₹${maxRefundable.gt(0) ? maxRefundable.toFixed(2) : "0.00"} on ${invoice.invoiceNo}.`
+        );
+      }
+
+      const freshInv = await tx.saleInvoice.findFirst({
+        where: { id: invoice.id, companyId },
+        select: { id: true, balanceDue: true, customerId: true },
+      });
       const count = await tx.salesReturn.count({ where: { companyId } });
       const returnNo = generateDocNo("RET", count + 1);
       const sr = await tx.salesReturn.create({
@@ -151,7 +177,7 @@ export async function POST(req: Request) {
       });
 
       if (rData.restock && rData.productId) {
-        const product = await tx.product.findFirst({ where: { id: rData.productId, companyId }, select: { id: true } });
+        const product = await tx.product.findFirst({ where: { id: rData.productId, companyId } });
         if (!product) throw new Error("Product not found");
         await tx.product.update({
           where: { id: product.id },
@@ -168,23 +194,67 @@ export async function POST(req: Request) {
             createdBy: session.user.name || "Staff",
           },
         });
+        await appendMetalLedger(tx, {
+          companyId,
+          accountScope: "SHOWROOM_STOCK",
+          direction: "IN",
+          purityLabel: product.purityLabel,
+          purityPct: product.purityPct,
+          grossWeightG: product.netWeightG,
+          referenceType: "RETURN",
+          referenceId: sr.id,
+          description: `Returned ${product.code} on ${returnNo} (${invoice.invoiceNo})`,
+          idempotencyKey: `return-metal-${sr.id}`,
+          createdBy: session.user.name || "Staff",
+        });
       }
 
-      await appendFinancialLedger(tx, {
-        companyId,
-        accountName: rData.refundMode === "CASH" ? "CASH" : "BANK",
-        direction: "OUT",
-        amount: rData.refundAmount,
-        paymentMode: rData.refundMode,
-        referenceType: "RETURN",
-        referenceId: sr.id,
-        description: `Sales Return ${returnNo}: ${rData.reason}`,
-        idempotencyKey: `return-${sr.id}`,
-        createdBy: session.user.name || "Staff",
-      });
+      // Apply refund to unpaid credit balance FIRST; only post actual cash/bank OUT for the excess.
+      let dueReduction = D(0);
+      if (freshInv && D(freshInv.balanceDue).gt(0)) {
+        dueReduction = D(rData.refundAmount).gt(D(freshInv.balanceDue))
+          ? D(freshInv.balanceDue)
+          : D(rData.refundAmount);
+        await tx.saleInvoice.update({
+          where: { id: freshInv.id },
+          data: { balanceDue: { decrement: Number(dueReduction.toFixed(2)) } },
+        });
+        if (freshInv.customerId) {
+          const cust = await tx.customer.findFirst({ where: { id: freshInv.customerId, companyId }, select: { balanceDue: true } });
+          if (cust && D(cust.balanceDue).gt(0)) {
+            const custDec = dueReduction.gt(D(cust.balanceDue)) ? D(cust.balanceDue) : dueReduction;
+            await tx.customer.update({
+              where: { id: freshInv.customerId },
+              data: { balanceDue: { decrement: Number(custDec.toFixed(2)) } },
+            });
+          }
+        }
+      }
+
+      const cashRefundOut = D(rData.refundAmount).minus(dueReduction).toDecimalPlaces(2);
+      if (cashRefundOut.gt(0)) {
+        await appendFinancialLedger(tx, {
+          companyId,
+          accountName: rData.refundMode === "CASH" ? "CASH" : "BANK",
+          direction: "OUT",
+          amount: cashRefundOut,
+          paymentMode: rData.refundMode,
+          referenceType: "RETURN",
+          referenceId: sr.id,
+          description: `Sales Return ${returnNo} (cash/bank payout after ₹${dueReduction.toFixed(2)} due offset): ${rData.reason}`,
+          idempotencyKey: `return-${sr.id}`,
+          createdBy: session.user.name || "Staff",
+        });
+      }
 
       return sr;
-    });
+      });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Failed to process sales return" },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({ salesReturn: result });
   }
 
@@ -346,6 +416,9 @@ export async function POST(req: Request) {
 
       let oldGoldCredit = D(0);
       if (d.oldGold) {
+        if (d.oldGold.deductionPct >= d.oldGold.meltedPurityPct) {
+          throw new Error(`Old gold deduction (${d.oldGold.deductionPct}%) must be strictly less than purity (${d.oldGold.meltedPurityPct}%).`);
+        }
         const effectivePct = Math.max(0, d.oldGold.meltedPurityPct - d.oldGold.deductionPct);
         const fineWt = toFineWeight(d.oldGold.grossWeightG, effectivePct);
         oldGoldCredit = fineWt.mul(D(d.oldGold.ratePerGram24k)).toDecimalPlaces(2);
@@ -367,6 +440,9 @@ export async function POST(req: Request) {
       const discount = D(totals.discount);
       const payable = D(totals.payable);
       const paid = D(d.paidAmount).toDecimalPlaces(2);
+      if (paid.gt(payable)) {
+        throw new Error(`Paid amount ₹${paid.toFixed(2)} cannot exceed payable bill total ₹${payable.toFixed(2)}. Return change to the customer.`);
+      }
       const balanceDue = payable.minus(paid).gt(0) ? payable.minus(paid) : D(0);
 
       const createdInv = await tx.saleInvoice.create({

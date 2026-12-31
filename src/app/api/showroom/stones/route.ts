@@ -367,8 +367,7 @@ export async function POST(req: Request) {
       CUSTOMER_STONE_CANNOT_RETURN_TO_SUPPLIER: "A customer-owned stone cannot be returned to a business supplier.",
       STONE_CHANGED_RETRY: "The stone changed in another request. Reload and try again.",
     };
-    if (message in messages) return NextResponse.json({ error: messages[message] }, { status: message === "STONE_NOT_FOUND" || message === "JOB_CARD_NOT_FOUND" || message === "SUPPLIER_NOT_FOUND" || message === "BRANCH_NOT_FOUND" ? 404 : 409 });
-      if (message in messages) return NextResponse.json({ error: messages[message] }, { status: ["STONE_NOT_FOUND", "JOB_CARD_NOT_FOUND", "SUPPLIER_NOT_FOUND", "CUSTOMER_NOT_FOUND", "BRANCH_NOT_FOUND"].includes(message) ? 404 : 409 });
+    if (message in messages) return NextResponse.json({ error: messages[message] }, { status: ["STONE_NOT_FOUND", "JOB_CARD_NOT_FOUND", "SUPPLIER_NOT_FOUND", "CUSTOMER_NOT_FOUND", "BRANCH_NOT_FOUND"].includes(message) ? 404 : 409 });
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
       return NextResponse.json({ error: "Stone number or request key already exists." }, { status: 409 });
     }

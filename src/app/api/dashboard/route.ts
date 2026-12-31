@@ -46,7 +46,6 @@ export async function GET(req: Request) {
         where: { companyId, currentStage: { not: "COMPLETED" } },
         include: { karigar: { select: { name: true } } },
         orderBy: { dueDate: "asc" },
-        take: 10,
       }) : Promise.resolve([]),
       canUseManufacturing ? prisma.jobCard.count({
         where: { companyId, currentStage: { not: "COMPLETED" } },
@@ -246,7 +245,7 @@ export async function GET(req: Request) {
       : null,
     alerts,
     recommendations: recs,
-    recentJobs: activeJobs.map((j) => ({
+    recentJobs: activeJobs.slice(0, 10).map((j) => ({
       jobCardNo: j.jobCardNo,
       currentStage: j.currentStage,
       karigarName: j.karigar?.name ?? "Unassigned",

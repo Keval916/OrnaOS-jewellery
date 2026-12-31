@@ -237,6 +237,21 @@ export async function POST(req: Request) {
       });
 
       if (d.karigarId) {
+        // Balanced double-entry gold transfer: RAW_MATERIAL OUT + KARIGAR IN
+        await appendMetalLedger(tx, {
+          companyId,
+          accountScope: "RAW_VAULT",
+          metalType: "GOLD",
+          direction: "OUT",
+          purityLabel: d.purityLabel,
+          purityPct,
+          grossWeightG: d.issueGoldG,
+          referenceType: "JOB_ISSUE",
+          referenceId: jobCardNo,
+          description: `Deducted ${d.issueGoldG}g ${d.purityLabel} from vault for ${jobCardNo}`,
+          idempotencyKey: `jc-ledger-vault-out-${jobCard.id}`,
+          createdBy: session.user.name || "Staff",
+        });
         await appendMetalLedger(tx, {
           companyId,
           accountScope: "KARIGAR",

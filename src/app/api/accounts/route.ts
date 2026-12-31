@@ -39,7 +39,7 @@ export async function GET(req: Request) {
   }
 
   const companyId = session.user.companyId;
-  const [metalLedger, financialLedger, allFinancial, allMetal, salesTotals, purchaseTotals, auditLogs] = await Promise.all([
+  const [metalLedger, financialLedger, allFinancial, allMetal, salesTotals, returnTotals, purchaseTotals, auditLogs] = await Promise.all([
     prisma.metalLedgerEntry.findMany({
       where: { companyId },
       include: { karigar: { select: { name: true } } },
@@ -62,6 +62,10 @@ export async function GET(req: Request) {
     prisma.saleInvoice.findMany({
       where: { companyId },
       select: { grandTotal: true, gstAmount: true, paidAmount: true, balanceDue: true },
+    }),
+    prisma.salesReturn.findMany({
+      where: { companyId },
+      select: { refundAmount: true },
     }),
     prisma.purchaseEntry.findMany({
       where: { companyId },
@@ -88,6 +92,7 @@ export async function GET(req: Request) {
   }
 
   const totalSalesRevenue = salesTotals.reduce((acc, s) => acc.plus(D(s.grandTotal)), D(0));
+  const totalSalesReturns = returnTotals.reduce((acc, r) => acc.plus(D(r.refundAmount)), D(0));
   const totalGstCollected = salesTotals.reduce((acc, s) => acc.plus(D(s.gstAmount)), D(0));
   const totalReceivables = salesTotals.reduce((acc, s) => acc.plus(D(s.balanceDue)), D(0));
   const totalPurchases = purchaseTotals.reduce((acc, p) => acc.plus(D(p.totalAmount)), D(0));
@@ -96,7 +101,7 @@ export async function GET(req: Request) {
     return due.gt(0) ? acc.plus(due) : acc;
   }, D(0));
 
-  const netRevenueExGst = totalSalesRevenue.minus(totalGstCollected);
+  const netRevenueExGst = totalSalesRevenue.minus(totalSalesReturns).minus(totalGstCollected);
   const netContribution = netRevenueExGst.plus(totalReceiptsIn).minus(totalPurchases).minus(totalExpenses);
 
   // Metal Position by Scope
@@ -147,9 +152,52 @@ export async function GET(req: Request) {
     netCashflow: filteredIn.minus(filteredOut).toFixed(2),
   };
 
+  // Calculator-exact Period Profit & Loss breakdown (Monthly / Yearly / Custom Date)
+  const [pSales, pReturns, pPurchases, pExpenses] = await Promise.all([
+    prisma.saleInvoice.findMany({
+      where: { companyId, ...(dateClause ? { soldAt: dateClause } : {}) },
+      select: { grandTotal: true, gstAmount: true },
+    }),
+    prisma.salesReturn.findMany({
+      where: { companyId, ...(dateClause ? { returnedAt: dateClause } : {}) },
+      select: { refundAmount: true },
+    }),
+    prisma.purchaseEntry.findMany({
+      where: { companyId, ...(dateClause ? { billDate: dateClause } : {}) },
+      select: { totalAmount: true, gstAmount: true },
+    }),
+    prisma.financialLedgerEntry.findMany({
+      where: { companyId, referenceType: "EXPENSE", direction: "OUT", ...(dateClause ? { createdAt: dateClause } : {}) },
+      select: { amount: true },
+    }),
+  ]);
+  const pGrossSales = pSales.reduce((a, s) => a.plus(D(s.grandTotal)), D(0));
+  const pGstOut = pSales.reduce((a, s) => a.plus(D(s.gstAmount)), D(0));
+  const pRet = pReturns.reduce((a, r) => a.plus(D(r.refundAmount)), D(0));
+  const pNetSalesExGst = pGrossSales.minus(pGstOut).minus(pRet);
+  const pPurTotal = pPurchases.reduce((a, p) => a.plus(D(p.totalAmount)), D(0));
+  const pPurGst = pPurchases.reduce((a, p) => a.plus(D(p.gstAmount)), D(0));
+  const pPurExGst = pPurTotal.minus(pPurGst);
+  const pExp = pExpenses.reduce((a, e) => a.plus(D(e.amount)), D(0));
+  const pNetProfit = pNetSalesExGst.minus(pPurExGst).minus(pExp);
+  const periodProfit = {
+    periodLabel,
+    invoiceCount: pSales.length,
+    grossSalesInclGst: pGrossSales.toFixed(2),
+    salesReturns: pRet.toFixed(2),
+    outputGst: pGstOut.toFixed(2),
+    netSalesExGst: pNetSalesExGst.toFixed(2),
+    purchasesExGst: pPurExGst.toFixed(2),
+    inputGst: pPurGst.toFixed(2),
+    netGstPayable: pGstOut.minus(pPurGst).toFixed(2),
+    operatingExpenses: pExp.toFixed(2),
+    netProfit: pNetProfit.toFixed(2),
+  };
+
   return NextResponse.json({
     summary,
     filteredSummary,
+    periodProfit,
     canEditEntries: session.user.role === "OWNER" || session.user.role === "SUPERADMIN",
     metalLedger,
     financialLedger,

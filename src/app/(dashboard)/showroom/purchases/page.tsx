@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { showToast } from "@/components/ui/toaster";
 
 interface PurchaseRow {
   id: string;
@@ -41,7 +42,7 @@ export default function PurchasesOcrPage() {
     netWeightG: "10.000",
     qty: "1",
     ratePerGram: "",
-    makingCharge: "2500",
+    makingCharge: "0",
   });
 
   async function load() {
@@ -114,15 +115,50 @@ export default function PurchasesOcrPage() {
 
   async function submitPurchase(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.supplierId) return;
+    if (!form.supplierId) {
+      showToast.error("Please select a supplier before posting the purchase.");
+      return;
+    }
+    const netWt = Number(form.netWeightG || 0);
+    const rate = Number(form.ratePerGram || 0);
+    const qty = Number(form.qty || 0);
+    const making = Number(form.makingCharge || 0);
+    const gst = Number(form.gstAmount || 0);
+    const paid = Number(form.paidAmount || 0);
+    if (!Number.isFinite(netWt) || netWt <= 0) {
+      showToast.error("Net weight must be greater than 0g. Please check your calculation.");
+      return;
+    }
+    if (!Number.isFinite(rate) || rate <= 0) {
+      showToast.error("Rate per gram must be greater than ₹0. Please enter a valid metal rate.");
+      return;
+    }
+    if (!Number.isInteger(qty) || qty < 1) {
+      showToast.error("Quantity must be a whole number of 1 or more.");
+      return;
+    }
+    if (making < 0 || gst < 0 || paid < 0) {
+      showToast.error("Making charge, GST, and Paid amount cannot be negative.");
+      return;
+    }
+    const subtotal = (netWt * rate + making) * qty;
+    const total = subtotal + gst;
+    if (gst > subtotal) {
+      showToast.error(`GST (₹${gst.toFixed(2)}) cannot exceed subtotal (₹${subtotal.toFixed(2)}). Please resolve before saving.`);
+      return;
+    }
+    if (paid > total) {
+      showToast.error(`Paid amount (₹${paid.toFixed(2)}) exceeds total purchase bill (₹${total.toFixed(2)}). Please correct it first.`);
+      return;
+    }
     const res = await fetch("/api/purchases", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         supplierId: form.supplierId,
         supplierBillNo: form.supplierBillNo || undefined,
-        gstAmount: Number(form.gstAmount || 0),
-        paidAmount: Number(form.paidAmount || 0),
+        gstAmount: gst,
+        paidAmount: paid,
         sourceDocId: ocrResult?.docId,
         addToCatalogue: true,
         items: [
@@ -130,17 +166,22 @@ export default function PurchasesOcrPage() {
             itemName: form.itemName,
             category: form.category,
             purityLabel: form.purityLabel,
-            netWeightG: Number(form.netWeightG),
-            qty: Number(form.qty),
-            ratePerGram: Number(form.ratePerGram),
-            makingCharge: Number(form.makingCharge || 0),
+            netWeightG: netWt,
+            qty,
+            ratePerGram: rate,
+            makingCharge: making,
           },
         ],
       }),
     });
     if (res.ok) {
+      showToast.success(`Purchase posted for ₹${total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Catalogue, metal ledger & supplier balance updated.`);
       setOcrResult(null);
       await load();
+    } else {
+      const errData = await res.json().catch(() => ({}));
+      const errMsg = typeof errData?.error === "string" ? errData.error : "Purchase validation failed. Please check all fields and try again.";
+      showToast.error(errMsg);
     }
   }
 
@@ -286,6 +327,39 @@ export default function PurchasesOcrPage() {
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
+                  <label className="font-medium">Qty</label>
+                  <Input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={form.qty}
+                    onChange={(e) => setForm({ ...form, qty: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="font-medium">Making / pc (₹)</label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={form.makingCharge}
+                    onChange={(e) => setForm({ ...form, makingCharge: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="font-medium">GST (₹)</label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={form.gstAmount}
+                    onChange={(e) => setForm({ ...form, gstAmount: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
                   <label className="font-medium">Net Wt (g)</label>
                   <Input
                     type="number"
@@ -315,13 +389,14 @@ export default function PurchasesOcrPage() {
                   />
                 </div>
               </div>
-              <div className="rounded bg-slate-50 border border-slate-200 px-3 py-2 flex justify-between tabular-nums">
+              <div className="rounded bg-slate-50 border border-slate-200 px-3 py-2 flex items-center justify-between tabular-nums">
                 <span>Live Est. Purchase Total:</span>
                 <span className="font-bold text-[#4F46E5]">
                   ₹
                   {(
-                    Number(form.netWeightG || 0) * Number(form.ratePerGram || 0) * Number(form.qty || 1) +
-                    Number(form.makingCharge || 0) +
+                    (Number(form.netWeightG || 0) * Number(form.ratePerGram || 0) +
+                      Number(form.makingCharge || 0)) *
+                      Math.max(1, Number(form.qty || 1)) +
                     Number(form.gstAmount || 0)
                   ).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>

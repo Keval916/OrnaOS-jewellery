@@ -13,37 +13,42 @@ function createMaterial(mat: CadMaterial, wireframe: boolean, isWhiteBg = false)
     case "rose_gold":
       return new THREE.MeshPhysicalMaterial({
         ...base,
-        color: new THREE.Color(isWhiteBg ? "#DE957E" : "#E6A38E"),
-        metalness: 0.94,
-        roughness: 0.14,
-        clearcoat: 0.45,
-        clearcoatRoughness: 0.12,
-        envMapIntensity: isWhiteBg ? 1.35 : 1.55,
+        color: new THREE.Color(isWhiteBg ? "#DE8F76" : "#EAA18A"),
+        metalness: 0.96,
+        roughness: 0.09,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.06,
+        reflectivity: 1.0,
+        envMapIntensity: isWhiteBg ? 1.65 : 1.85,
       });
     case "white_gold":
       return new THREE.MeshPhysicalMaterial({
         ...base,
-        color: new THREE.Color(isWhiteBg ? "#CFD6E0" : "#E9EDF2"),
-        metalness: 0.96,
-        roughness: 0.11,
-        clearcoat: 0.5,
-        clearcoatRoughness: 0.1,
-        envMapIntensity: isWhiteBg ? 1.25 : 1.6,
+        color: new THREE.Color(isWhiteBg ? "#D4DCE6" : "#EEF2F7"),
+        metalness: 0.98,
+        roughness: 0.075,
+        clearcoat: 0.7,
+        clearcoatRoughness: 0.05,
+        reflectivity: 1.0,
+        envMapIntensity: isWhiteBg ? 1.55 : 1.9,
       });
     case "diamond":
       return new THREE.MeshPhysicalMaterial({
         ...base,
-        color: new THREE.Color(isWhiteBg ? "#E4F1FF" : "#F0F9FF"),
-        metalness: isWhiteBg ? 0.32 : 0.18,
-        roughness: 0.03,
+        color: new THREE.Color(isWhiteBg ? "#ECF5FF" : "#F5FBFF"),
+        metalness: isWhiteBg ? 0.38 : 0.22,
+        roughness: 0.018,
         ior: 2.417,
         reflectivity: 1.0,
+        specularIntensity: 1.0,
+        iridescence: 0.35,
+        iridescenceIOR: 1.8,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.02,
-        transmission: isWhiteBg ? 0.35 : 0.55,
-        thickness: 2.5,
+        clearcoatRoughness: 0.015,
+        transmission: isWhiteBg ? 0.42 : 0.62,
+        thickness: 2.8,
         flatShading: true,
-        envMapIntensity: isWhiteBg ? 2.4 : 2.3,
+        envMapIntensity: isWhiteBg ? 2.9 : 2.8,
       });
     case "black_bead":
       return new THREE.MeshPhysicalMaterial({
@@ -68,35 +73,40 @@ function createMaterial(mat: CadMaterial, wireframe: boolean, isWhiteBg = false)
     case "ruby":
       return new THREE.MeshPhysicalMaterial({
         ...base,
-        color: new THREE.Color("#D9164A"),
-        metalness: 0.12,
-        roughness: 0.04,
+        color: new THREE.Color("#C90E42"),
+        metalness: 0.14,
+        roughness: 0.025,
         ior: 1.77,
+        specularIntensity: 1.0,
         clearcoat: 1.0,
+        clearcoatRoughness: 0.02,
         flatShading: true,
-        envMapIntensity: 1.9,
+        envMapIntensity: 2.3,
       });
     case "emerald":
       return new THREE.MeshPhysicalMaterial({
         ...base,
-        color: new THREE.Color("#0E9F58"),
-        metalness: 0.12,
-        roughness: 0.05,
+        color: new THREE.Color("#078D4C"),
+        metalness: 0.14,
+        roughness: 0.03,
         ior: 1.58,
+        specularIntensity: 1.0,
         clearcoat: 1.0,
+        clearcoatRoughness: 0.02,
         flatShading: true,
-        envMapIntensity: 1.9,
+        envMapIntensity: 2.3,
       });
     case "gold":
     default:
       return new THREE.MeshPhysicalMaterial({
         ...base,
-        color: new THREE.Color(isWhiteBg ? "#DFB04C" : "#E8BE5A"),
-        metalness: 0.94,
-        roughness: 0.13,
-        clearcoat: 0.45,
-        clearcoatRoughness: 0.1,
-        envMapIntensity: isWhiteBg ? 1.38 : 1.58,
+        color: new THREE.Color(isWhiteBg ? "#E4B242" : "#ECC156"),
+        metalness: 0.96,
+        roughness: 0.085,
+        clearcoat: 0.7,
+        clearcoatRoughness: 0.05,
+        reflectivity: 1.0,
+        envMapIntensity: isWhiteBg ? 1.72 : 1.9,
       });
   }
 }
@@ -252,18 +262,25 @@ export function StlPreviewCanvas({
     const { group, disposables, maxDim } = buildSceneGroup(triangles, wireframe, isWhiteBg);
     scene.add(group);
 
-    // Key + warm fill + crisp diamond rim lights
-    const keyLight = new THREE.DirectionalLight(0xffffff, isWhiteBg ? 1.6 : 2.1);
-    keyLight.position.set(maxDim * 1.1, maxDim * 1.5, maxDim * 1.2);
+    // 4-point luxury studio lighting: hemisphere bounce + warm key + cool fill + crisp diamond rim + sparkle accent
+    const hemi = new THREE.HemisphereLight(0xfffdf8, isWhiteBg ? 0xe2e8f0 : 0x1e293b, isWhiteBg ? 0.55 : 0.45);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xfffbf0, isWhiteBg ? 1.85 : 2.35);
+    keyLight.position.set(maxDim * 1.15, maxDim * 1.55, maxDim * 1.25);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xfff4d6, isWhiteBg ? 0.85 : 0.7);
-    fillLight.position.set(-maxDim * 1.2, maxDim * 0.4, maxDim);
+    const fillLight = new THREE.DirectionalLight(0xfff2cf, isWhiteBg ? 0.95 : 0.8);
+    fillLight.position.set(-maxDim * 1.25, maxDim * 0.45, maxDim);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0xdbeafe, isWhiteBg ? 0.95 : 1.2);
-    rimLight.position.set(-maxDim * 0.6, maxDim * 0.9, -maxDim);
+    const rimLight = new THREE.DirectionalLight(0xdbeafe, isWhiteBg ? 1.15 : 1.45);
+    rimLight.position.set(-maxDim * 0.6, maxDim * 0.95, -maxDim);
     scene.add(rimLight);
+
+    const sparkleLight = new THREE.PointLight(0xffffff, isWhiteBg ? 1.4 : 1.8, maxDim * 6);
+    sparkleLight.position.set(maxDim * 0.4, maxDim * 1.3, maxDim * 1.1);
+    scene.add(sparkleLight);
 
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 2000);
     const camDist = maxDim * 1.72;

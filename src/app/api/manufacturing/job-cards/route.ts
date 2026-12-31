@@ -122,9 +122,24 @@ export async function POST(req: Request) {
     });
     if (!jc) throw new Error("Job Card not found");
 
+    // Strict zero-tolerance validation: reject impossible weight gains (>0.1% above incoming weight)
+    if (d.moveQty !== undefined && (d.moveQty < 1 || d.moveQty > jc.batchQty)) {
+      throw new Error(`Invalid moveQty (${d.moveQty}): must be between 1 and batchQty (${jc.batchQty}).`);
+    }
+    const incomingWt = D(d.incomingWtG);
+    const totalAccountedOut = D(d.outgoingWtG).plus(D(d.scrapWtG));
+    if (incomingWt.gt(0) && totalAccountedOut.gt(incomingWt.mul(D("1.001")))) {
+      throw new Error(
+        `Weight mismatch blocked: outgoing (${D(d.outgoingWtG).toFixed(4)}g) + scrap (${D(d.scrapWtG).toFixed(4)}g) = ${totalAccountedOut.toFixed(4)}g exceeds incoming (${incomingWt.toFixed(4)}g) by >0.1%.`
+      );
+    }
+
     const moveQty = d.moveQty && d.moveQty < jc.batchQty ? d.moveQty : jc.batchQty;
     const isPartialSplit = moveQty < jc.batchQty;
     const isCompleted = d.toStage === "COMPLETED";
+    if (isCompleted && d.autoAddToShowroom && D(d.outgoingWtG).lte(0)) {
+      throw new Error("Cannot complete job card and add to showroom with 0g outgoing finished weight.");
+    }
 
     if (isPartialSplit) {
       const ratio = D(moveQty).div(jc.batchQty);
@@ -215,7 +230,59 @@ export async function POST(req: Request) {
       }
 
       let finishedProductId: string | null = null;
+      if (d.scrapWtG > 0) {
+        const scrapFine = toFineWeight(d.scrapWtG, jc.purityPct);
+        await tx.materialMovement.create({
+          data: {
+            companyId,
+            jobCardId: splitJc.id,
+            karigarId: jc.karigarId,
+            movementType: "SCRAP_RECOVERY",
+            materialName: `${jc.purityLabel} Scrap`,
+            purityLabel: jc.purityLabel,
+            purityPct: jc.purityPct,
+            grossWeightG: D(d.scrapWtG).toFixed(4),
+            fineWeightG: scrapFine.toFixed(4),
+            recordedBy: session.user.name || "Staff",
+          },
+        });
+        if (jc.karigarId) {
+          await appendMetalLedger(tx, {
+            companyId,
+            accountScope: "KARIGAR",
+            karigarId: jc.karigarId,
+            direction: "OUT",
+            purityLabel: jc.purityLabel,
+            purityPct: jc.purityPct,
+            grossWeightG: d.scrapWtG,
+            referenceType: "SCRAP",
+            referenceId: splitJobCardNo,
+            description: `Scrap recovered at ${d.toStage} on split batch ${splitJobCardNo}`,
+            idempotencyKey: `jc-split-scrap-${splitJc.id}-${d.toStage}`,
+            createdBy: session.user.name || "Staff",
+          });
+        }
+      }
+      if (isCompleted && jc.karigarId && returnedProductG.gt(0)) {
+        await appendMetalLedger(tx, {
+          companyId,
+          accountScope: "KARIGAR",
+          karigarId: jc.karigarId,
+          direction: "OUT",
+          purityLabel: jc.purityLabel,
+          purityPct: jc.purityPct,
+          grossWeightG: returnedProductG,
+          referenceType: "JOB_RETURN",
+          referenceId: splitJobCardNo,
+          description: `Finished goods received from partial batch ${splitJobCardNo}`,
+          idempotencyKey: `jc-split-return-${splitJc.id}`,
+          createdBy: session.user.name || "Staff",
+        });
+      }
       if (isCompleted && d.autoAddToShowroom && returnedProductG.gt(0)) {
+        const perPieceWtG = returnedProductG.div(moveQty).toDecimalPlaces(4);
+        const perPieceMaking = D(d.makingCost).div(moveQty).toDecimalPlaces(2);
+        const perPieceStone = D(d.stoneCost).div(moveQty).toDecimalPlaces(2);
         const prodCount = await tx.product.count({ where: { companyId } });
         const code = generateDeterministicCode("ORN", jc.productionOrder.category, prodCount + 1);
         const createdProduct = await tx.product.create({
@@ -228,16 +295,16 @@ export async function POST(req: Request) {
             metalType: "GOLD",
             purityLabel: jc.purityLabel,
             purityPct: jc.purityPct,
-            grossWeightG: returnedProductG.toFixed(4),
+            grossWeightG: perPieceWtG.toFixed(4),
             stoneWeightG: "0.0000",
-            netWeightG: returnedProductG.toFixed(4),
+            netWeightG: perPieceWtG.toFixed(4),
             makingChargeType: "FIXED",
-            makingChargeVal: D(d.makingCost).toFixed(2),
-            stoneCharges: D(d.stoneCost).toFixed(2),
+            makingChargeVal: perPieceMaking.toFixed(2),
+            stoneCharges: perPieceStone.toFixed(2),
             stockQty: moveQty,
             reorderLevel: 1,
             sourceJobCardId: splitJc.id,
-            description: `Finished partial batch (${moveQty} pcs) from ${splitJobCardNo}`,
+            description: `Finished partial batch (${moveQty} pcs, total ${returnedProductG.toFixed(4)}g, ${perPieceWtG.toFixed(4)}g/pc) from ${splitJobCardNo}`,
             aiTags: [jc.productionOrder.category.toLowerCase(), "in-house-crafted"],
             movements: {
               create: {
@@ -245,7 +312,7 @@ export async function POST(req: Request) {
                 qtyDelta: moveQty,
                 referenceType: "JOB_CARD",
                 referenceId: splitJobCardNo,
-                notes: `Auto-stocked partial completion ${splitJobCardNo}`,
+                notes: `Auto-stocked partial completion ${splitJobCardNo} (${perPieceWtG.toFixed(4)}g/pc)`,
                 idempotencyKey: `mfg-in-${splitJc.id}`,
                 createdBy: session.user.name || "Staff",
               },
@@ -376,6 +443,10 @@ export async function POST(req: Request) {
       }
 
       if (d.autoAddToShowroom && !jc.finishedProductId && returnedProductG.gt(0)) {
+        const unitQty = Math.max(1, jc.batchQty);
+        const perPieceWtG = returnedProductG.div(unitQty).toDecimalPlaces(4);
+        const perPieceMaking = D(d.makingCost).div(unitQty).toDecimalPlaces(2);
+        const perPieceStone = D(d.stoneCost).div(unitQty).toDecimalPlaces(2);
         const prodCount = await tx.product.count({ where: { companyId } });
         const code = generateDeterministicCode("ORN", jc.productionOrder.category, prodCount + 1);
         const createdProduct = await tx.product.create({
@@ -388,16 +459,16 @@ export async function POST(req: Request) {
             metalType: "GOLD",
             purityLabel: jc.purityLabel,
             purityPct: jc.purityPct,
-            grossWeightG: returnedProductG.toFixed(4),
+            grossWeightG: perPieceWtG.toFixed(4),
             stoneWeightG: "0.0000",
-            netWeightG: returnedProductG.toFixed(4),
+            netWeightG: perPieceWtG.toFixed(4),
             makingChargeType: "FIXED",
-            makingChargeVal: D(d.makingCost).toFixed(2),
-            stoneCharges: D(d.stoneCost).toFixed(2),
+            makingChargeVal: perPieceMaking.toFixed(2),
+            stoneCharges: perPieceStone.toFixed(2),
             stockQty: jc.batchQty,
             reorderLevel: 1,
             sourceJobCardId: jc.id,
-            description: `Finished from Job Card ${jc.jobCardNo}`,
+            description: `Finished from Job Card ${jc.jobCardNo} (${unitQty} pcs, total ${returnedProductG.toFixed(4)}g, ${perPieceWtG.toFixed(4)}g/pc)`,
             aiTags: [jc.productionOrder.category.toLowerCase(), "in-house-crafted"],
             movements: {
               create: {
@@ -405,7 +476,7 @@ export async function POST(req: Request) {
                 qtyDelta: jc.batchQty,
                 referenceType: "JOB_CARD",
                 referenceId: jc.jobCardNo,
-                notes: `Auto-stocked upon QC completion of ${jc.jobCardNo}`,
+                notes: `Auto-stocked upon QC completion of ${jc.jobCardNo} (${perPieceWtG.toFixed(4)}g/pc)`,
                 idempotencyKey: `mfg-in-${jc.id}`,
                 createdBy: session.user.name || "Staff",
               },

@@ -400,9 +400,22 @@ export default function OrnaBooksPage() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-bold text-slate-900 tracking-tight">OrnaBooks — Tally Accountant</h1>
-              <Badge variant={trialBalance?.isBalanced ? "success" : "destructive"} className="text-[10px]">
+              <Badge
+                variant={
+                  Number(trialBalance?.totalDebit ?? 0) === 0 && Number(trialBalance?.totalCredit ?? 0) === 0
+                    ? "warning"
+                    : trialBalance?.isBalanced
+                      ? "success"
+                      : "destructive"
+                }
+                className="text-[10px]"
+              >
                 <ShieldCheck className="h-3 w-3 mr-1" />
-                {trialBalance?.isBalanced ? "Books Balanced (Diff ₹0.00)" : "Check Balance"}
+                {Number(trialBalance?.totalDebit ?? 0) === 0 && Number(trialBalance?.totalCredit ?? 0) === 0
+                  ? "No Vouchers Synced — Click Sync Auto-Vouchers"
+                  : trialBalance?.isBalanced
+                    ? "Books Balanced (Diff ₹0.00)"
+                    : "Check Balance"}
               </Badge>
             </div>
             <p className="text-xs text-slate-500 mt-1">
@@ -452,10 +465,30 @@ export default function OrnaBooksPage() {
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-medium text-slate-500">Trial Balance</span>
-              <span className={`h-2 w-2 rounded-full ${trialBalance?.isBalanced ? "bg-emerald-500" : "bg-red-500"}`} />
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  Number(trialBalance?.totalDebit ?? 0) === 0 && Number(trialBalance?.totalCredit ?? 0) === 0
+                    ? "bg-amber-500"
+                    : trialBalance?.isBalanced
+                      ? "bg-emerald-500"
+                      : "bg-red-500"
+                }`}
+              />
             </div>
-            <p className={`text-lg font-bold mt-1.5 tabular-nums ${trialBalance?.isBalanced ? "text-emerald-700" : "text-red-700"}`}>
-              {trialBalance?.isBalanced ? "Balanced ✓" : "Diff Found"}
+            <p
+              className={`text-lg font-bold mt-1.5 tabular-nums ${
+                Number(trialBalance?.totalDebit ?? 0) === 0 && Number(trialBalance?.totalCredit ?? 0) === 0
+                  ? "text-amber-700"
+                  : trialBalance?.isBalanced
+                    ? "text-emerald-700"
+                    : "text-red-700"
+              }`}
+            >
+              {Number(trialBalance?.totalDebit ?? 0) === 0 && Number(trialBalance?.totalCredit ?? 0) === 0
+                ? "Not Synced"
+                : trialBalance?.isBalanced
+                  ? "Balanced ✓"
+                  : "Diff Found"}
             </p>
             <p className="text-[10px] text-slate-400 mt-1 tabular-nums">Total Dr = {fmt(trialBalance?.totalDebit)}</p>
           </CardContent>

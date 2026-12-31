@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { resolveProductImage } from "@/lib/jewellery-image";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BarcodeCanvas, QrCodeCanvas } from "@/components/printing/BarcodeLabel";
 import { calculateJewelleryPrice, D } from "@/lib/decimal";
@@ -692,12 +693,13 @@ export default function CataloguePage() {
         )}
         {visibleProducts.map((p) => (
           <Card key={p.id} className={`overflow-hidden transition-all ${selectedSampleIds.includes(p.id) ? "ring-2 ring-emerald-500 border-emerald-400" : ""}`}>
-            <div className="aspect-[16/10] bg-slate-50 border-b border-slate-100 relative flex items-center justify-center">
-              {p.images[0]?.filePath ? (
-                <img src={p.images[0].filePath} alt={p.name} className="h-full w-full object-contain p-2" />
-              ) : (
-                <Gem className="h-10 w-10 text-slate-300" />
-              )}
+            <div className="aspect-[16/10] bg-white border-b border-slate-100 relative flex items-center justify-center">
+              <img
+                src={resolveProductImage(p.images[0]?.filePath, p.name, p.category)}
+                alt={p.name}
+                className="h-full w-full object-contain p-2"
+                loading="lazy"
+              />
               <div className="absolute top-2 left-2 flex gap-1 items-center">
                 <label
                   title="Select as WhatsApp Design Sample"

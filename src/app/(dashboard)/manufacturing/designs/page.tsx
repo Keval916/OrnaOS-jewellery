@@ -155,7 +155,10 @@ export default function DesignsAndConceptStudioPage() {
   async function generateMultiDesigns(customSeed?: number) {
     setGenerating(true);
     try {
-      const seed = customSeed ?? 0;
+      const seed =
+        customSeed !== undefined
+          ? customSeed
+          : ((variationSeed + 137 + Math.floor(Math.random() * 899)) % 99999);
       setVariationSeed(seed);
       const countPayload = requestedCount === "AUTO" ? undefined : Number(requestedCount);
       const res = await fetch("/api/manufacturing/materials-designs", {
@@ -318,7 +321,7 @@ export default function DesignsAndConceptStudioPage() {
           />
 
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <Button onClick={() => void generateMultiDesigns(0)} disabled={generating || !prompt.trim()}>
+            <Button onClick={() => void generateMultiDesigns()} disabled={generating || !prompt.trim()}>
               <Box className="h-3.5 w-3.5" />
               {generating ? "Understanding Prompt & Generating 3D CAD..." : "Generate Designs from Prompt"}
             </Button>

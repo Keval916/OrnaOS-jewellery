@@ -37,19 +37,31 @@ export async function GET() {
     }),
     prisma.saleInvoice.findMany({
       where: { companyId },
-      select: { id: true, createdById: true, grandTotal: true, soldAt: true },
+      select: { id: true, createdById: true, grandTotal: true, gstAmount: true, soldAt: true, returns: { select: { refundAmount: true } } },
     }),
   ]);
 
   const enriched = targets
     .map((t) => {
-      const matched = invoices.filter(
-        (inv) =>
-          inv.soldAt >= t.periodStart &&
-          inv.soldAt <= t.periodEnd &&
-          (!t.userId || inv.createdById === t.userId)
-      );
-      const achieved = matched.reduce((acc, inv) => acc.plus(D(inv.grandTotal)), D(0));
+      // Strict salesperson attribution: NEVER credit unlinked targets with 100% of store invoices!
+      const matched = t.userId
+        ? invoices.filter(
+            (inv) =>
+              inv.soldAt >= t.periodStart &&
+              inv.soldAt <= t.periodEnd &&
+              inv.createdById === t.userId
+          )
+        : [];
+      // Commission base is ex-GST net sales proportionally adjusted for any SalesReturn refunds.
+      const achieved = matched.reduce((acc, inv) => {
+        const gross = D(inv.grandTotal);
+        if (gross.lte(0)) return acc;
+        const netExGst = gross.minus(D(inv.gstAmount));
+        const returned = inv.returns.reduce((rs, r) => rs.plus(D(r.refundAmount)), D(0));
+        const remainingRatio = gross.minus(returned).div(gross);
+        if (remainingRatio.lte(0)) return acc;
+        return acc.plus(netExGst.mul(remainingRatio).toDecimalPlaces(2));
+      }, D(0));
       const targetAmt = D(t.targetAmountINR);
       const achievePct = targetAmt.gt(0) ? achieved.div(targetAmt).mul(100) : D(0);
       const pctCommission = achieved.mul(D(t.commissionPct)).div(100);

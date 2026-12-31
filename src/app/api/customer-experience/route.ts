@@ -73,7 +73,13 @@ export async function POST(req: Request) {
     if (d.branchId && !(await prisma.branch.findFirst({ where: { id: d.branchId, companyId, isActive: true } }))) return NextResponse.json({ error: "Branch is invalid" }, { status: 400 });
     const rate = await prisma.metalRate.findFirst({ where: { companyId, metalType: "GOLD", purityPct: { gte: 99 } }, orderBy: { effectiveAt: "desc" } });
     if (!rate) return NextResponse.json({ error: "A current 24K gold rate is required before fine-gram wallet credit can be posted." }, { status: 409 });
-    const effectivePct = Math.max(0, d.meltedPurityPct - d.deductionPct);
+    if (d.deductionPct >= d.meltedPurityPct) {
+      return NextResponse.json(
+        { error: `Deduction (${d.deductionPct}%) must be strictly less than melted purity (${d.meltedPurityPct}%).` },
+        { status: 400 }
+      );
+    }
+    const effectivePct = d.meltedPurityPct - d.deductionPct;
     const fineGrams = toFineWeight(d.grossWeightG, effectivePct);
     const valueInr = fineGrams.mul(D(rate.ratePerGram)).toDecimalPlaces(2);
     const result = await prisma.$transaction(async (tx) => {
