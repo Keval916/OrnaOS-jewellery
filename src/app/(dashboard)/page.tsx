@@ -52,6 +52,7 @@ interface DashboardData {
     name: string;
     enableShowroom: boolean;
     enableManufacturing: boolean;
+    canUseCadDesign?: boolean;
     aiEnabled: boolean;
     isDemo: boolean;
   };
@@ -153,11 +154,13 @@ export default function ExecutiveDashboardPage() {
           )}
           {data.company.enableManufacturing && (
             <>
-              <Button asChild variant="outline" size="sm">
-                <Link href="/manufacturing/designs">
-                  <Palette className="h-3.5 w-3.5 text-[#C9A35C]" /> 3D CAD Studio
-                </Link>
-              </Button>
+              {data.company.canUseCadDesign && (
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/manufacturing/designs">
+                    <Palette className="h-3.5 w-3.5 text-[#C9A35C]" /> 3D CAD Studio
+                  </Link>
+                </Button>
+              )}
               <Button asChild variant="outline" size="sm">
                 <Link href="/manufacturing/intelligence">
                   <Calculator className="h-3.5 w-3.5 text-[#4F46E5]" /> Gold &amp; Profit Hub
@@ -542,7 +545,12 @@ export default function ExecutiveDashboardPage() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {POWERFUL_FEATURES.map((f) => {
+            {POWERFUL_FEATURES.filter((f) => {
+              if (f.href === "/manufacturing/designs") return Boolean(data.company.canUseCadDesign);
+              if (f.href.startsWith("/manufacturing")) return data.company.enableManufacturing;
+              if (f.href.startsWith("/showroom")) return data.company.enableShowroom;
+              return true;
+            }).map((f) => {
               const iconMap: Record<OrnaFeatureItem["iconName"], React.ComponentType<{ className?: string }>> = {
                 Box,
                 ImagePlus,

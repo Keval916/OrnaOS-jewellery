@@ -204,8 +204,11 @@ export async function GET(req: Request) {
   return NextResponse.json({
     company: {
       name: company?.name ?? session.user.companyName,
-      enableShowroom: company?.enableShowroom ?? true,
-      enableManufacturing: company?.enableManufacturing ?? true,
+      enableShowroom: canUseShowroom,
+      enableManufacturing: canUseManufacturing,
+      canUseCadDesign:
+        session.user.role === "SUPERADMIN" ||
+        (canUseManufacturing && Boolean(session.user.canUseCadDesign)),
       aiEnabled: company?.aiEnabled ?? true,
       isDemo: company?.isDemo ?? false,
     },
