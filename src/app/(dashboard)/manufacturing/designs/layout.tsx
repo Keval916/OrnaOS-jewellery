@@ -6,9 +6,11 @@ export default async function CadDesignLayout({ children }: { children: React.Re
   const session = await getActiveSession();
   if (!session) redirect("/login");
 
+  const allowedTabs = session.user.allowedTabs ?? [];
+  const allowedByTabs = allowedTabs.length === 0 || allowedTabs.includes("/manufacturing/designs");
   const hasCadAccess =
     session.user.role === "SUPERADMIN" ||
-    (hasModuleAccess(session.user, "MANUFACTURING") && Boolean(session.user.canUseCadDesign));
+    (hasModuleAccess(session.user, "MANUFACTURING") && Boolean(session.user.canUseCadDesign) && allowedByTabs);
 
   if (!hasCadAccess) {
     return (

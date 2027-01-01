@@ -208,7 +208,9 @@ export async function GET(req: Request) {
       enableManufacturing: canUseManufacturing,
       canUseCadDesign:
         session.user.role === "SUPERADMIN" ||
-        (canUseManufacturing && Boolean(session.user.canUseCadDesign)),
+        (canUseManufacturing &&
+          Boolean(session.user.canUseCadDesign) &&
+          ((session.user.allowedTabs ?? []).length === 0 || (session.user.allowedTabs ?? []).includes("/manufacturing/designs"))),
       aiEnabled: company?.aiEnabled ?? true,
       isDemo: company?.isDemo ?? false,
     },
