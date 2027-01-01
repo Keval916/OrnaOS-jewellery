@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { showToast } from "@/components/ui/toaster";
 import { sanitizeSpreadsheetCell } from "@/lib/security";
+import { AiSmartImporterPanel } from "@/components/migration/AiSmartImporterPanel";
 import { MIGRATION_TEMPLATES, type MigrationEntityType } from "@/lib/migration/engine";
 
 interface WorkbookSummary {
@@ -212,6 +213,9 @@ export default function SmartMigrationPage() {
           </a>
         </Button>
       </div>
+
+      {/* AI-Assisted Universal Import (Options 1–4: Tally XML, Auto-Mapper, Presets, Ask-First AI Fix) */}
+      <AiSmartImporterPanel />
 
       {/* ONE-CLICK MULTI-SHEET EXCEL WORKBOOK */}
       <Card className="border-t-[3px] border-t-indigo-600">
