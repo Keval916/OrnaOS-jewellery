@@ -265,9 +265,15 @@ export function VoiceEntryModal({
         return;
       }
 
-      if (res.ok && ct.includes("application/json")) {
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: string; reason?: string };
+        const msg = j.reason || j.error || `HTTP ${res.status}`;
+        setActiveVoiceStatus(`Browser Fallback (${msg})`);
+        setErrorMsg(`Gemini voice unavailable (${msg}) — using browser fallback voice.`);
+      } else if (ct.includes("application/json")) {
         const j = (await res.json().catch(() => ({}))) as { reason?: string };
         if (j.reason) {
+          setActiveVoiceStatus(`Browser Fallback (${j.reason})`);
           setErrorMsg(`Google AI Studio voice unavailable (${j.reason}) — using browser fallback voice.`);
         }
       }
