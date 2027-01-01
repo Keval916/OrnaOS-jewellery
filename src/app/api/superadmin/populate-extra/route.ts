@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getActiveSession } from "@/lib/auth";
+import { canPopulateDemo } from "@/lib/mission-safety";
 import { prisma } from "@/lib/prisma";
 import { D, toFineWeight } from "@/lib/decimal";
 
@@ -9,6 +10,9 @@ const CITIES = ["Ahmedabad", "Rajkot", "Surat", "Vadodara", "Jamnagar", "Bhavnag
 
 export async function POST(req: Request) {
   try {
+    if (!canPopulateDemo(process.env.NODE_ENV, process.env.ORNAOS_ISOLATED_DEMO)) {
+      return NextResponse.json({ error: "Population is disabled outside an explicitly configured local demo environment." }, { status: 403 });
+    }
     const session = await getActiveSession();
     if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     if (session.user.role !== "SUPERADMIN") {

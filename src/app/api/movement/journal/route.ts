@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { canManageSharedMovement } from "@/lib/mission-safety";
 import { prisma } from "@/lib/prisma";
 import {
   MovementError,
@@ -18,6 +19,10 @@ const ADMIN_REVERSAL_ROLES = ["SUPERADMIN", "OWNER", "MANAGER"];
 export async function GET(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canManageSharedMovement(session.user.role, session.user.enableShowroom, session.user.enableManufacturing,
+    hasModuleAccess(session.user, "SHOWROOM"), hasModuleAccess(session.user, "MANUFACTURING"))) {
+    return NextResponse.json({ error: "Owner or manager with all enabled module permissions required for shared movement control" }, { status: 403 });
+  }
 
   const { searchParams } = new URL(req.url);
   const scanCode = searchParams.get("scan")?.trim();
@@ -109,9 +114,7 @@ export async function GET(req: Request) {
     const staleClient = /Cannot read properties of undefined/i.test(msg);
     return NextResponse.json(
       {
-        error: staleClient
-          ? "Prisma Client is outdated in the running server. Stop `npm run dev` (Ctrl+C) and restart `npm run dev`."
-          : `Movement Control DB error: ${msg}`,
+        error: staleClient ? "Movement database requires maintenance." : "Unable to load movement control.",
       },
       { status: 500 },
     );
@@ -217,6 +220,10 @@ const bodySchema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canManageSharedMovement(session.user.role, session.user.enableShowroom, session.user.enableManufacturing,
+    hasModuleAccess(session.user, "SHOWROOM"), hasModuleAccess(session.user, "MANUFACTURING"))) {
+    return NextResponse.json({ error: "Owner or manager with all enabled module permissions required for shared movement control" }, { status: 403 });
+  }
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -260,6 +267,10 @@ export async function POST(req: Request) {
     }
 
     if (d.action === "POST_EVENT") {
+      // Reversals must use the dedicated approval-checked action.
+      if (d.eventKind.trim().toUpperCase() === "REVERSAL") {
+        return NextResponse.json({ error: "Use the approved reversal workflow." }, { status: 400 });
+      }
       const res = await postMovementEvent(prisma, {
         companyId,
         actorUserId: session.user.id,
@@ -288,6 +299,13 @@ export async function POST(req: Request) {
     if (d.action === "REVERSE_EVENT") {
       if (!ADMIN_REVERSAL_ROLES.includes(session.user.role)) {
         return NextResponse.json({ error: "Owner or Manager role required for journal reversal." }, { status: 403 });
+      }
+      const approval = await prisma.approvalRequest.findFirst({
+        where: { id: d.approvalId, companyId, requestType: "MOVEMENT_REVERSAL", entityId: d.originalEventId,
+          status: "APPROVED", decidedById: { not: null } },
+      });
+      if (!approval || approval.decidedById === approval.requestedById || approval.requestedById !== session.user.id) {
+        return NextResponse.json({ error: "Independent, matching movement reversal approval required." }, { status: 403 });
       }
       const res = await reverseMovementEvent(prisma, {
         companyId,

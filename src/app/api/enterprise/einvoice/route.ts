@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
+import { draftEInvoiceStatus } from "@/lib/mission-safety";
 
 const createSchema = z.object({
   saleInvoiceId: z.string().optional(),
@@ -24,7 +25,7 @@ const createSchema = z.object({
 
 const patchSchema = z.object({
   id: z.string().min(1),
-  status: z.enum(["DRAFT", "JSON_EXPORTED", "SIGNED_LIVE"]).optional(),
+  status: z.enum(["DRAFT", "JSON_EXPORTED", "UNVERIFIED_EXTERNAL"]).optional(),
   irnNumber: z.string().optional(),
   ackNumber: z.string().optional(),
   ewayBillNo: z.string().optional(),
@@ -57,15 +58,13 @@ export async function GET() {
       select: { name: true, gstNumber: true, address: true, city: true },
     }),
   ]);
-  const gspConfigured = Boolean(process.env.GSP_API_KEY && process.env.GSP_CLIENT_ID);
+  const gspConfigured = false; // No verified GSP acknowledgement integration exists in this route.
   return NextResponse.json({
     records,
     recentInvoices,
     company,
     gspConfigured,
-    complianceNote: gspConfigured
-      ? "GSP API credentials detected."
-      : "Generates NIC-compliant INV-01 / E-Way Bill JSON ready for GST portal/GSP upload. Live IRN signing requires approved GSP credentials (GSP_API_KEY / GSP_CLIENT_ID).",
+    complianceNote: "Draft JSON only. Review against applicable GST/NIC requirements. Manually entered IRN/acknowledgement references are unverified; no live signing is performed.",
   });
 }
 
@@ -75,10 +74,20 @@ export async function POST(req: Request) {
   if (!hasModuleAccess(session.user, "SHOWROOM")) {
     return NextResponse.json({ error: "Showroom access required" }, { status: 403 });
   }
-  const parsed = createSchema.safeParse(await req.json());
+  if (!["OWNER", "SUPERADMIN", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+    return NextResponse.json({ error: "Accounting or manager permission required" }, { status: 403 });
+  }
+  const parsed = createSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
   const d = parsed.data;
+  if (d.saleInvoiceId) {
+    const invoice = await prisma.saleInvoice.findFirst({ where: { id: d.saleInvoiceId, companyId: session.user.companyId, invoiceNo: d.invoiceNo } });
+    if (!invoice) return NextResponse.json({ error: "Matching company invoice not found" }, { status: 404 });
+  }
+  const existing = await prisma.eInvoiceRecord.findUnique({ where: { companyId_invoiceNo: { companyId: session.user.companyId, invoiceNo: d.invoiceNo } } });
+  if (existing?.status === "SIGNED_LIVE") return NextResponse.json({ error: "Historical signed record is locked for reconciliation" }, { status: 409 });
+  const draftStatus = draftEInvoiceStatus(d.irnNumber, d.ackNumber, d.ewayBillNo);
   const taxable = D(d.taxableValue);
   const cgst = D(d.cgstAmount);
   const sgst = D(d.sgstAmount);
@@ -90,7 +99,7 @@ export async function POST(req: Request) {
     select: { name: true, gstNumber: true, address: true, city: true },
   });
 
-  // Official NIC INV-01 compliant JSON payload structure
+  // Partial NIC-style draft structure; not validated against the official schema.
   const nicPayload = {
     Version: "1.1",
     TranDtls: { TaxSch: "GST", SupTyp: d.buyerGstin ? "B2B" : "B2C", RegRev: "N" },
@@ -136,27 +145,9 @@ export async function POST(req: Request) {
       : undefined,
   };
 
-  const record = await prisma.eInvoiceRecord.upsert({
-    where: { companyId_invoiceNo: { companyId: session.user.companyId, invoiceNo: d.invoiceNo } },
-    update: {
-      buyerName: d.buyerName,
-      buyerGstin: d.buyerGstin || null,
-      hsnCode: d.hsnCode,
-      taxableValue: taxable.toFixed(2),
-      cgstAmount: cgst.toFixed(2),
-      sgstAmount: sgst.toFixed(2),
-      igstAmount: igst.toFixed(2),
-      totalValue: total.toFixed(2),
-      transporterName: d.transporterName || null,
-      vehicleNo: d.vehicleNo || null,
-      distanceKm: d.distanceKm,
-      ewayBillNo: d.ewayBillNo || null,
-      irnNumber: d.irnNumber || null,
-      ackNumber: d.ackNumber || null,
-      payloadJson: nicPayload,
-      status: d.irnNumber ? "SIGNED_LIVE" : "JSON_EXPORTED",
-    },
-    create: {
+  if (existing) return NextResponse.json({ error: "Invoice record already exists; review existing record instead of overwriting it." }, { status: 409 });
+  const record = await prisma.eInvoiceRecord.create({
+    data: {
       companyId: session.user.companyId,
       saleInvoiceId: d.saleInvoiceId || null,
       invoiceNo: d.invoiceNo,
@@ -175,7 +166,7 @@ export async function POST(req: Request) {
       irnNumber: d.irnNumber || null,
       ackNumber: d.ackNumber || null,
       payloadJson: nicPayload,
-      status: d.irnNumber ? "SIGNED_LIVE" : "DRAFT",
+      status: draftStatus,
       createdBy: session.user.name || session.user.email || "Staff",
     },
   });
@@ -186,13 +177,22 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const parsed = patchSchema.safeParse(await req.json());
+  if (!hasModuleAccess(session.user, "SHOWROOM") || !["OWNER", "SUPERADMIN", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+    return NextResponse.json({ error: "Showroom accounting access required" }, { status: 403 });
+  }
+  const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
-  const { id, ...rest } = parsed.data;
-  const updated = await prisma.eInvoiceRecord.update({
-    where: { id, companyId: session.user.companyId },
-    data: rest,
+  const { id, status: _requestedStatus, ...rest } = parsed.data;
+  const existing = await prisma.eInvoiceRecord.findFirst({ where: { id, companyId: session.user.companyId } });
+  if (!existing) return NextResponse.json({ error: "Record not found" }, { status: 404 });
+  if (existing.status === "SIGNED_LIVE") return NextResponse.json({ error: "Historical signed record is locked for reconciliation" }, { status: 409 });
+  const status = draftEInvoiceStatus(rest.irnNumber ?? existing.irnNumber, rest.ackNumber ?? existing.ackNumber, rest.ewayBillNo ?? existing.ewayBillNo);
+  const changed = await prisma.eInvoiceRecord.updateMany({
+    where: { id, companyId: session.user.companyId, updatedAt: existing.updatedAt, status: { not: "SIGNED_LIVE" } },
+    data: { ...rest, status },
   });
+  if (changed.count !== 1) return NextResponse.json({ error: "Record changed; refresh and retry" }, { status: 409 });
+  const updated = await prisma.eInvoiceRecord.findFirst({ where: { id, companyId: session.user.companyId } });
   return NextResponse.json({ record: updated });
 }

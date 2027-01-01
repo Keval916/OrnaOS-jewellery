@@ -4,5 +4,10 @@
       "path": "/api/cron/automations",
       "schedule": "0 6 * * *"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "mission-no1-safety-20270101": false
+    }
+  }
 }

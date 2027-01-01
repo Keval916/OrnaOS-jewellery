@@ -435,7 +435,7 @@ export default function EnterpriseHubPage() {
                     <Input placeholder="KM" type="number" value={einvForm.distanceKm} onChange={(e) => setEinvForm({ ...einvForm, distanceKm: e.target.value })} />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <Input placeholder="IRN No (after portal)" value={einvForm.irnNumber} onChange={(e) => setEinvForm({ ...einvForm, irnNumber: e.target.value })} />
+                    <Input placeholder="IRN reference (unverified)" value={einvForm.irnNumber} onChange={(e) => setEinvForm({ ...einvForm, irnNumber: e.target.value })} />
                     <Input placeholder="Ack No (after portal)" value={einvForm.ackNumber} onChange={(e) => setEinvForm({ ...einvForm, ackNumber: e.target.value })} />
                   </div>
                   <Button type="submit" size="sm" className="w-full"><Plus className="h-3.5 w-3.5" /> Generate E-Invoice JSON</Button>
@@ -456,7 +456,7 @@ export default function EnterpriseHubPage() {
                         <td>{r.buyerName} {r.buyerGstin && <span className="text-[10px] text-slate-500">({r.buyerGstin})</span>}</td>
                         <td>{r.hsnCode}</td>
                         <td className="text-right tabular-nums">₹{Number(r.totalValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                        <td><Badge variant={r.status === "SIGNED_LIVE" ? "success" : "secondary"}>{r.status}</Badge></td>
+                        <td><Badge variant="secondary">{r.status === "SIGNED_LIVE" ? "Historical – verify" : r.status}</Badge></td>
                         <td className="text-right">
                           <Button size="sm" variant="outline" onClick={() => downloadJson(`einvoice-${r.invoiceNo}`, r.payloadJson)}>
                             <Download className="h-3 w-3" /> JSON
@@ -774,7 +774,7 @@ export default function EnterpriseHubPage() {
                           {t.status === "DISPATCHED" && (
                             <>
                               <Button size="sm" variant="outline" onClick={() => updateTransfer(t.id, "RECEIVED")}>Receive</Button>
-                              <Button size="sm" variant="ghost" onClick={() => updateTransfer(t.id, "CANCELLED")}>Cancel</Button>
+                              <span className="text-xs text-muted-foreground">Return/reversal required to cancel</span>
                             </>
                           )}
                         </td>

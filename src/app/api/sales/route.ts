@@ -143,7 +143,14 @@ export async function POST(req: Request) {
     let result;
     try {
       result = await prisma.$transaction(async (tx) => {
-      // Re-check refund cap INSIDE transaction so concurrent return clicks can never over-refund.
+      // Serialize sale/return numbering and return caps for this company.
+      await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Company" WHERE "id" = ${companyId} FOR UPDATE`);
+      if (rData.restock && rData.productId) {
+        const soldQty = invoice.items.filter(i => i.productId === rData.productId).reduce((n, i) => n + i.qty, 0);
+        const priorRestocks = await tx.salesReturn.count({ where: { companyId, saleInvoiceId: invoice.id, productId: rData.productId, restocked: true } });
+        if (priorRestocks >= soldQty) throw new Error("Returned quantity exceeds sold quantity.");
+      }
+      // Re-check refund cap while holding the lock.
       const priorRefundAgg = await tx.salesReturn.aggregate({
         where: { companyId, saleInvoiceId: invoice.id },
         _sum: { refundAmount: true },
@@ -302,6 +309,7 @@ export async function POST(req: Request) {
 
   try {
     const invoice = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Company" WHERE "id" = ${companyId} FOR UPDATE`);
       const invCount = await tx.saleInvoice.count({ where: { companyId } });
       const invoiceNo = generateDocNo("INV", invCount + 1);
 
@@ -392,14 +400,15 @@ export async function POST(req: Request) {
         });
 
         const nextQty = product.stockQty - line.qty;
-        await tx.product.update({
-          where: { id: product.id },
+        const reserved = await tx.product.updateMany({
+          where: { id: product.id, companyId, stockQty: product.stockQty },
           data: {
-            stockQty: nextQty,
+            stockQty: { decrement: line.qty },
             status: nextQty <= 0 ? "SOLD" : "IN_STOCK",
             lastSoldAt: new Date(),
           },
         });
+        if (reserved.count !== 1) throw new Error("Stock changed while billing. Refresh and retry.");
 
         await tx.inventoryMovement.create({
           data: {
@@ -513,7 +522,7 @@ export async function POST(req: Request) {
       }
 
       // Metal ledger out for sold items
-      for (const item of preparedItems) {
+      for (const [lineIndex, item] of preparedItems.entries()) {
         await appendMetalLedger(tx, {
           companyId,
           accountScope: "SHOWROOM_STOCK",
@@ -524,7 +533,7 @@ export async function POST(req: Request) {
           referenceType: "SALE",
           referenceId: createdInv.id,
           description: `Sold ${item.productCode} on ${invoiceNo}`,
-          idempotencyKey: `sale-metal-${createdInv.id}-${item.productId}`,
+          idempotencyKey: `sale-metal-${createdInv.id}-${lineIndex}-${item.productId}`,
           createdBy: session.user.name || "Staff",
         });
       }

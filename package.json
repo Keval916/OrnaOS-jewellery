@@ -2,12 +2,12 @@
   "name": "ornaos",
   "version": "1.0.0",
   "private": true,
-  "description": "OrnaOS — AI-Powered Jewellery Management Software by Nexovio Digital Solutions",
+  "description": "OrnaOS \u2014 AI-Powered Jewellery Management Software by Nexovio Digital Solutions",
   "scripts": {
     "dev": "node scripts/ensure-local-postgres.mjs && next dev --turbopack",
     "build": "node -e \"require('fs').rmSync('.next-prod',{recursive:true,force:true})\" && next build --turbopack",
     "postinstall": "prisma generate",
-    "vercel-build": "prisma generate && (prisma migrate resolve --rolled-back 0_init || true) && (prisma migrate resolve --rolled-back 20261227_movement_control_journal || true) && prisma migrate deploy && next build --turbopack",
+    "vercel-build": "prisma generate && next build --turbopack",
     "start": "node scripts/ensure-local-postgres.mjs && next start",
     "worker": "node scripts/ensure-local-postgres.mjs && tsx src/lib/worker/index.ts",
     "lint": "next lint",
@@ -18,7 +18,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "license:keygen": "node internal-tools/license-generator/generate-keypair.mjs",
-    "license:sign": "tsx internal-tools/license-generator/sign-license.ts"
+    "license:sign": "tsx internal-tools/license-generator/sign-license.ts",
+    "test:mission": "node --import tsx --test scripts/mission-safety.test.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.6.0",

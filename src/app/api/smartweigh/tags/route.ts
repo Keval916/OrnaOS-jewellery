@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { validateAndComputeWeight } from "@/lib/smartweigh/weight-engine";
 import { generateTsplLabel, generateZplLabel } from "@/lib/smartweigh/labels";
@@ -8,6 +9,7 @@ import { generateTsplLabel, generateZplLabel } from "@/lib/smartweigh/labels";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) return NextResponse.json({ error: "Showroom access required" }, { status: 403 });
 
   const [tags, printJobs] = await Promise.all([
     prisma.jewelleryTag.findMany({
@@ -54,8 +56,9 @@ const tagActionSchema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM")) return NextResponse.json({ error: "Showroom access required" }, { status: 403 });
 
-  const parsed = tagActionSchema.safeParse(await req.json());
+  const parsed = tagActionSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
   const companyId = session.user.companyId;
@@ -63,13 +66,11 @@ export async function POST(req: Request) {
   const d = parsed.data;
 
   if (d.action === "CREATE_TAG") {
-    // Prevent duplicate tag for same measurement
-    if (d.measurementId) {
-      const existing = await prisma.jewelleryTag.findFirst({ where: { companyId, measurementId: d.measurementId } });
-      if (existing) {
-        return NextResponse.json({ tag: existing, duplicatePrevented: true });
-      }
-    }
+    // Tags may only use tenant-owned showroom measurements. Browser readings
+    // are stored as operator-confirmed, not attested hardware provenance.
+    const source = "MANUAL_ENTRY" as const;
+    const measurement = d.measurementId ? await prisma.weightMeasurement.findFirst({ where: { id: d.measurementId, companyId, moduleScope: "SHOWROOM", workflowType: "TAGGING", operatorId: session.user.id } }) : null;
+    if (!measurement) return NextResponse.json({ error: "Capture a valid showroom measurement before creating a tag" }, { status: 400 });
 
     const calc = validateAndComputeWeight({
       grossWeight: d.grossWeightG,
@@ -83,16 +84,25 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: calc.errors.join(" ") }, { status: 400 });
     }
 
-    const count = await prisma.jewelleryTag.count({ where: { companyId } });
+    if (measurement.grossWeightG.toFixed(4) !== calc.grossWeightG || measurement.netWeightG.toFixed(4) !== calc.netWeightG || measurement.tareWeightG.toFixed(4) !== "0.0000") {
+      return NextResponse.json({ error: "Tag weights do not match the captured measurement" }, { status: 409 });
+    }
+    const result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${companyId} FOR UPDATE`;
+    const existing = await tx.jewelleryTag.findFirst({ where: { companyId, measurementId: measurement.id } });
+    if (existing) {
+      if (existing.category !== d.category || existing.itemName !== d.itemName || existing.purityLabel !== d.purityLabel || existing.purityPct.toFixed(4) !== d.purityPct.toFixed(4) || existing.huid !== (d.huid || null) || existing.estimatedValue.toFixed(2) !== calc.estimatedValuationINR) return { conflict: true as const };
+      return { tag: existing, duplicatePrevented: true };
+    }
     const prefix = d.category.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, "X");
-    const tagCode = `JW-${prefix}-${String(count + 1).padStart(5, "0")}`;
+    const tagCode = `JW-${prefix}-${randomUUID().replace(/-/g, "").toUpperCase()}`;
     const qrPayload = JSON.stringify({
       t: tagCode,
       p: d.purityLabel,
       g: calc.grossWeightG,
       n: calc.netWeightG,
       f: calc.fineGoldEqG,
-      src: d.source,
+      src: source,
     });
 
     const makingChargeText =
@@ -102,7 +112,7 @@ export async function POST(req: Request) {
           ? `MC:${d.makingChargeVal}%`
           : `MC:₹${d.makingChargeVal}/g`;
 
-    const tag = await prisma.jewelleryTag.create({
+    const tag = await tx.jewelleryTag.create({
       data: {
         companyId,
         measurementId: d.measurementId || null,
@@ -120,7 +130,7 @@ export async function POST(req: Request) {
         huid: d.huid || null,
         makingChargeText,
         estimatedValue: calc.estimatedValuationINR,
-        source: d.source,
+        source: source,
         createdBy: actorName,
       },
     });
@@ -142,7 +152,7 @@ export async function POST(req: Request) {
     const payloadText =
       d.templateFormat === "TSPL" ? generateTsplLabel(labelData) : generateZplLabel(labelData);
 
-    const printJob = await prisma.printJob.create({
+    const printJob = await tx.printJob.create({
       data: {
         companyId,
         tagId: tag.id,
@@ -153,16 +163,19 @@ export async function POST(req: Request) {
       },
     });
 
-    await prisma.deviceAuditLog.create({
+    await tx.deviceAuditLog.create({
       data: {
         companyId,
         action: "TAG_CREATED",
-        summary: `Generated jewellery tag ${tag.tagCode} (${tag.netMetalWeightG}g net, ${d.source})`,
+        summary: `Generated jewellery tag ${tag.tagCode} (${tag.netMetalWeightG}g net, ${source})`,
         actorName,
       },
     });
 
-    return NextResponse.json({ tag, printJob, labelPreview: payloadText });
+    return { tag, printJob, labelPreview: payloadText };
+    });
+    if ("conflict" in result) return NextResponse.json({ error: "Tag idempotency conflict" }, { status: 409 });
+    return NextResponse.json(result);
   }
 
   if (d.action === "REPRINT_TAG") {

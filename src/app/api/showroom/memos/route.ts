@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { D } from "@/lib/decimal";
 
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM") || session.user.role === "KARIGAR") {
+    return NextResponse.json({ error: "Showroom access required" }, { status: 403 });
+  }
   const now = new Date();
   const rows = await prisma.approvalMemo.findMany({
     where: { companyId: session.user.companyId },
@@ -44,6 +47,9 @@ const schema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasModuleAccess(session.user, "SHOWROOM") || session.user.role === "KARIGAR") {
+    return NextResponse.json({ error: "Showroom access required" }, { status: 403 });
+  }
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 

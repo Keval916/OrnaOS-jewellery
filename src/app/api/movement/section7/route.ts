@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
-import { getActiveSession } from "@/lib/auth";
+import { getActiveSession, hasModuleAccess } from "@/lib/auth";
+import { canManageSharedMovement, section7ExpectedStatus } from "@/lib/mission-safety";
 import { prisma } from "@/lib/prisma";
 import {
   allocateFamilyGold,
@@ -17,6 +18,10 @@ import {
 export async function GET(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canManageSharedMovement(session.user.role, session.user.enableShowroom, session.user.enableManufacturing,
+    hasModuleAccess(session.user, "SHOWROOM"), hasModuleAccess(session.user, "MANUFACTURING"))) {
+    return NextResponse.json({ error: "Owner or manager with all enabled module permissions required for shared movement control" }, { status: 403 });
+  }
 
   const { searchParams } = new URL(req.url);
   const capabilityKey = searchParams.get("capabilityKey")?.trim() || undefined;
@@ -105,6 +110,10 @@ const schema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canManageSharedMovement(session.user.role, session.user.enableShowroom, session.user.enableManufacturing,
+    hasModuleAccess(session.user, "SHOWROOM"), hasModuleAccess(session.user, "MANUFACTURING"))) {
+    return NextResponse.json({ error: "Owner or manager with all enabled module permissions required for shared movement control" }, { status: 403 });
+  }
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -119,14 +128,18 @@ export async function POST(req: Request) {
     if (!["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role)) {
       return NextResponse.json({ error: "Owner or Manager role required to approve/reverse." }, { status: 403 });
     }
-    const updated = await prisma.section7Record.update({
-      where: { id: d.id, companyId },
+    const expected = section7ExpectedStatus(d.status);
+    if (!expected) return NextResponse.json({ error: "Invalid transition" }, { status: 400 });
+    const changed = await prisma.section7Record.updateMany({
+      where: { id: d.id, companyId, status: expected },
       data: {
         status: d.status,
         ...(d.status === "APPROVED" ? { approvedBy: actor, approvedAt: new Date() } : {}),
         ...(d.status === "REVERSED" ? { reversedBy: actor, reversedAt: new Date() } : {}),
       },
     });
+    if (changed.count !== 1) return NextResponse.json({ error: "Record unavailable or already reviewed" }, { status: 409 });
+    const updated = await prisma.section7Record.findFirst({ where: { id: d.id, companyId } });
     return NextResponse.json({ record: updated });
   }
 

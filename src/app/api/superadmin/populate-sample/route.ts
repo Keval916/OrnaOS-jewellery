@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getActiveSession } from "@/lib/auth";
+import { canPopulateDemo } from "@/lib/mission-safety";
 import { prisma } from "@/lib/prisma";
 import { D, calculateJewelleryPrice, inferPurityPercent, toFineWeight } from "@/lib/decimal";
 import { appendFinancialLedger, appendMetalLedger } from "@/lib/ledger";
@@ -50,7 +51,10 @@ const PRODUCTS = [
 ];
 
 export async function POST(req: Request) {
-  const session = await getActiveSession();
+  if (!canPopulateDemo(process.env.NODE_ENV, process.env.ORNAOS_ISOLATED_DEMO)) {
+      return NextResponse.json({ error: "Population is disabled outside an explicitly configured local demo environment." }, { status: 403 });
+    }
+    const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (session.user.role !== "SUPERADMIN") {
     return NextResponse.json({ error: "Only Platform Superadmin can populate live sample data." }, { status: 403 });

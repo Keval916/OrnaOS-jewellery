@@ -481,7 +481,7 @@ export default function SmartWeighTaggingPage() {
           makingChargeVal: Number(makingChargeVal || 0),
           makingChargeType: "PER_GRAM",
           huid: huid.trim() || undefined,
-          source,
+          source: mJson.measurement?.source,
           templateFormat,
         }),
       });
@@ -554,7 +554,7 @@ export default function SmartWeighTaggingPage() {
                 <CardDescription>Source is strictly recorded for audit &amp; legal metrology transparency</CardDescription>
               </div>
               <Badge variant={source === "HARDWARE_SCALE" ? "success" : "secondary"}>
-                {source === "HARDWARE_SCALE" ? "LIVE HARDWARE SCALE" : "MANUAL ENTRY"}
+                {source === "HARDWARE_SCALE" ? "DEVICE READING — NOT ATTESTED" : "MANUAL ENTRY"}
               </Badge>
             </div>
           </CardHeader>

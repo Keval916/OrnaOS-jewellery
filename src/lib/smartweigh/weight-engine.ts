@@ -47,6 +47,9 @@ export function validateAndComputeWeight(input: WeightValidationInput): WeightVa
   const stoneG = D(input.stoneWeight ?? 0);
   const netG = grossG.minus(tareG).minus(stoneG);
 
+  if (![grossG, tareG, stoneG, netG].every(n => n.isFinite())) {
+    errors.push("Weight must be a finite numeric value.");
+  }
   if (input.isOverload) {
     errors.push("Scale reported OVERLOAD. Remove item and re-tare before capturing weight.");
   }
@@ -56,7 +59,7 @@ export function validateAndComputeWeight(input: WeightValidationInput): WeightVa
   if (input.measuredAtIso) {
     const maxStaleMs = (input.maxStaleSeconds ?? 30) * 1000;
     const ageMs = Date.now() - new Date(input.measuredAtIso).getTime();
-    if (ageMs > maxStaleMs) {
+    if (!Number.isFinite(ageMs) || ageMs < -5000 || ageMs > maxStaleMs) {
       errors.push(`Stale reading rejected (${Math.round(ageMs / 1000)}s old). Capture a fresh reading.`);
     }
   }
@@ -77,12 +80,14 @@ export function validateAndComputeWeight(input: WeightValidationInput): WeightVa
   }
 
   const purityPct = D(input.purityPct ?? 91.6);
+  if (!purityPct.isFinite() || purityPct.lt(0) || purityPct.gt(100)) errors.push("Purity must be between 0 and 100 percent.");
   const fineEqG = netG.gt(0) ? netG.mul(purityPct).div(100) : D(0);
 
   const rate = D(input.ratePerGram ?? 0);
   const metalVal = netG.gt(0) && rate.gt(0) ? netG.mul(rate) : D(0);
   let makingVal = D(0);
   const mcVal = D(input.makingChargeVal ?? 0);
+  if (!rate.isFinite() || rate.lt(0) || !mcVal.isFinite() || mcVal.lt(0)) errors.push("Rates and making charges must be finite non-negative values.");
   if (input.makingChargeType === "FIXED") {
     makingVal = mcVal;
   } else if (input.makingChargeType === "PERCENTAGE") {
