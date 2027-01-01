@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RotateCw, Eye, Camera } from "lucide-react";
 import type { CadMaterial, Triangle3D } from "@/lib/cad/mesh";
 
@@ -13,24 +14,24 @@ function createMaterial(mat: CadMaterial, wireframe: boolean, isWhiteBg = false)
     case "rose_gold":
       return new THREE.MeshPhysicalMaterial({
         ...base,
-        color: new THREE.Color(isWhiteBg ? "#DE8F76" : "#EAA18A"),
-        metalness: 0.96,
-        roughness: 0.09,
-        clearcoat: 0.65,
-        clearcoatRoughness: 0.06,
+        color: new THREE.Color(isWhiteBg ? "#E49A80" : "#F0AD94"),
+        metalness: 1.0,
+        roughness: 0.07,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.04,
         reflectivity: 1.0,
-        envMapIntensity: isWhiteBg ? 1.65 : 1.85,
+        envMapIntensity: isWhiteBg ? 1.85 : 2.15,
       });
     case "white_gold":
       return new THREE.MeshPhysicalMaterial({
         ...base,
-        color: new THREE.Color(isWhiteBg ? "#D4DCE6" : "#EEF2F7"),
-        metalness: 0.98,
-        roughness: 0.075,
-        clearcoat: 0.7,
-        clearcoatRoughness: 0.05,
+        color: new THREE.Color(isWhiteBg ? "#D8E0EA" : "#F1F5F9"),
+        metalness: 1.0,
+        roughness: 0.06,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.04,
         reflectivity: 1.0,
-        envMapIntensity: isWhiteBg ? 1.55 : 1.9,
+        envMapIntensity: isWhiteBg ? 1.75 : 2.15,
       });
     case "diamond":
       return new THREE.MeshPhysicalMaterial({
@@ -63,12 +64,14 @@ function createMaterial(mat: CadMaterial, wireframe: boolean, isWhiteBg = false)
     case "pearl":
       return new THREE.MeshPhysicalMaterial({
         ...base,
-        color: new THREE.Color("#F4EFE4"),
-        metalness: 0.08,
-        roughness: 0.22,
-        iridescence: 0.65,
-        clearcoat: 0.6,
-        envMapIntensity: 1.15,
+        color: new THREE.Color("#FBF7EF"),
+        metalness: 0.05,
+        roughness: 0.14,
+        iridescence: 0.85,
+        iridescenceIOR: 1.45,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.06,
+        envMapIntensity: 1.45,
       });
     case "ruby":
       return new THREE.MeshPhysicalMaterial({
@@ -100,13 +103,13 @@ function createMaterial(mat: CadMaterial, wireframe: boolean, isWhiteBg = false)
     default:
       return new THREE.MeshPhysicalMaterial({
         ...base,
-        color: new THREE.Color(isWhiteBg ? "#E4B242" : "#ECC156"),
-        metalness: 0.96,
-        roughness: 0.085,
-        clearcoat: 0.7,
-        clearcoatRoughness: 0.05,
+        color: new THREE.Color(isWhiteBg ? "#EAB844" : "#F3C75A"),
+        metalness: 1.0,
+        roughness: 0.068,
+        clearcoat: 0.58,
+        clearcoatRoughness: 0.04,
         reflectivity: 1.0,
-        envMapIntensity: isWhiteBg ? 1.72 : 1.9,
+        envMapIntensity: isWhiteBg ? 1.92 : 2.2,
       });
   }
 }
@@ -159,8 +162,16 @@ function buildSceneGroup(triangles: Triangle3D[], wireframe: boolean, isWhiteBg:
       positions[idx++] = t.v2[0] - cx; positions[idx++] = t.v2[1] - cy; positions[idx++] = t.v2[2] - cz;
       positions[idx++] = t.v3[0] - cx; positions[idx++] = t.v3[1] - cy; positions[idx++] = t.v3[2] - cz;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const rawGeo = new THREE.BufferGeometry();
+    rawGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const isFacetedGem = matKey === "diamond" || matKey === "ruby" || matKey === "emerald";
+    let geo: THREE.BufferGeometry = rawGeo;
+    if (!isFacetedGem && !wireframe) {
+      // Weld shared vertices so smooth gold, rose gold, white gold & pearls reflect light like polished real jewellery
+      const merged = mergeVertices(rawGeo, 1e-4);
+      rawGeo.dispose();
+      geo = merged;
+    }
     geo.computeVertexNormals();
     const mat = createMaterial(matKey, wireframe, isWhiteBg);
     group.add(new THREE.Mesh(geo, mat));

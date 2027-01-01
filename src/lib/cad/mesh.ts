@@ -1335,9 +1335,9 @@ function buildJhumkaMesh(tris: Triangle3D[], params: JewelleryCadParams, metal: 
     addCylinderSegment(tris, [ox, 5.2, 0], [ox, 3.2, 0], 0.55, 0.55, metal, 6);
 
     for (const ty of tiers) {
-      const bellSegs = 18;
-      const rings = 5;
-      const scaleB = ty < 0 ? 1.15 : 0.85;
+      const bellSegs = 48;
+      const rings = 20;
+      const scaleB = ty < 0 ? 1.15 : 0.88;
       for (let r = 0; r < rings; r++) {
         const t0 = r / rings;
         const t1 = (r + 1) / rings;
@@ -1360,12 +1360,22 @@ function buildJhumkaMesh(tris: Triangle3D[], params: JewelleryCadParams, metal: 
       }
       const rimY = 3.2 + ty - 6.5;
       const rimR = 6.8 * scaleB;
-      for (let f = 0; f < 10; f++) {
-        const a = (f / 10) * Math.PI * 2;
+      // Decorative rava granulation collar beads along the rim and mid-dome for authentic Indian goldsmith detail
+      const midR = (1.1 + Math.sin(0.55 * Math.PI * 0.55) * 5.8) * scaleB;
+      const midY = 3.2 + ty - 0.55 * 6.5;
+      for (let b = 0; b < 28; b++) {
+        const ba = (b / 28) * Math.PI * 2;
+        addSphere(tris, ox + (rimR + 0.15) * Math.cos(ba), rimY + 0.25, (rimR + 0.15) * Math.sin(ba), 0.36, metal, 12, 8);
+        if (b % 2 === 0) {
+          addSphere(tris, ox + (midR + 0.12) * Math.cos(ba), midY, (midR + 0.12) * Math.sin(ba), 0.28, metal, 10, 8);
+        }
+      }
+      for (let f = 0; f < 14; f++) {
+        const a = (f / 14) * Math.PI * 2;
         const fx = ox + rimR * Math.cos(a);
         const fz = rimR * Math.sin(a);
-        addCylinderSegment(tris, [fx, rimY, fz], [fx, rimY - 1.6, fz], 0.24, 0.24, metal, 6);
-        addSphere(tris, fx, rimY - 2.2, fz, 0.9, f % 2 === 0 ? "pearl" : metal, 8, 6);
+        addCylinderSegment(tris, [fx, rimY, fz], [fx, rimY - 1.55, fz], 0.2, 0.2, metal, 12);
+        addSphere(tris, fx, rimY - 2.15, fz, 0.88, f % 2 === 0 ? "pearl" : metal, 20, 14);
       }
     }
   }
