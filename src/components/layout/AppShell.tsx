@@ -345,6 +345,15 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     .map((sec) => ({ ...sec, items: sec.items.filter((item) => canSeeTab(item.href)) }))
     .filter((sec) => sec.items.length > 0);
 
+  // Longest-match active resolution guarantees ONLY ONE sidebar item is ever highlighted
+  // (e.g. /settings/migration highlights "Smart Migration" only, NOT "Settings & Backups";
+  // /manufacturing/orders highlights "Production Orders" only, NOT "Workshop Overview").
+  const activeNavHref =
+    navSections
+      .flatMap((sec) => sec.items.map((item) => item.href))
+      .filter((href) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/")))
+      .sort((a, b) => b.length - a.length)[0] ?? null;
+
   const SidebarContent = (
     <div className="flex flex-col bg-white/95 backdrop-blur-sm border-slate-200/75 border-r shadow-[1px_0_16px_rgba(15,23,42,0.03)] h-full">
       <div className="flex justify-between items-center px-3.5 py-3.5 border-slate-200/60 border-b">
@@ -379,10 +388,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             )}
             {sec.items.map((item) => {
               const Icon = item.icon;
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname === item.href || pathname.startsWith(item.href + "/");
+              const active = item.href === activeNavHref;
               return (
                 <Link
                   key={item.href}
