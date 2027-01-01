@@ -195,6 +195,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     if (href === "/settings" && user.role === "OWNER") return true;
     if (href === "/settings/pdf-designer" && user.role === "OWNER") return true;
     if (href === "/settings/hardware" && user.role === "OWNER") return true;
+    if (href === "/settings/migration" && user.role === "OWNER") return true;
+    if (href === "/gold-intelligence" && user.role === "OWNER") return true;
     if (restrictTabs) return restrictTabs.has(href);
     return true;
   };
