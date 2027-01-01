@@ -245,11 +245,22 @@ export async function geminiSynthesizeSpeech(
         .replace(/\b24K\b/gi, "24 કેરેટ")
         .replace(/\b18K\b/gi, "18 કેરેટ")
         .replace(/\b14K\b/gi, "14 કેરેટ")
+        .replace(/\bOrnaOS\b/gi, "ઓર્નાઓએસ")
+        .replace(/\bOrnaAI\b/gi, "ઓર્ના એઆઈ")
         .replace(/\bJob\s*Card\b/gi, "જોબ કાર્ડ")
         .replace(/\bKarigar\b/gi, "કારીગર")
         .replace(/\bGold\b/gi, "સોનું")
+        .replace(/\bSilver\b/gi, "ચાંદી")
         .replace(/\bConfirm\b/gi, "કન્ફર્મ")
+        .replace(/\bCancel\b/gi, "રદ")
         .replace(/\bAccount\b/gi, "ખાતું")
+        .replace(/\bInvoice\b/gi, "બિલ")
+        .replace(/\bOrder\b/gi, "ઓર્ડર")
+        .replace(/\bShowroom\b/gi, "શોરૂમ")
+        .replace(/\bStock\b/gi, "સ્ટોક")
+        .replace(/\bRate\b/gi, "ભાવ")
+        .replace(/\bPending\b/gi, "બાકી")
+        .replace(/\bCompleted\b/gi, "પૂર્ણ")
         .replace(/\bYes\b/gi, "હા")
         .replace(/\bFree\b/gi, "ફ્રી")
         .replace(/\bBusy\b/gi, "વ્યસ્ત")
@@ -259,10 +270,97 @@ export async function geminiSynthesizeSpeech(
         .trim()
     : text;
 
-  // Send pure normalized Gujarati text directly (NEVER prepend an English instruction that TTS reads aloud)
-  const ttsPrompt = spokenText;
+  const isHindi = !isGujarati && /[\u0900-\u097F]/.test(text);
+  const styleInstruction = isGujarati
+    ? "Speak as a native Gujarati speaker from Gujarat, India. Warm, clear, natural, polite conversational tone like a real Gujarati jewellery showroom assistant. Use pure authentic Gujarati pronunciation, rhythm, and intonation with zero foreign or American accent."
+    : isHindi
+      ? "Speak as a native Hindi speaker from India. Warm, clear, natural, polite conversational tone with authentic Indian Hindi pronunciation and intonation."
+      : "Speak in a warm, clear, natural, polite Indian English conversational tone.";
 
   let lastError = "TTS failed";
+
+  // 1. Primary: Official Gemini 3.8 TTS via v1beta/interactions with speech_metadata style/accent control
+  const interactionsModels = Array.from(new Set([ttsModel, "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]));
+  for (const model of interactionsModels) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: {
+          "x-goog-api-key": apiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          input: [
+            {
+              type: "user_input",
+              content: [
+                {
+                  type: "text",
+                  text: spokenText,
+                  annotations: [
+                    {
+                      type: "speech_metadata",
+                      style: styleInstruction,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          response_format: { type: "audio" },
+          generation_config: {
+            speech_config: [{ voice: voiceToUse }],
+          },
+        }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        lastError = `${model} interactions HTTP ${res.status}`;
+        continue;
+      }
+
+      const json = (await res.json()) as {
+        steps?: Array<{
+          type?: string;
+          content?: Array<{ type?: string; data?: string; mime_type?: string }>;
+        }>;
+      };
+      let audioPart: { data?: string; mime_type?: string } | undefined;
+      for (const step of json.steps || []) {
+        if (step.type !== "model_output") continue;
+        for (const item of step.content || []) {
+          if (item.type === "audio" && item.data) audioPart = item;
+        }
+      }
+      if (!audioPart?.data) {
+        lastError = `${model} interactions returned no audio`;
+        continue;
+      }
+
+      const rawBuf = Buffer.from(audioPart.data, "base64");
+      const sampleRate = parseSampleRateFromMime(audioPart.mime_type);
+      const wavBuf = wrapPcmAsWav(rawBuf, sampleRate, 1, 16);
+
+      return {
+        ok: true,
+        audioBuffer: wavBuf,
+        mimeType: "audio/wav",
+        modelUsed: `${model} (native)`,
+        voiceUsed: voiceToUse,
+      };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : `${model} interactions error`;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // 2. Fallback: Classic generateContent endpoint (older preview TTS models)
+  const ttsPrompt = spokenText;
   for (const model of modelsToTry) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
