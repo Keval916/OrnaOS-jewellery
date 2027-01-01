@@ -271,15 +271,16 @@ export async function geminiSynthesizeSpeech(
     : text;
 
   const isHindi = !isGujarati && /[\u0900-\u097F]/.test(text);
+  const speechLangCode = isGujarati ? "gu-IN" : isHindi ? "hi-IN" : "en-IN";
   const styleInstruction = isGujarati
-    ? "Speak as a native Gujarati speaker from Gujarat, India. Warm, clear, natural, polite conversational tone like a real Gujarati jewellery showroom assistant. Use pure authentic Gujarati pronunciation, rhythm, and intonation with zero foreign or American accent."
+    ? "Native Gujarati speaker from Gujarat, India. Warm, clear, natural, polite conversational tone with pure authentic Gujarati pronunciation, rhythm, and intonation."
     : isHindi
-      ? "Speak as a native Hindi speaker from India. Warm, clear, natural, polite conversational tone with authentic Indian Hindi pronunciation and intonation."
-      : "Speak in a warm, clear, natural, polite Indian English conversational tone.";
+      ? "Native Hindi speaker from India. Warm, clear, natural, polite conversational tone with authentic Indian Hindi pronunciation and intonation."
+      : "Warm, clear, natural, polite Indian English conversational tone.";
 
   let lastError = "TTS failed";
 
-  // 1. Primary: Official Gemini 3.8 TTS via v1beta/interactions with speech_metadata style/accent control
+  // 1. Primary: Official Gemini 3.8 TTS via v1beta/interactions with explicit BCP-47 language ("gu-IN") + speech_metadata style
   const interactionsModels = Array.from(new Set([ttsModel, "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]));
   for (const model of interactionsModels) {
     const controller = new AbortController();
@@ -312,14 +313,15 @@ export async function geminiSynthesizeSpeech(
           ],
           response_format: { type: "audio" },
           generation_config: {
-            speech_config: [{ voice: voiceToUse }],
+            speech_config: [{ voice: voiceToUse, language: speechLangCode }],
           },
         }),
         signal: controller.signal,
       });
 
       if (!res.ok) {
-        lastError = `${model} interactions HTTP ${res.status}`;
+        const errBody = await res.text().catch(() => "");
+        lastError = `${model} interactions HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 120)}` : ""}`;
         continue;
       }
 
@@ -349,7 +351,7 @@ export async function geminiSynthesizeSpeech(
         ok: true,
         audioBuffer: wavBuf,
         mimeType: "audio/wav",
-        modelUsed: `${model} (native)`,
+        modelUsed: `${model} (${speechLangCode})`,
         voiceUsed: voiceToUse,
       };
     } catch (err) {
