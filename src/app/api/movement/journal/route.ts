@@ -304,7 +304,11 @@ export async function POST(req: Request) {
         where: { id: d.approvalId, companyId, requestType: "MOVEMENT_REVERSAL", entityId: d.originalEventId,
           status: "APPROVED", decidedById: { not: null } },
       });
-      if (!approval || approval.decidedById === approval.requestedById || approval.requestedById !== session.user.id) {
+      if (
+        !approval ||
+        approval.decidedById === approval.requestedById ||
+        (approval.requestedById !== session.user.id && approval.decidedById !== session.user.id)
+      ) {
         return NextResponse.json({ error: "Independent, matching movement reversal approval required." }, { status: 403 });
       }
       const res = await reverseMovementEvent(prisma, {

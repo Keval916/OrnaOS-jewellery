@@ -265,6 +265,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           { href: "/rates", label: "Gold & Silver Rates", icon: TrendingUp },
           { href: "/smartweigh", label: "SmartWeigh Tagging", icon: Scale },
           { href: "/movement-control", label: "Movement Control", icon: ShieldCheck },
+          { href: "/gold-intelligence", label: "Gold Intelligence", icon: ShieldCheck },
           ...(showManufacturing ? [{ href: "/worker", label: "Smart Worker Mode", icon: QrCode }] : []),
           ...(user.showVision ? [{ href: "/vision", label: "Roboflow Vision & QC", icon: Camera }] : []),
           ...(showAiAutomation ? [{ href: "/ai-center", label: t(lang, "aiCenter"), icon: Sparkles }] : []),
@@ -330,6 +331,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             : []),
           ...(user.role === "OWNER" || user.role === "SUPERADMIN" ? [
             { href: "/settings/hardware", label: "Hardware & Scales", icon: Scale },
+            { href: "/settings/migration", label: "Smart Migration", icon: Package },
             { href: "/settings", label: t(lang, "settings"), icon: Settings },
           ] : []),
         ],

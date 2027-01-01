@@ -69,11 +69,23 @@ export async function POST(req: Request) {
     // Tags may only use tenant-owned showroom measurements. Browser readings
     // are stored as operator-confirmed, not attested hardware provenance.
     const source = "MANUAL_ENTRY" as const;
-    const measurement = d.measurementId ? await prisma.weightMeasurement.findFirst({ where: { id: d.measurementId, companyId, moduleScope: "SHOWROOM", workflowType: "TAGGING", operatorId: session.user.id } }) : null;
+    const canTagAnyOperator = ["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role);
+    const measurement = d.measurementId
+      ? await prisma.weightMeasurement.findFirst({
+          where: {
+            id: d.measurementId,
+            companyId,
+            moduleScope: "SHOWROOM",
+            workflowType: "TAGGING",
+            ...(canTagAnyOperator ? {} : { operatorId: session.user.id }),
+          },
+        })
+      : null;
     if (!measurement) return NextResponse.json({ error: "Capture a valid showroom measurement before creating a tag" }, { status: 400 });
 
     const calc = validateAndComputeWeight({
       grossWeight: d.grossWeightG,
+      tareWeight: measurement.tareWeightG.toString(),
       stoneWeight: d.stoneWeightG,
       purityPct: d.purityPct,
       ratePerGram: d.ratePerGram,
@@ -84,7 +96,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: calc.errors.join(" ") }, { status: 400 });
     }
 
-    if (measurement.grossWeightG.toFixed(4) !== calc.grossWeightG || measurement.netWeightG.toFixed(4) !== calc.netWeightG || measurement.tareWeightG.toFixed(4) !== "0.0000") {
+    if (measurement.grossWeightG.toFixed(4) !== calc.grossWeightG || measurement.netWeightG.toFixed(4) !== calc.netWeightG) {
       return NextResponse.json({ error: "Tag weights do not match the captured measurement" }, { status: 409 });
     }
     const result = await prisma.$transaction(async tx => {

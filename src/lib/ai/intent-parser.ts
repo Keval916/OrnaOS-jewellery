@@ -141,7 +141,7 @@ export function detectIntentMultilingual(
 
   // 2. Customer Create (BUG 04 fix: preserve full name + extract city!)
   if (/(?:add|create|new|register)\s+customer|customer\s+(?:add|create|new)|નવો\s*ગ્રાહક|ગ્રાહક\s*(?:ઉમેરો|એડ|બનાવો)|नया\s*ग्राहक|ग्राहक\s*(?:जोड़|ऐड|बना)/i.test(q)) {
-    const phoneMatch = q.match(/\b([1-9]\d{9})\b/);
+    const phoneMatch = q.match(/\b(\d{10})\b/);
     const cityMatch = q.match(/(?:city|from|શહેર|शहर)\s+([A-Za-z\u0A80-\u0AFF\u0900-\u097F]+)/i);
     let knownCity = cityMatch?.[1]?.trim() || "";
     if (!knownCity) {
@@ -151,7 +151,7 @@ export function detectIntentMultilingual(
     let namePart = q
       .replace(/(?:add|create|new|register)\s+customer|customer\s+(?:add|create|new)|નવો\s*ગ્રાહક|ગ્રાહક\s*(?:ઉમેરો|એડ|બનાવો)|नया\s*ग्राहक|ग्राहक\s*(?:जोड़|ऐड|बना)/gi, " ")
       .replace(/\b(?:phone|mobile|no|number|city|from|with|ફોન|નંબર|શહેર)\b/gi, " ")
-      .replace(/\b[1-9]\d{9}\b/g, " ");
+      .replace(/\b\d{10}\b/g, " ");
     if (knownCity) {
       namePart = namePart.replace(new RegExp(`\\b${knownCity}\\b`, "i"), " ");
     }
@@ -167,7 +167,7 @@ export function detectIntentMultilingual(
   }
 
   // 2b. Customer Lookup / Balance Enquiry (BUG 05 fix: run BEFORE budget search!)
-  if (/(?:find|search|show|get|check)\s+customer|customer\s+(?:balance|due|details|ledger)|(?:show|check)\s+(?:the\s+)?balance|ગ્રાહક.*બાકી|બાકી.*ગ્રાહક|ग्राहक.*बकाया/i.test(q)) {
+  if (/(?:find|search|show|get|check)\s+customer|customers?\s+(?:with\s+)?(?:outstanding|balance|due|details|ledger)|(?:show|check)\s+(?:the\s+)?balance|ગ્રાહક.*બાકી|બાકી.*ગ્રાહક|ग्राहक.*बकाया/i.test(q)) {
     const cleanedName = q
       .replace(/(?:find|search|show|get|check)\s+customer|and\s+(?:show|get|check)\s+(?:the\s+)?(?:balance|due|details)|balance|due|customer|details|ledger|ગ્રાહક|બાકી|बकाया/gi, " ")
       .replace(/\s+/g, " ")
@@ -178,8 +178,8 @@ export function detectIntentMultilingual(
     };
   }
 
-  // 3. Movement Control, Tray Swap, Closing Readiness & One-Scan Lookup
-  if (/where\s+is\b|locate\b|track\b|tray\s*swap|swap\s*check|closing\s*(?:check|status|ready)|close\s*showroom|showroom\s*close|clean\s*close|missing\s*handover|open\s*obligation|ક્યાં\s*છે|ટ્રે\s*સ્વેપ|શોરૂમ\s*બંધ|બંધ\s*કરી\s*શકાય|कहाँ\s*है|बाकी\s*हैंडओवर|शोरूम\s*बंद/i.test(q)) {
+  // 3. Movement Control, Tray Swap, Closing Readiness, Stock Mismatches & One-Scan Lookup
+  if (/where\s+is\b|locate\b|track\b|tray\s*swap|swap\s*check|stock\s*mismatch\w*|mismatch\w*|closing\s*(?:check|status|ready)|close\s*showroom|showroom\s*close|clean\s*close|missing\s*handover|open\s*obligation|ક્યાં\s*છે|ટ્રે\s*સ્વેપ|શોરૂમ\s*બંધ|બંધ\s*કરી\s*શકાય|कहाँ\s*है|बाकी\s*हैंडओवर|शोरूम\s*बंद/i.test(q)) {
     const codeMatch = q.match(/\b([A-Z]{1,4}-\d{1,5})\b/i);
     return { toolName: "check_movement_and_swaps", args: { scanCode: codeMatch?.[1] ?? "" } };
   }
@@ -190,8 +190,8 @@ export function detectIntentMultilingual(
     return { toolName: "check_customer_promise", args: { promiseText: q, actualWeightG: wt ?? 20 } };
   }
 
-  // 5. Profit Leakage Detector
-  if (/profit\s*leak|margin\s*leak|leakage|પ્રોફિટ\s*લીકેજ|નફા.*નુકસાન|मार्जिन\s*लीकेज|प्रॉफिट\s*लीकेज/i.test(q)) {
+  // 5. Profit Leakage Detector (skip gold leakage which routes to Gold Intelligence audit)
+  if (/profit\s*leak|margin\s*leak|(?<!gold\s)leakage|પ્રોફિટ\s*લીકેજ|નફા.*નુકસાન|मार्जिन\s*लीकेज|प्रॉफिट\s*लीकेज/i.test(q)) {
     return { toolName: "get_profit_leakage_summary", args: {} };
   }
 
@@ -212,7 +212,7 @@ export function detectIntentMultilingual(
   }
 
   // 9. Free Karigars & Work Assignment
-  if (/free\s*karigar|idle\s*karigar|any\s*karigar.*free|assign\s*work|give\s*work|ફ્રી\s*કારીગર|કારીગર\s*ફ્રી|કામ\s*આપો|खाली\s*कारीगर|काम\s*दो/i.test(q)) {
+  if (/free\s*karigar|idle\s*karigar|karigar\w*\s+is\s+free|which\s+karigar.*free|any\s*karigar.*free|assign\s*work|give\s*work|ફ્રી\s*કારીગર|કારીગર\s*ફ્રી|કામ\s*આપો|खाली\s*कारीगर|काम\s*दो/i.test(q)) {
     const qtyMatch = lc.match(/(\d+)\s*(?:pcs|ring|bangle|chain|earring|necklace|mangalsutra|bracelet)/i) || lc.match(/\b(\d{1,3})\b/);
     return {
       toolName: "find_free_karigars_and_assign",
@@ -226,8 +226,8 @@ export function detectIntentMultilingual(
     };
   }
 
-  // 10. Gold Loss / Variance Audit
-  if (/gold\s*loss|loss\s*gold|variance|missing\s*gold|નુકસાન|ઘટ|सोने.*नुकसान|वेरिएंस/i.test(q)) {
+  // 10. Gold Loss / Leakage / Variance Audit (Orna Gold Intelligence)
+  if (/gold\s*loss|gold\s*leak\w*|loss\s*gold|suspicious\s*movement|fine\s*gold\s*reconcil\w*|variance|missing\s*gold|નુકસાન|ઘટ|सोने.*नुकसान|वेरिएंस/i.test(q)) {
     return { toolName: "audit_gold_loss_and_alert", args: {} };
   }
 
@@ -263,14 +263,14 @@ export function detectIntentMultilingual(
     };
   }
 
-  // 14. Daily Report / Sales / Production Orders
-  if (/today'?s?\s*business\s*report|daily\s*report|summary|આજનો\s*રિપોર્ટ|હિસાબ|आज\s*की\s*रिपोर्ट/i.test(q)) {
+  // 14. Daily Report / Actual Net Profit / Sales / Production Orders (EN / GU / HI / Roman Gujarati / Hinglish)
+  if (/today'?s?\s*business\s*report|daily\s*report|net\s*profit|actual\s*profit|profit\s*after|kitna\s*profit|ચોખ્ખો\s*નફો|નફો\s*થયો|आज.*लाभ|कितना\s*प्रॉफिट|summary|આજનો\s*રિપોર્ટ|હિસાબ|आज\s*की\s*रिपोर्ट/i.test(q)) {
     return { toolName: "get_daily_business_report", args: {} };
   }
-  if (/today'?s?\s*sale|sales\s*today|આજનું\s*વેચાણ|આજે\s*કેટલું\s*વેચાણ|आज\s*की\s*बिक्री/i.test(q)) {
+  if (/today'?s?\s*sale|sales\s*today|gold\s*(?:sold|vechayu)|ketlu\s*gold\s*vechayu|સોનું\s*વેચાયું|આજનું\s*વેચાણ|આજે\s*કેટલું\s*વેચાણ|आज\s*की\s*बिक्री/i.test(q)) {
     return { toolName: "get_todays_sales", args: {} };
   }
-  if (/pending\s*production|production\s*order|ચાલુ\s*ઓર્ડર|બાકી\s*ઓર્ડર|प्रोडक्शन\s*ऑर्डर/i.test(q)) {
+  if (/pending\s*(?:production|manufacturing)|(?:production|manufacturing)\s*order|ચાલુ\s*ઓર્ડર|બાકી\s*ઓર્ડર|प्रोडक्शन\s*ऑर्डर/i.test(q)) {
     return { toolName: "get_pending_production_orders", args: {} };
   }
 
@@ -287,10 +287,14 @@ export function detectIntentMultilingual(
     };
   }
 
-  // 16. Karigar Gold Balance
-  if (/karigar|gold.*outstanding|outstanding.*gold|સોનું\s*બાકી|કેટલું\s*સોનું|રમેશભાઈ|મહેશભાઈ|ramesh|mahesh|સોની|કારીગર|कारीगर/i.test(q)) {
-    const nameMatch = q.match(/(?:with|of|પાસે|के\s*पास)\s+([A-Za-z\u0A80-\u0AFF\u0900-\u097F]+)/i);
-    let karigarName = nameMatch ? nameMatch[1].replace(/[?.,!]/g, "") : "";
+  // 16. Karigar Gold Balance (English, Gujarati, Roman Gujarati, Hindi)
+  if (/karigar|gold.*outstanding|outstanding.*gold|fine\s*gold.*baki|pase\s*ketlu.*gold|સોનું\s*બાકી|કેટલું\s*સોનું|રમેશભાઈ|મહેશભાઈ|ramesh|mahesh|સોની|કારીગર|कारीगर/i.test(q)) {
+    const romanPaseMatch = q.match(/^([A-Za-z][A-Za-z\s]{1,40}?)\s+pase\b/i);
+    const nameMatch = q.match(/(?:with|of|પાસે|के\s*पास)\s+([A-Za-z\u0A80-\u0AFF\u0900-\u097F]+(?:\s+[A-Za-z\u0A80-\u0AFF\u0900-\u097F]+)?)/i);
+    let karigarName = romanPaseMatch ? romanPaseMatch[1].trim() : nameMatch ? nameMatch[1].replace(/[?.,!]/g, "").trim() : "";
+    if (/^(?:કેટલું|ketlu|kitna|all|બધા|सभी|how\s+much)/i.test(karigarName) || /બધા\s*કારીગર|all\s*karigar/i.test(q)) {
+      karigarName = "";
+    }
     if (!karigarName && /ramesh|રમેશ|रमेश/i.test(q)) karigarName = "Rameshbhai";
     if (!karigarName && /mahesh|મહેશ|महेश/i.test(q)) karigarName = "Maheshbhai";
     return { toolName: "get_karigar_gold_balance", args: { karigarName } };
