@@ -162,7 +162,10 @@ export function HisabEquationCard({
                 className={`rounded-xl border px-3.5 py-3 transition-colors ${BOX_STYLES[tone]}`}
               >
                 <p className={`text-[11px] font-semibold ${LABEL_STYLES[tone]}`}>{box.label}</p>
-                <p className={`mt-1 text-lg font-bold tabular-nums tracking-[-0.01em] ${VALUE_STYLES[tone]}`}>
+                <p
+                  data-no-translate
+                  className={`mt-1 text-lg font-bold tabular-nums tracking-[-0.01em] ${VALUE_STYLES[tone]}`}
+                >
                   {box.value}
                 </p>
                 {box.sublabel && <p className="mt-0.5 text-[10px] text-slate-500 truncate">{box.sublabel}</p>}
