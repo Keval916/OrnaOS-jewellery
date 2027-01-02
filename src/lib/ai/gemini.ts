@@ -222,7 +222,7 @@ export async function geminiTranscribeAudio(
 export async function geminiSynthesizeSpeech(
   text: string,
   requestedVoice?: string,
-  timeoutMs = 15000
+  timeoutMs = 9000
 ): Promise<{ ok: boolean; audioBuffer?: Buffer; mimeType?: string; modelUsed?: string; voiceUsed?: string; error?: string }> {
   const { apiKey, ttsModel, voiceName: defaultVoice } = getGeminiConfig();
   if (!apiKey) return { ok: false, error: "GEMINI_API_KEY not configured" };
@@ -274,11 +274,8 @@ export async function geminiSynthesizeSpeech(
 
   const isHindi = !isGujarati && /[\u0900-\u097F]/.test(text);
   const speechLangCode = isGujarati ? "gu-IN" : isHindi ? "hi-IN" : "en-IN";
-  // Prefer Google's official native Gujarati voices (gu-in-concierge-1 / gu-in-techagent-1) for pure Gujarati accent
-  const interactionsVoice =
-    isGujarati && !voiceToUse.startsWith("gu-in-")
-      ? "gu-in-concierge-1"
-      : voiceToUse;
+  // Always honor the EXACT voice chosen by the user (male or female — never silently override!)
+  const interactionsVoice = voiceToUse;
   const styleInstruction = isGujarati
     ? "Native Gujarati speaker from Gujarat, India. Warm, clear, natural, polite conversational tone with pure authentic Gujarati pronunciation, rhythm, and intonation."
     : isHindi
@@ -478,7 +475,7 @@ export async function geminiVoiceAgentTurn(
   context: WorkshopContextSnapshot,
   history: Array<{ role: "user" | "assistant"; text: string }> = [],
   hasPendingConfirmation = false,
-  timeoutMs = 11000
+  timeoutMs = 7000
 ): Promise<{ ok: boolean; data?: VoiceAgentTurnResult; error?: string }> {
   const { apiKey, textModel } = getGeminiConfig();
   if (!apiKey) return { ok: false, error: "GEMINI_API_KEY not configured" };

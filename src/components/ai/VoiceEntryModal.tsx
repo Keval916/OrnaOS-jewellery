@@ -58,12 +58,12 @@ interface VoiceEntryModalProps {
 type SpeechMode = "gu-IN" | "hi-IN" | "en-IN" | "gemini-wav";
 
 const GEMINI_VOICES = [
-  { id: "gu-in-concierge-1", label: "Concierge 1 (Pure Native Gujarati)" },
-  { id: "gu-in-techagent-1", label: "Tech Advisor 1 (Pure Native Gujarati)" },
+  { id: "gu-in-concierge-1", label: "Concierge 1 (Gujarati — Female)" },
+  { id: "gu-in-techagent-1", label: "Tech Advisor 1 (Gujarati — Male)" },
   { id: "Aoede", label: "Aoede (Natural Female)" },
+  { id: "Kore", label: "Kore (Warm Female)" },
   { id: "Zephyr", label: "Zephyr (Bright Female)" },
   { id: "Leda", label: "Leda (Soft Female)" },
-  { id: "Kore", label: "Kore (Warm Female)" },
   { id: "Puck", label: "Puck (Friendly Male)" },
   { id: "Charon", label: "Charon (Calm Male)" },
 ];
@@ -191,6 +191,7 @@ export function VoiceEntryModal({
   const chunksRef = useRef<Blob[]>([]);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeAudioUrlRef = useRef<string | null>(null);
+  const audioCacheRef = useRef<Map<string, Blob>>(new Map());
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const parsedRef = useRef<VoiceParsedResult | null>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -232,6 +233,26 @@ export function VoiceEntryModal({
     stopSpeaking();
     setSpeaking(true);
     const chosenVoice = overrideVoice || voiceName;
+    const cacheKey = `${chosenVoice}::${text}`;
+
+    // Instant 0 ms replay from in-memory cache
+    const cachedBlob = audioCacheRef.current.get(cacheKey);
+    if (cachedBlob) {
+      setActiveVoiceStatus(`Playing ${chosenVoice} (instant cache)`);
+      const url = URL.createObjectURL(cachedBlob);
+      activeAudioUrlRef.current = url;
+      const audio = new Audio(url);
+      activeAudioRef.current = audio;
+      audio.onended = () => {
+        setSpeaking(false);
+        if (activeAudioUrlRef.current === url) {
+          URL.revokeObjectURL(url);
+          activeAudioUrlRef.current = null;
+        }
+      };
+      await audio.play().catch(() => setSpeaking(false));
+      return;
+    }
 
     try {
       const res = await fetch("/api/ai/voice/tts", {
@@ -246,6 +267,8 @@ export function VoiceEntryModal({
         const usedModel = res.headers.get("X-TTS-Model") || "gemini";
         setActiveVoiceStatus(`Playing ${usedVoice} (${usedModel})`);
         const blob = await res.blob();
+        if (audioCacheRef.current.size > 40) audioCacheRef.current.clear();
+        audioCacheRef.current.set(cacheKey, blob);
         const url = URL.createObjectURL(blob);
         activeAudioUrlRef.current = url;
         const audio = new Audio(url);
