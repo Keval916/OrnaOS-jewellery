@@ -360,9 +360,48 @@ export async function POST(req: Request) {
 
   // Strict scope guardrail: refuse unknown / off-topic questions instead of returning Today's Report
   if (chosen.toolName === "unsupported_query") {
+    const qLower = query.toLowerCase();
+    // Deterministic expert training answers (0 hallucination, instant offline response)
+    if (/(gross|fine|purity|916|શુદ્ધ|પ્યોરિટી|કેરેટ|22k.*fine|0\.084)/i.test(qLower)) {
+      return NextResponse.json({
+        reply: isGujarati
+          ? "OrnaOS માં બધા Pending Balance હંમેશા **Fine Gold (24K = 100%)** માં હોય છે.\n• Formula: `Fine (g) = Gross (g) × Purity % ÷ 100`\n• ઉદાહરણ: `0.990 g` @ `22K (91.6%)` = **`0.9068 g` Fine** (એટલે `0.084 g` બાકી વધે).\n• જો exact `0.990 g` Fine clear કરવું હોય → **`24K (999)`** select કરો અથવા **`1.081 g` @ `22K`** નાખો."
+          : isHindi
+            ? "OrnaOS में सभी Pending Balance हमेशा **Fine Gold (24K = 100%)** में होते हैं।\n• Formula: `Fine (g) = Gross (g) × Purity % ÷ 100`\n• उदाहरण: `0.990 g` @ `22K (91.6%)` = **`0.9068 g` Fine** (`0.084 g` शेष रहता है)।"
+            : "All OrnaOS Pending Balances are tracked in **Fine Gold (24K = 100%)**.\n• Formula: `Fine (g) = Gross (g) × Purity % ÷ 100`\n• Example: `0.990 g` @ `22K (91.6%)` = **`0.9068 g` Fine** (`0.084 g` left).\n• To clear `0.990 g` Fine exactly, select **24K (999)** or enter **1.081 g @ 22K**.",
+        toolUsed: "training_qa",
+        data: null,
+        links: [
+          { label: "Open User Guide & Calculators", href: "/guide" },
+          ...(hasModuleAccess(session.user, "MANUFACTURING")
+            ? [{ label: "Karigar Gold Ledger", href: "/manufacturing/karigars" }]
+            : []),
+        ],
+        pendingConfirmation: null,
+      });
+    }
+    if (/(check\s*diff|shortage|diff|minus|negative|resolve|how\s*to\s*fix|તફાવત|ઘટ|ઓછું|માઇનસ|કેવી\s*રીતે\s*ઠીક|कमी|अंतर|कैसे\s*ठीक)/i.test(qLower)) {
+      return NextResponse.json({
+        reply: isGujarati
+          ? "**Diff / ઘટ / Error resolve કરવાના સીધા 3 રસ્તા:**\n1. **Karigar `Check Diff`:** `/manufacturing/karigars` → blinking `Check Diff` badge પર click કરો → **`Sync Balance from Ledger`** (1-click → `Diff: 0.0000 g`) અથવા **`Go to Ledger & Highlight Fix Form`**.\n2. **`SHORTAGE` (Gold Intelligence):** `/gold-intelligence` → લાલ card પર **`Locate & Fix →`** click કરો (સીધું exact source tab પર લઈ જશે).\n3. **Trial Balance `Diff Found`:** `/ornabooks` → pending vouchers approve કરો જેથી `Dr = Cr` થાય."
+          : isHindi
+            ? "**Diff / Shortage ठीक करने के 3 आसान रास्ते:**\n1. **Karigar `Check Diff`:** `/manufacturing/karigars` → blinking badge पर क्लिक करें → **`Sync Balance from Ledger`**।\n2. **`SHORTAGE`:** `/gold-intelligence` → **`Locate & Fix →`** पर क्लिक करें।\n3. **Trial Balance:** `/ornabooks` → pending vouchers approve करें (`Dr = Cr`)।"
+            : "**How to resolve any Diff / Shortage in 3 steps:**\n1. **Karigar `Check Diff`:** Open `/manufacturing/karigars` → click the blinking badge → **Sync Balance from Ledger** or **Go to Ledger & Highlight Fix Form**.\n2. **`SHORTAGE` Alert:** Open `/gold-intelligence` → click **Locate & Fix →** to jump directly to the source page.\n3. **Trial Balance Diff:** Open `/ornabooks` → review & approve pending vouchers so `Dr = Cr`.",
+        toolUsed: "training_qa",
+        data: null,
+        links: [
+          { label: "Orna Gold Intelligence", href: "/gold-intelligence" },
+          { label: "User Guide Playbook", href: "/guide" },
+          ...(hasModuleAccess(session.user, "MANUFACTURING")
+            ? [{ label: "Karigar Gold Ledger", href: "/manufacturing/karigars" }]
+            : []),
+        ],
+        pendingConfirmation: null,
+      });
+    }
     return NextResponse.json({
       reply: isGujarati
-        ? "હું ફક્ત OrnaOS સોફ્ટવેરમાં ઉપલબ્ધ માહિતી અને કાર્યો વિશે જ જવાબ આપી શકું છું — જેમ કે:\n• સ્ટોક / બજેટ શોધ (\"₹80,000 ની અંદર મંગળસૂત્ર\")\n• આજનું વેચાણ / રિપોર્ટ / લાઇવ સોનાના ભાવ\n• ગ્રાહક અથવા કારીગર ઉમેરવા\n• જોબ કાર્ડ, ફ્રી કારીગર, ગોલ્ડ લોસ, રિપેર, સ્ટોન સ્ટોર\n• ટ્રે સ્વેપ, શોરૂમ ક્લોઝિંગ, પ્રોફિટ લીકેજ, ડેડ સ્ટોક"
+        ? "હું ફક્ત OrnaOS સોફ્ટવેરમાં ઉપલબ્ધ માહિતી અને કાર્યો વિશે જ જવાબ આપી શકું છું — જેમ કે:\n• સ્ટોક / બજેટ શોધ (\"₹80,000 ની અંદર મંગળસૂત્ર\")\n• આજનું વેચાણ / રિપોર્ટ / લાઇવ સોનાના ભાવ\n• ગ્રાહક અથવા કારીગર ઉમેરવા\n• Gross vs Fine ગણતરી અને Diff / Shortage કેવી રીતે resolve કરવું\n• જોબ કાર્ડ, ફ્રી કારીગર, ગોલ્ડ લોસ, રિપેર, સ્ટોન સ્ટોર, ટ્રે સ્વેપ"
         : isHindi
           ? "मैं केवल OrnaOS सॉफ्टवेयर में उपलब्ध जानकारी और कार्यों के ही उत्तर दे सकता हूँ — जैसे:\n• स्टॉक / बजट खोज (\"₹80,000 के अंदर मंगलसूत्र\")\n• आज की बिक्री / रिपोर्ट / लाइव सोने के भाव\n• ग्राहक या कारीगर जोड़ना\n• जॉब कार्ड, फ्री कारीगर, गोल्ड लॉस, रिपेयर, स्टोन स्टोर\n• ट्रे स्वैप, शोरूम क्लोजिंग, प्रॉफिट लीकेज, डेड स्टॉक"
           : "I can only answer valid questions available in OrnaOS showroom & workshop modules — for example:\n• Stock / budget search (\"Mangalsutra under ₹80,000\")\n• Today's sales, daily report, or live gold/silver rates\n• Add customer or karigar\n• Job cards, free karigars, gold loss variance, repairs, stone store\n• Tray swap check, closing status, profit leakage, dead stock",
