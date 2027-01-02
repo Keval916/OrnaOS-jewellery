@@ -94,6 +94,17 @@ export default function KarigarsPage() {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"list" | "ledger">("list");
   const [hisabKarigarId, setHisabKarigarId] = useState<string>("");
+  const [highlightLedgerForm, setHighlightLedgerForm] = useState(false);
+  const [diffDialogKarigar, setDiffDialogKarigar] = useState<{
+    karigar: KarigarItem;
+    issued: string;
+    returned: string;
+    scrap: string;
+    expected: string;
+    ledgerBalance: string;
+    diff: string;
+    rowCount: number;
+  } | null>(null);
   const [voiceAddOpen, setVoiceAddOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -304,6 +315,22 @@ export default function KarigarsPage() {
               subtitle={`${activeK.karigarType} • ${activeK.city || "Workshop"} • Code ${activeK.code} • ${activeK.jobCards.length} active job(s)`}
               statusLabel={isMatched ? `Diff: ${diffFine.toFixed(4)} g` : `Check Diff: ${diffFine.toFixed(4)} g`}
               statusTone={isMatched ? "ok" : diffFine.abs().gt("0.5") ? "danger" : "warning"}
+              onStatusClick={
+                !isMatched
+                  ? () =>
+                      setDiffDialogKarigar({
+                        karigar: activeK,
+                        issued: issuedFine.toFixed(4),
+                        returned: returnedFine.toFixed(4),
+                        scrap: scrapFine.toFixed(4),
+                        expected: issuedFine.minus(returnedFine).minus(scrapFine).toFixed(4),
+                        ledgerBalance: ledgerBalance.toFixed(4),
+                        diff: diffFine.toFixed(4),
+                        rowCount,
+                      })
+                  : undefined
+              }
+              statusTitle="Click to understand this diff & fix it in 1 click"
               boxes={[
                 { label: "Gold Issued (Fine)", value: `${issuedFine.toFixed(3)} g`, tone: "neutral", sublabel: "Vault Out = Karigar In (All-time)" },
                 { label: "Returned Ready (Fine)", value: `${returnedFine.toFixed(3)} g`, tone: "neutral", sublabel: "Finished jewellery received" },
@@ -449,7 +476,14 @@ export default function KarigarsPage() {
         </TabsContent>
 
         <TabsContent value="ledger" className="space-y-4">
-          <Card>
+          <Card
+            id="karigar-ledger-fix-form"
+            className={`transition-all ${
+              highlightLedgerForm
+                ? "ring-4 ring-amber-400/70 border-amber-500 shadow-[0_0_24px_rgba(245,158,11,0.35)] animate-pulse"
+                : ""
+            }`}
+          >
             <CardHeader>
               <CardTitle>Issue / Return Gold (Append-Only)</CardTitle>
               <CardDescription>Automatically converts gross weight &amp; purity into fine-gold equivalents</CardDescription>
@@ -715,6 +749,92 @@ export default function KarigarsPage() {
               <Button type="submit">{editingId ? "Save Changes" : "Save Karigar"}</Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Guided Diff Explainer & 1-Click Fix Dialog */}
+      <Dialog open={Boolean(diffDialogKarigar)} onOpenChange={(o) => !o && setDiffDialogKarigar(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <AlertTriangle className="h-4 w-4 text-amber-600" />
+              Why is there a Diff? ({diffDialogKarigar?.karigar.name})
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Simple breakdown of all {diffDialogKarigar?.rowCount ?? 0} ledger entries and how to resolve it safely.
+            </DialogDescription>
+          </DialogHeader>
+          {diffDialogKarigar && (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5 tabular-nums" data-no-translate>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Gold Issued (IN)</span>
+                  <span className="font-semibold">{diffDialogKarigar.issued} g</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">− Returned Ready (OUT)</span>
+                  <span className="font-semibold">{diffDialogKarigar.returned} g</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">− Dust / Scrap</span>
+                  <span className="font-semibold text-emerald-700">{diffDialogKarigar.scrap} g</span>
+                </div>
+                <div className="flex justify-between border-t border-slate-200 pt-1.5">
+                  <span className="font-semibold text-slate-800">= Expected Balance</span>
+                  <span className="font-bold text-slate-900">{diffDialogKarigar.expected} g</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Cached Karigar Balance</span>
+                  <span className="font-semibold">{diffDialogKarigar.ledgerBalance} g</span>
+                </div>
+                <div className="flex justify-between border-t border-amber-200 bg-amber-50/80 -mx-3 px-3 py-1.5 rounded-b-xl">
+                  <span className="font-bold text-amber-800">Difference</span>
+                  <span className="font-bold text-red-700">{diffDialogKarigar.diff} g</span>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                This usually happens when an old job/entry was deleted or adjusted outside the append-only ledger. Use <b>Sync Balance from Ledger</b> to match the cached balance to the exact sum of all recorded entries (fully audited), OR jump to the ledger form to post a missing scrap/return entry.
+              </p>
+              <div className="flex flex-col gap-2 pt-1">
+                <Button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await post({
+                      action: "RECONCILE_KARIGAR_BALANCE",
+                      karigarId: diffDialogKarigar.karigar.id,
+                    });
+                    if (ok) setDiffDialogKarigar(null);
+                  }}
+                >
+                  Sync Balance from Ledger (Set Diff to 0.0000 g)
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const target = diffDialogKarigar;
+                    setDiffDialogKarigar(null);
+                    setActiveTab("ledger");
+                    setTxForm((f) => ({
+                      ...f,
+                      karigarId: target.karigar.id,
+                      direction: Number(target.diff) < 0 ? "OUT" : "IN",
+                      grossWeightG: Math.abs(Number(target.diff)).toFixed(3),
+                      referenceType: "ADJUSTMENT",
+                      description: `Reconcile diff (${target.diff}g) for ${target.karigar.name}`,
+                    }));
+                    setHighlightLedgerForm(true);
+                    window.setTimeout(() => {
+                      document.getElementById("karigar-ledger-fix-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }, 120);
+                    window.setTimeout(() => setHighlightLedgerForm(false), 4500);
+                  }}
+                >
+                  Go to Ledger &amp; Highlight Fix Form
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

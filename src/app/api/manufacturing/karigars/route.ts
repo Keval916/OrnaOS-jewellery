@@ -158,6 +158,10 @@ const schema = z.discriminatedUnion("action", [
     karigarId: z.string(),
   }),
   z.object({
+    action: z.literal("RECONCILE_KARIGAR_BALANCE"),
+    karigarId: z.string(),
+  }),
+  z.object({
     action: z.literal("METAL_LEDGER_TX"),
     karigarId: z.string(),
     direction: z.enum(["IN", "OUT"]),
@@ -298,6 +302,48 @@ export async function POST(req: Request) {
       summary: `Removed Karigar ${existing.code} (${existing.name})`,
     });
     return NextResponse.json({ ok: true });
+  }
+
+  if (d.action === "RECONCILE_KARIGAR_BALANCE") {
+    if (!["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role)) {
+      return NextResponse.json({ error: "Only Owner, Manager, or Superadmin can sync cached ledger balance." }, { status: 403 });
+    }
+    const existing = await prisma.karigar.findFirst({
+      where: { id: d.karigarId, companyId },
+      select: { id: true, code: true, name: true, goldBalanceFineG: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Karigar not found" }, { status: 404 });
+
+    const rows = await prisma.metalLedgerEntry.findMany({
+      where: { companyId, accountScope: "KARIGAR", karigarId: existing.id },
+      select: { direction: true, fineWeightG: true },
+    });
+    const exactBalance = rows.reduce(
+      (acc, r) => (r.direction === "IN" ? acc.plus(D(r.fineWeightG)) : acc.minus(D(r.fineWeightG))),
+      D(0)
+    );
+    const prevBalance = D(existing.goldBalanceFineG);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.karigar.update({
+        where: { id: existing.id },
+        data: { goldBalanceFineG: exactBalance.toFixed(4) },
+      });
+      await writeAuditLog(tx, {
+        companyId,
+        userId: session.user.id,
+        action: "RECONCILE_KARIGAR_BALANCE",
+        entityType: "Karigar",
+        entityId: existing.id,
+        summary: `Synced ${existing.code} (${existing.name}) balance from ${prevBalance.toFixed(4)}g to authoritative ledger sum ${exactBalance.toFixed(4)}g`,
+      });
+    });
+
+    return NextResponse.json({
+      ok: true,
+      previousBalanceFineG: prevBalance.toFixed(4),
+      newBalanceFineG: exactBalance.toFixed(4),
+    });
   }
 
   const karigar = await prisma.karigar.findFirst({ where: { id: d.karigarId, companyId }, select: { id: true } });

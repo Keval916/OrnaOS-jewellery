@@ -27,6 +27,8 @@ export interface HisabEquationCardProps {
   subtitle?: string;
   statusLabel?: string;
   statusTone?: "ok" | "warning" | "danger" | "neutral";
+  onStatusClick?: () => void;
+  statusTitle?: string;
   boxes: [HisabBoxItem, HisabBoxItem, HisabBoxItem, HisabBoxItem];
   proofText?: string;
   proofOk?: boolean;
@@ -72,6 +74,8 @@ export function HisabEquationCard({
   subtitle,
   statusLabel,
   statusTone = "ok",
+  onStatusClick,
+  statusTitle,
   boxes,
   proofText,
   proofOk = true,
@@ -122,33 +126,63 @@ export function HisabEquationCard({
             {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {statusLabel && (
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold whitespace-nowrap ${STATUS_STYLES[statusTone]} ${
-                  statusTone === "danger"
-                    ? "ring-2 ring-red-400/50 animate-pulse"
-                    : statusTone === "warning"
-                      ? "ring-2 ring-amber-400/50 animate-pulse"
-                      : ""
-                }`}
-              >
-                {(statusTone === "warning" || statusTone === "danger") && (
-                  <span className="relative flex h-2 w-2 shrink-0">
-                    <span
-                      className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                        statusTone === "danger" ? "bg-red-500" : "bg-amber-500"
-                      }`}
-                    />
-                    <span
-                      className={`relative inline-flex rounded-full h-2 w-2 ${
-                        statusTone === "danger" ? "bg-red-600" : "bg-amber-600"
-                      }`}
-                    />
-                  </span>
-                )}
-                {statusLabel}
-              </span>
-            )}
+            {statusLabel &&
+              (onStatusClick ? (
+                <button
+                  type="button"
+                  onClick={onStatusClick}
+                  title={statusTitle || "Click to see exact breakdown & how to fix"}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-transform hover:scale-[1.03] ${STATUS_STYLES[statusTone]} ${
+                    statusTone === "danger"
+                      ? "ring-2 ring-red-400/50 animate-pulse"
+                      : statusTone === "warning"
+                        ? "ring-2 ring-amber-400/50 animate-pulse"
+                        : ""
+                  }`}
+                >
+                  {(statusTone === "warning" || statusTone === "danger") && (
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span
+                        className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                          statusTone === "danger" ? "bg-red-500" : "bg-amber-500"
+                        }`}
+                      />
+                      <span
+                        className={`relative inline-flex rounded-full h-2 w-2 ${
+                          statusTone === "danger" ? "bg-red-600" : "bg-amber-600"
+                        }`}
+                      />
+                    </span>
+                  )}
+                  <span data-no-translate>{statusLabel}</span>
+                </button>
+              ) : (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold whitespace-nowrap ${STATUS_STYLES[statusTone]} ${
+                    statusTone === "danger"
+                      ? "ring-2 ring-red-400/50 animate-pulse"
+                      : statusTone === "warning"
+                        ? "ring-2 ring-amber-400/50 animate-pulse"
+                        : ""
+                  }`}
+                >
+                  {(statusTone === "warning" || statusTone === "danger") && (
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span
+                        className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                          statusTone === "danger" ? "bg-red-500" : "bg-amber-500"
+                        }`}
+                      />
+                      <span
+                        className={`relative inline-flex rounded-full h-2 w-2 ${
+                          statusTone === "danger" ? "bg-red-600" : "bg-amber-600"
+                        }`}
+                      />
+                    </span>
+                  )}
+                  <span data-no-translate>{statusLabel}</span>
+                </span>
+              ))}
             {extraRight}
           </div>
         </div>
