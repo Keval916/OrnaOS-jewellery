@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldAlert, RefreshCw, Download, CheckCircle2, AlertTriangle, Scale } from "lucide-react";
+import Link from "next/link";
+import { ShieldAlert, RefreshCw, Download, CheckCircle2, AlertTriangle, Scale, ArrowUpRight } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,27 @@ export default function GoldIntelligencePage() {
   const visibleFindings = (report?.findings ?? []).filter(
     (f) => severityFilter === "ALL" || f.severity === severityFilter
   );
+
+  const getFixHref = (entityType: string, entityRef: string): string => {
+    const t = entityType.toLowerCase();
+    if (t.includes("karigar")) return `/manufacturing/karigars?highlight=${encodeURIComponent(entityRef)}`;
+    if (t.includes("job")) return `/manufacturing/job-cards?code=${encodeURIComponent(entityRef)}`;
+    if (t.includes("invoice") || t.includes("sale")) return "/showroom/sales";
+    if (t.includes("return")) return "/showroom/sales";
+    if (t.includes("old_gold") || t.includes("oldgold")) return "/showroom/exchange-repairs";
+    if (t.includes("raw") || t.includes("vault")) return "/manufacturing/raw-materials";
+    if (t.includes("scrap")) return "/manufacturing/raw-materials";
+    if (t.includes("showroom")) return "/showroom/catalogue";
+    return "/ai-center";
+  };
+
+  const getScopeFixHref = (scope: string): string => {
+    if (scope === "KARIGAR") return "/manufacturing/karigars";
+    if (scope === "SHOWROOM_STOCK") return "/showroom/catalogue";
+    if (scope === "OLD_GOLD") return "/showroom/exchange-repairs";
+    if (scope === "RAW_VAULT" || scope === "SCRAP") return "/manufacturing/raw-materials";
+    return "/ai-center";
+  };
 
   return (
     <div className="space-y-5 animate-soft-in">
@@ -191,7 +213,28 @@ export default function GoldIntelligencePage() {
                   return <p className="text-xs text-slate-400 py-4 text-center">No MetalLedger entries recorded yet.</p>;
                 }
                 const firstNeg = scopes.find((s) => s.isNegative);
-                return (
+                const getFixHref = (entityType: string, entityRef: string): string => {
+    const t = entityType.toLowerCase();
+    if (t.includes("karigar")) return `/manufacturing/karigars?highlight=${encodeURIComponent(entityRef)}`;
+    if (t.includes("job")) return `/manufacturing/job-cards?code=${encodeURIComponent(entityRef)}`;
+    if (t.includes("invoice") || t.includes("sale")) return "/showroom/sales";
+    if (t.includes("return")) return "/showroom/sales";
+    if (t.includes("old_gold") || t.includes("oldgold")) return "/showroom/exchange-repairs";
+    if (t.includes("raw") || t.includes("vault")) return "/manufacturing/raw-materials";
+    if (t.includes("scrap")) return "/manufacturing/raw-materials";
+    if (t.includes("showroom")) return "/showroom/catalogue";
+    return "/ai-center";
+  };
+
+  const getScopeFixHref = (scope: string): string => {
+    if (scope === "KARIGAR") return "/manufacturing/karigars";
+    if (scope === "SHOWROOM_STOCK") return "/showroom/catalogue";
+    if (scope === "OLD_GOLD") return "/showroom/exchange-repairs";
+    if (scope === "RAW_VAULT" || scope === "SCRAP") return "/manufacturing/raw-materials";
+    return "/ai-center";
+  };
+
+  return (
                   <div className="space-y-3">
                     {scopes.map((s) => (
                       <HisabEquationCard
@@ -213,6 +256,8 @@ export default function GoldIntelligencePage() {
                         ]}
                         proofText={s.isNegative ? "Physical count / receipt verification required" : "Matched entry: IN − OUT = Net Fine Balance"}
                         proofOk={!s.isNegative}
+                        actionLabel={s.isNegative ? "Locate & Fix →" : undefined}
+                        actionHref={s.isNegative ? getScopeFixHref(s.scope) : undefined}
                       />
                     ))}
                     {firstNeg && (
@@ -278,7 +323,16 @@ export default function GoldIntelligencePage() {
                           <td className="py-2.5 pr-3 text-right tabular-nums whitespace-nowrap">
                             ₹{Number(f.impactInr).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                           </td>
-                          <td className="py-2.5 text-slate-600">{f.recommendedAction}</td>
+                          <td className="py-2.5 text-slate-600">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <span>{f.recommendedAction}</span>
+                              <Button asChild size="sm" variant="outline" className="h-7 shrink-0 text-[11px] border-indigo-200 text-[#4F46E5] hover:bg-indigo-50">
+                                <Link href={getFixHref(f.entityType, f.entityRef)}>
+                                  Locate &amp; Fix <ArrowUpRight className="h-3 w-3" />
+                                </Link>
+                              </Button>
+                            </div>
+                          </td>
                         </tr>
                       ))}
                     </tbody>

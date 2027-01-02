@@ -134,10 +134,20 @@ export default function KarigarsPage() {
     }
     if (res.ok) {
       const d = await res.json();
-      setKarigars(d.karigars || []);
+      const loaded: KarigarItem[] = d.karigars || [];
+      setKarigars(loaded);
       setLedger(d.ledger || []);
-      if (d.karigars?.[0]?.id && !txForm.karigarId) {
-        setTxForm((f) => ({ ...f, karigarId: d.karigars[0].id }));
+      if (loaded.length > 0 && !txForm.karigarId) {
+        setTxForm((f) => ({ ...f, karigarId: loaded[0].id }));
+      }
+      if (typeof window !== "undefined") {
+        const hl = new URLSearchParams(window.location.search).get("highlight")?.trim().toLowerCase();
+        if (hl) {
+          const match = loaded.find(
+            (k) => k.code.toLowerCase() === hl || k.id.toLowerCase() === hl || k.name.toLowerCase().includes(hl)
+          );
+          if (match) setHisabKarigarId(match.id);
+        }
       }
     }
   }

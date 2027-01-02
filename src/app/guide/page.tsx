@@ -1201,6 +1201,32 @@ export default function OrnaOSPublicGuidePage() {
               </div>
             ))}
           </div>
+
+          {/* Step-by-Step Security & Gold-Shortage Resolution Playbook */}
+          <div className="rounded-2xl border border-amber-200/80 bg-amber-50/30 p-6 shadow-xs space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Security &amp; Gold-Shortage Resolution Playbook (કોઈ પણ ભૂલ / ઘટ ક્યાંથી કેવી રીતે Resolve કરવી)</h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Every security check in OrnaOS links directly to the exact tab where you verify and fix the issue — no guessing required.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              {[
+                { step: "1. AI Issue Resolver", route: "/ai-center", desc: "24/7 AI scans all ledgers, overdue jobs, low stock, & variances. Click any issue row to jump directly to its source page." },
+                { step: "2. Gold Intelligence Flags", route: "/gold-intelligence", desc: "Click the blinking 'Locate & Fix →' button on any red SHORTAGE card or finding row to jump straight to the exact Karigar, Job Card, Sale, or Vault page." },
+                { step: "3. Karigar Diff / Negative Block", route: "/manufacturing/karigars", desc: "Click the blinking 'Check Diff' pill to open the guided popup → choose 'Sync Balance from Ledger' OR 'Go to Ledger & Highlight Fix Form'." },
+                { step: "4. Job Card Variance / Late", route: "/manufacturing/job-cards", desc: "Scan the Job Card barcode to see Issued − Returned − Scrap = Pending. Log missing scrap/return weight to settle within tolerance." },
+                { step: "5. Movement Control & Clean Close", route: "/movement-control", desc: "Before closing showroom, verify zero Open Obligations and zero Untracked SKUs. Use 'Locate / Rescan' for any missing tray handover." },
+                { step: "6. OrnaBooks Trial Balance", route: "/ornabooks", desc: "Check Day Book for pending/unapproved vouchers. Approve or reverse entries until Trial Balance shows 'Balanced ✓ (Diff ₹0.00)'." },
+              ].map((s) => (
+                <div key={s.step} className="rounded-xl border border-amber-200/70 bg-white p-3.5 space-y-1.5">
+                  <p className="font-bold text-slate-900">{s.step}</p>
+                  <p className="font-mono text-[10.5px] text-[#4F46E5]">{s.route}</p>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">{s.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
           </div>
         )}
       </main>
