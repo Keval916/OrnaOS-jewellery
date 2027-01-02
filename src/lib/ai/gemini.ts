@@ -18,7 +18,7 @@ export type GeminiVoiceName = (typeof ALLOWED_GEMINI_VOICES)[number];
 export function getGeminiConfig() {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || "";
   const textModel = process.env.GEMINI_TEXT_MODEL?.trim() || "gemini-3.5-flash-lite";
-  const ttsModel = process.env.GEMINI_TTS_MODEL?.trim() || "gemini-3.8-flash-tts";
+  const ttsModel = process.env.GEMINI_TTS_MODEL?.trim() || "gemini-3.8-flash-lite-tts";
   const voiceName = process.env.GEMINI_TTS_VOICE?.trim() || "Aoede";
   return { apiKey, textModel, ttsModel, voiceName };
 }
@@ -281,10 +281,8 @@ export async function geminiSynthesizeSpeech(
   // Use ONLY latest Gemini 3.8 TTS models (old garbled preview models removed completely)
   let lastError = "Gemini 3.8 TTS unavailable";
 
-  // Official Gemini 3.8 Flash-Lite TTS (fast) then Flash TTS via v1beta/interactions
-  const interactionsModels = Array.from(new Set(["gemini-3.8-flash-lite-tts", ttsModel, "gemini-3.8-flash-tts"])).filter(
-    (m) => m.includes("3.8")
-  );
+  // Use ONLY Gemini 3.8 Flash-Lite TTS (fast, native Gujarati gu-in-concierge-1 / gu-in-techagent-1)
+  const interactionsModels = ["gemini-3.8-flash-lite-tts"];
   for (const model of interactionsModels) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
