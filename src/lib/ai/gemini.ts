@@ -1,6 +1,8 @@
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
 export const ALLOWED_GEMINI_VOICES = [
+  "gu-in-concierge-1",
+  "gu-in-techagent-1",
   "Aoede",
   "Zephyr",
   "Leda",
@@ -272,6 +274,11 @@ export async function geminiSynthesizeSpeech(
 
   const isHindi = !isGujarati && /[\u0900-\u097F]/.test(text);
   const speechLangCode = isGujarati ? "gu-IN" : isHindi ? "hi-IN" : "en-IN";
+  // Prefer Google's official native Gujarati voices (gu-in-concierge-1 / gu-in-techagent-1) for pure Gujarati accent
+  const interactionsVoice =
+    isGujarati && !voiceToUse.startsWith("gu-in-")
+      ? "gu-in-concierge-1"
+      : voiceToUse;
   const styleInstruction = isGujarati
     ? "Native Gujarati speaker from Gujarat, India. Warm, clear, natural, polite conversational tone with pure authentic Gujarati pronunciation, rhythm, and intonation."
     : isHindi
@@ -280,7 +287,7 @@ export async function geminiSynthesizeSpeech(
 
   let lastError = "TTS failed";
 
-  // 1. Primary: Official Gemini 3.8 TTS via v1beta/interactions with explicit BCP-47 language ("gu-IN") + speech_metadata style
+  // 1. Primary: Official Gemini 3.8 TTS via v1beta/interactions with explicit BCP-47 language ("gu-IN") + native voice
   const interactionsModels = Array.from(new Set([ttsModel, "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]));
   for (const model of interactionsModels) {
     const controller = new AbortController();
@@ -313,7 +320,7 @@ export async function geminiSynthesizeSpeech(
           ],
           response_format: { type: "audio" },
           generation_config: {
-            speech_config: [{ voice: voiceToUse, language: speechLangCode }],
+            speech_config: [{ voice: interactionsVoice, language: speechLangCode }],
           },
         }),
         signal: controller.signal,
@@ -352,7 +359,7 @@ export async function geminiSynthesizeSpeech(
         audioBuffer: wavBuf,
         mimeType: "audio/wav",
         modelUsed: `${model} (${speechLangCode})`,
-        voiceUsed: voiceToUse,
+        voiceUsed: interactionsVoice,
       };
     } catch (err) {
       lastError = err instanceof Error ? err.message : `${model} interactions error`;

@@ -58,6 +58,8 @@ interface VoiceEntryModalProps {
 type SpeechMode = "gu-IN" | "hi-IN" | "en-IN" | "gemini-wav";
 
 const GEMINI_VOICES = [
+  { id: "gu-in-concierge-1", label: "Concierge 1 (Pure Native Gujarati)" },
+  { id: "gu-in-techagent-1", label: "Tech Advisor 1 (Pure Native Gujarati)" },
   { id: "Aoede", label: "Aoede (Natural Female)" },
   { id: "Zephyr", label: "Zephyr (Bright Female)" },
   { id: "Leda", label: "Leda (Soft Female)" },
@@ -158,7 +160,7 @@ export function VoiceEntryModal({
   title = "AI Voice Agent (Gujarati / Hindi / English)",
 }: VoiceEntryModalProps) {
   const [speechMode, setSpeechMode] = useState<SpeechMode>("gu-IN");
-  const [voiceName, setVoiceName] = useState("Aoede");
+  const [voiceName, setVoiceName] = useState("gu-in-concierge-1");
   const [activeVoiceStatus, setActiveVoiceStatus] = useState("");
   const [ttsEnabled, setTtsEnabled] = useState(true);
 
