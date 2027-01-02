@@ -45,6 +45,8 @@ export default function PosBillingPage() {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [customers, setCustomers] = useState<Array<{ id: string; name: string; phone: string }>>([]);
   const [ratesMap, setRatesMap] = useState<Record<string, number>>({});
+  const [defaultTaxPct, setDefaultTaxPct] = useState(3);
+  const [taxLabel, setTaxLabel] = useState("GST");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customerId, setCustomerId] = useState("");
   const [paymentMode, setPaymentMode] = useState<"UPI" | "CASH" | "CARD" | "BANK_TRANSFER">("UPI");
@@ -145,6 +147,8 @@ export default function PosBillingPage() {
         map[r.purityLabel] = Number(r.ratePerGram);
       }
       setRatesMap(map);
+      if (typeof rData.defaultTaxPct === "number") setDefaultTaxPct(rData.defaultTaxPct);
+      if (typeof rData.taxLabel === "string") setTaxLabel(rData.taxLabel);
     });
     scanRef.current?.focus();
     const onRates = (ev: Event) => {
@@ -218,7 +222,7 @@ export default function PosBillingPage() {
   const effectiveGstPct =
     selectedCustomer?.gstOverridePct !== null && selectedCustomer?.gstOverridePct !== undefined
       ? Number(selectedCustomer.gstOverridePct)
-      : 3;
+      : defaultTaxPct;
 
   let subtotal = D(0);
   let totalGst = D(0);
@@ -353,7 +357,7 @@ export default function PosBillingPage() {
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                 </span>
-                Live GST Ready
+                Live {taxLabel} Ready
               </Badge>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -362,7 +366,9 @@ export default function PosBillingPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Badge variant="gold">HSN 7113 • CGST/SGST Auto</Badge>
+          <Badge variant="gold">
+            {taxLabel === "VAT" ? "UAE FTA • 5% VAT Auto" : "HSN 7113 • CGST/SGST Auto"}
+          </Badge>
         </div>
       </div>
 
@@ -385,7 +391,7 @@ export default function PosBillingPage() {
         <div className={`rounded-2xl border p-3.5 flex items-center gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all ${step3Done ? "border-emerald-200 bg-emerald-50/70" : "border-slate-200/80 bg-white"}`}>
           <span className={`h-7 w-7 shrink-0 rounded-full font-bold flex items-center justify-center text-xs text-white shadow-xs ${step3Done ? "bg-emerald-600" : "bg-slate-400"}`}>{step3Done ? "✓" : "3"}</span>
           <div className="min-w-0">
-            <p className="font-bold text-slate-900 truncate">Check Bill &amp; GST</p>
+            <p className="font-bold text-slate-900 truncate">Check Bill &amp; {taxLabel}</p>
             <p className="text-[11px] text-slate-600 truncate tabular-nums">{step3Done ? `Total ₹${Number(grandTotal.toFixed(2)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "Auto-calculated"}</p>
           </div>
         </div>
@@ -494,7 +500,7 @@ export default function PosBillingPage() {
                   makingChargeVal: p.makingChargeVal,
                   stoneCharges: p.stoneCharges,
                   wastagePct: p.wastagePct,
-                  gstPct: 3,
+                  gstPct: defaultTaxPct,
                 });
                 return (
                   <button
@@ -652,15 +658,24 @@ export default function PosBillingPage() {
               <div className="space-y-1.5 border-t border-slate-200 pt-2.5 tabular-nums">
                 <div className="flex items-center gap-2 mb-1">
                   <Badge variant="secondary">STEP 3</Badge>
-                  <span className="font-semibold text-slate-700">Check Bill Amount &amp; GST</span>
+                  <span className="font-semibold text-slate-700">Check Bill Amount &amp; {taxLabel}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Taxable Subtotal</span>
                   <span>₹{subtotal.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">CGST (1.5%) + SGST (1.5%)</span>
-                  <span>₹{cgstHalf.toFixed(2)} + ₹{sgstHalf.toFixed(2)}</span>
+                  {taxLabel === "VAT" ? (
+                    <>
+                      <span className="text-slate-500">VAT ({effectiveGstPct}%)</span>
+                      <span>AED {totalGst.toFixed(2)}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-slate-500">CGST ({(effectiveGstPct / 2).toFixed(1)}%) + SGST ({(effectiveGstPct / 2).toFixed(1)}%)</span>
+                      <span>₹{cgstHalf.toFixed(2)} + ₹{sgstHalf.toFixed(2)}</span>
+                    </>
+                  )}
                 </div>
                 {useOldGold && (
                   <div className="flex justify-between text-emerald-700">

@@ -88,6 +88,7 @@ export const ALL_APP_TABS: AppTabDefinition[] = [
   { href: "/bi/profit-leakage", label: "Profit Leakage Detector", group: "Administration" },
   { href: "/bi/suite", label: "BI Intelligence Suite", group: "Administration" },
   { href: "/accounts", label: "Accounts & Audit", group: "Administration" },
+  { href: "/dubai", label: "Dubai / UAE (AED)", group: "Administration" },
   { href: "/settings/hardware", label: "Hardware & Scales", group: "Administration" },
 ];
 

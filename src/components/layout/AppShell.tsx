@@ -37,6 +37,7 @@ import {
   Wifi,
   WifiOff,
   ShieldCheck,
+  Globe,
 } from "lucide-react";
 import { t, type Lang } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,8 @@ import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import { WelcomeSplash } from "@/components/layout/WelcomeSplash";
 import { GlobalCustomSelect } from "@/components/ui/GlobalCustomSelect";
 import { GlobalLanguageTranslator } from "@/components/i18n/GlobalLanguageTranslator";
+import { GlobalCurrencyFormatter } from "@/components/region/GlobalCurrencyFormatter";
+import { AutoRegionDetector } from "@/components/region/AutoRegionDetector";
 import { ALL_APP_TABS, DEFAULT_KARIGAR_TABS } from "@/lib/permissions/tabs";
 
 export interface ShellUser {
@@ -65,6 +68,9 @@ export interface ShellUser {
   showReports: boolean;
   showAccounts: boolean;
   showTally: boolean;
+  region?: "IN" | "AE";
+  currency?: "INR" | "AED";
+  taxLabel?: string;
   showAiAssistant: boolean;
   showAiAutomation: boolean;
   showVoice: boolean;
@@ -89,7 +95,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
   const [quickOpen, setQuickOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
-  const [liveRates, setLiveRates] = useState<{ gold24k?: string; gold22k?: string } | null>(null);
+  const [liveRates, setLiveRates] = useState<{ gold24k?: string; gold22k?: string; gold21k?: string } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
 
@@ -115,9 +121,15 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           if (!active || !data?.latest) return;
           const r24 = data.latest.find((x: { purityLabel: string; ratePerGram: string }) => x.purityLabel.includes("24K"));
           const r22 = data.latest.find((x: { purityLabel: string; ratePerGram: string }) => x.purityLabel.includes("22K"));
+          const r21 = data.latest.find((x: { purityLabel: string; ratePerGram: string }) => x.purityLabel.includes("21K"));
+          const fmt = (v: string) =>
+            user.currency === "AED"
+              ? Number(v).toLocaleString("en-AE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+              : Number(v).toLocaleString("en-IN");
           setLiveRates({
-            gold24k: r24 ? Number(r24.ratePerGram).toLocaleString("en-IN") : undefined,
-            gold22k: r22 ? Number(r22.ratePerGram).toLocaleString("en-IN") : undefined,
+            gold24k: r24 ? fmt(r24.ratePerGram) : undefined,
+            gold22k: r22 ? fmt(r22.ratePerGram) : undefined,
+            gold21k: r21 ? fmt(r21.ratePerGram) : undefined,
           });
           window.dispatchEvent(new CustomEvent("ornaos:rates-updated", { detail: { latest: data.latest, ratesMap: data.ratesMap } }));
         })
@@ -332,6 +344,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             ? [{ href: "/tally", label: "Tally Books", icon: Calculator }]
             : []),
           ...(user.role === "OWNER" || user.role === "SUPERADMIN" ? [
+            { href: "/dubai", label: "Dubai / UAE (AED)", icon: Globe },
             { href: "/settings/hardware", label: "Hardware & Scales", icon: Scale },
             { href: "/settings/migration", label: "Smart Migration", icon: Package },
             { href: "/settings", label: t(lang, "settings"), icon: Settings },
@@ -437,6 +450,8 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       <WelcomeSplash companyName={user.companyName} userName={user.name} />
       <GlobalCustomSelect />
       <GlobalLanguageTranslator lang={lang} />
+      <GlobalCurrencyFormatter currency={user.currency === "AED" ? "AED" : "INR"} />
+      <AutoRegionDetector currentRegion={user.region === "AE" ? "AE" : "IN"} role={user.role} />
       {/* Desktop Sidebar */}
       <aside className={`hidden lg:block shrink-0 transition-all duration-200 ${collapsed ? "w-16" : "w-62"}`}>
         <div className="top-0 sticky h-screen">{SidebarContent}</div>
@@ -521,16 +536,22 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
             </span>
 
             {/* Global Live Gold Rate Pill (visible to ALL modules) */}
-            {liveRates && (liveRates.gold24k || liveRates.gold22k) && (
+            {liveRates && (liveRates.gold24k || liveRates.gold22k || liveRates.gold21k) && (
               <Link
-                href="/rates"
-                title="Open Gold & Silver Live Rates"
+                href={user.region === "AE" ? "/dubai" : "/rates"}
+                title={user.region === "AE" ? "Open Dubai / UAE Live AED Rates" : "Open Gold & Silver Live Rates"}
                 className="hidden xl:flex items-center gap-1.5 bg-amber-50/70 hover:bg-amber-50 px-2.5 py-1 border border-[#C9A35C]/40 rounded-lg font-medium tabular-nums text-[11px] text-slate-800 transition-colors"
               >
                 <TrendingUp className="w-3 h-3 text-[#C9A35C]" />
-                {liveRates.gold24k && <span>24K ₹{liveRates.gold24k}</span>}
+                {liveRates.gold24k && <span>24K {user.currency === "AED" ? `AED ${liveRates.gold24k}` : `₹${liveRates.gold24k}`}</span>}
                 {liveRates.gold22k && <span className="text-slate-400">|</span>}
-                {liveRates.gold22k && <span>22K ₹{liveRates.gold22k}</span>}
+                {liveRates.gold22k && <span>22K {user.currency === "AED" ? `AED ${liveRates.gold22k}` : `₹${liveRates.gold22k}`}</span>}
+                {user.region === "AE" && liveRates.gold21k && (
+                  <>
+                    <span className="text-slate-400">|</span>
+                    <span className="font-semibold text-[#967332]">21K AED {liveRates.gold21k}</span>
+                  </>
+                )}
               </Link>
             )}
 

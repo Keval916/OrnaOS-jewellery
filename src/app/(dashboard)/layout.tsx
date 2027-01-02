@@ -33,6 +33,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
           session.user.role === "SUPERADMIN" ||
           (["OWNER", "ACCOUNTANT"].includes(session.user.role) && hasModuleAccess(session.user, "ACCOUNTS")),
         showTally: hasTallyAccess(session.user),
+        region: session.user.region ?? "IN",
+        currency: session.user.currency ?? "INR",
+        taxLabel: session.user.taxLabel ?? "GST",
         showAiAssistant: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_ASSISTANT") && hasAiFeatureAccess(session.user, "AI_TEXT"),
         showAiAutomation: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_AUTOMATION") && hasAiFeatureAccess(session.user, "AI_AUTOMATION"),
         showVoice: !isKarigar && session.user.aiEnabled && hasModuleAccess(session.user, "AI_VOICE") && hasAiFeatureAccess(session.user, "AI_VOICE_INPUT"),

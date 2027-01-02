@@ -78,6 +78,10 @@ model Company {
   vouchers            Voucher[]
   varianceTolerancePct Decimal @default(1.5000) @db.Decimal(8, 4)
   defaultGstPct       Decimal  @default(3.0000) @db.Decimal(8, 4)
+  region              String   @default("IN") // IN | AE
+  currency            String   @default("INR") // INR | AED
+  taxLabel            String   @default("GST") // GST | VAT
+  enableUaeCompliance Boolean  @default(false)
   maxDiscountWithoutApproval Decimal @default(5000.00) @db.Decimal(14, 2)
   maxReturnWithoutApproval   Decimal @default(10000.00) @db.Decimal(14, 2)
   rateLockAlertDaysBefore    Int     @default(3)
@@ -456,7 +460,11 @@ model SaleInvoice {
   grandTotal     Decimal  @db.Decimal(14, 2)
   paidAmount     Decimal  @db.Decimal(14, 2)
   balanceDue     Decimal  @default(0) @db.Decimal(14, 2)
-  paymentMode    String   // CASH, UPI, CARD, BANK_TRANSFER, SPLIT
+  paymentMode      String   // CASH, UPI, CARD, BANK_TRANSFER, SPLIT
+  customerIdType   String?  // EMIRATES_ID, PASSPORT, NATIONAL_ID (UAE AML KYC >= AED 55,000 cash)
+  customerIdNumber String?
+  taxFreeTagNo     String?  // Planet Tax Free tourist VAT refund reference
+  isReverseCharge  Boolean  @default(false) // UAE B2B Gold Reverse Charge Mechanism (RCM)
   paymentSplit   Json?
   notes          String?
   isDemo         Boolean  @default(false)

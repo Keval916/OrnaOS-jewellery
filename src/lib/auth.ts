@@ -31,6 +31,9 @@ declare module "next-auth" {
       enableManufacturing: boolean;
       aiEnabled: boolean;
       enableTally?: boolean;
+      region?: "IN" | "AE";
+      currency?: "INR" | "AED";
+      taxLabel?: string;
       licensedModules?: LicenseModule[];
       licensedAiFeatures?: LicenseAiFeature[];
       licenseStatus?: LicenseStatus;
@@ -228,6 +231,9 @@ export async function getActiveSession() {
         enableManufacturing: true,
         aiEnabled: true,
         enableTally: true,
+        region: true,
+        currency: true,
+        taxLabel: true,
         primaryColor: true,
         accentColor: true,
         tagline: true,
@@ -290,6 +296,9 @@ export async function getActiveSession() {
       enableManufacturing: company.enableManufacturing,
       aiEnabled: company.aiEnabled,
       enableTally: company.enableTally,
+      region: (company.region === "AE" ? "AE" : "IN") as "IN" | "AE",
+      currency: (company.currency === "AED" ? "AED" : "INR") as "INR" | "AED",
+      taxLabel: company.taxLabel || (company.region === "AE" ? "VAT" : "GST"),
       licensedModules: license.modules,
       licensedAiFeatures: license.aiFeatures,
       licenseStatus: license.status,

@@ -92,9 +92,16 @@ export async function GET(req: Request) {
         : Promise.resolve(0),
     ]);
 
-  // Deduplicate latest rate per purityLabel
+  // Deduplicate latest rate per purityLabel (hide Dubai-only 21K / DUBAI_* rates in India mode)
+  const isUaeCompany = company?.region === "AE";
   const latestRatesMap = new Map<string, { purityLabel: string; ratePerGram: string; metalType: string }>();
   for (const r of rates) {
+    if (!isUaeCompany && (r.purityLabel.includes("21K") || (r.notes || "").includes("DUBAI_"))) {
+      continue;
+    }
+    if (isUaeCompany && Number(r.ratePerGram) > 2000) {
+      continue;
+    }
     if (!latestRatesMap.has(r.purityLabel)) {
       latestRatesMap.set(r.purityLabel, {
         purityLabel: r.purityLabel,
@@ -209,6 +216,10 @@ export async function GET(req: Request) {
   return NextResponse.json({
     company: {
       name: company?.name ?? session.user.companyName,
+      region: company?.region === "AE" ? "AE" : "IN",
+      currency: company?.currency === "AED" ? "AED" : "INR",
+      taxLabel: company?.taxLabel || (company?.region === "AE" ? "VAT" : "GST"),
+      defaultTaxPct: Number(company?.defaultGstPct ?? (company?.region === "AE" ? 5 : 3)),
       enableShowroom: canUseShowroom,
       enableManufacturing: canUseManufacturing,
       canUseCadDesign:

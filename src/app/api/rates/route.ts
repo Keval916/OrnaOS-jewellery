@@ -20,7 +20,17 @@ export async function GET(req: Request) {
   // Automatically check & persist changed live bullion rates — zero manual sync required!
   const auto = await getOrAutoRefreshLiveRates(session.user.companyId, force);
   const history = await prisma.metalRate.findMany({
-    where: { companyId: session.user.companyId },
+    where: {
+      companyId: session.user.companyId,
+      ...(auto.region === "IN"
+        ? {
+            NOT: [
+              { purityLabel: { contains: "21K" } },
+              { notes: { contains: "DUBAI_" } },
+            ],
+          }
+        : {}),
+    },
     orderBy: { effectiveAt: "desc" },
     take: 50,
   });
@@ -30,6 +40,10 @@ export async function GET(req: Request) {
     ratesMap: auto.ratesMap,
     autoUpdated: auto.updated,
     source: auto.source,
+    region: auto.region,
+    currency: auto.currency,
+    taxLabel: auto.taxLabel,
+    defaultTaxPct: auto.defaultTaxPct,
     history,
   });
 }
@@ -77,7 +91,7 @@ export async function POST(req: Request) {
     action: "UPDATE_METAL_RATE",
     entityType: "MetalRate",
     entityId: created.id,
-    summary: `Set ${created.purityLabel} rate to INR ${created.ratePerGram}/g`,
+    summary: `Set ${created.purityLabel} rate to ${session.user.currency || "INR"} ${created.ratePerGram}/g`,
   });
 
   return NextResponse.json({ rate: created });

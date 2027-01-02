@@ -15,10 +15,13 @@ interface LiveAhmedabadData {
   fetchedAt: string;
   gold24kPerGram: number | null;
   gold22kPerGram: number | null;
+  gold21kPerGram?: number | null;
   gold18kPerGram: number | null;
   gold14kPerGram: number | null;
   silverPerGram: number | null;
   xauUsdSpot: number | null;
+  region?: "IN" | "AE";
+  currency?: "INR" | "AED";
   error?: string;
 }
 
@@ -39,6 +42,11 @@ export default function RatesPage() {
   const [liveFeed, setLiveFeed] = useState<LiveAhmedabadData | null>(null);
   const [syncingLive, setSyncingLive] = useState(false);
   const [syncMsg, setSyncMsg] = useState("");
+  const [region, setRegion] = useState<"IN" | "AE">("IN");
+  const [defaultTaxPct, setDefaultTaxPct] = useState(3);
+  const isUae = region === "AE";
+  const curPrefix = isUae ? "AED " : "₹";
+  const taxLabel = isUae ? "VAT" : "GST";
   const [form, setForm] = useState({
     metalType: "GOLD" as "GOLD" | "SILVER" | "PLATINUM",
     purityLabel: "22K (916)",
@@ -55,6 +63,8 @@ export default function RatesPage() {
       const data = await res.json();
       setLatest(data.latest || []);
       setHistory(data.history || []);
+      if (data.region === "AE" || data.region === "IN") setRegion(data.region);
+      if (typeof data.defaultTaxPct === "number") setDefaultTaxPct(data.defaultTaxPct);
     }
   }
 
@@ -79,7 +89,9 @@ export default function RatesPage() {
       const data = await r.json();
       if (r.ok) {
         setLiveFeed(data.live);
-        setSyncMsg(`Applied ${data.appliedCount} Ahmedabad live rate(s) to store pricing!`);
+        setSyncMsg(
+          `Applied ${data.appliedCount} ${data.live?.region === "AE" ? "Dubai (AED)" : "Ahmedabad (INR)"} live rate(s) to store pricing!`
+        );
         await load();
       } else {
         setSyncMsg(data.error || "Failed to apply live rates");
@@ -92,6 +104,17 @@ export default function RatesPage() {
   useEffect(() => {
     void load();
     void fetchAhmedabadPreview();
+    const onRates = () => {
+      void load();
+      void fetchAhmedabadPreview();
+    };
+    window.addEventListener("ornaos:rates-updated", onRates);
+    const timer = window.setInterval(onRates, 60_000);
+    return () => {
+      window.removeEventListener("ornaos:rates-updated", onRates);
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function saveRate(e: React.FormEvent) {
@@ -119,10 +142,11 @@ export default function RatesPage() {
         : latest.find((r) => r.purityLabel === "24K (999)")?.ratePerGram ?? 7850
     );
     const derived = [
-      { purityLabel: "24K (999)", ratePerGram: r24 },
-      { purityLabel: "22K (916)", ratePerGram: Math.round((r24 * 91.6) / 99.9) },
-      { purityLabel: "18K (750)", ratePerGram: Math.round((r24 * 75.0) / 99.9) },
-      { purityLabel: "14K (585)", ratePerGram: Math.round((r24 * 58.5) / 99.9) },
+      { purityLabel: "24K (999)", ratePerGram: Number(r24.toFixed(2)) },
+      { purityLabel: "22K (916)", ratePerGram: Number(((r24 * 91.6) / 99.9).toFixed(2)) },
+      ...(isUae ? [{ purityLabel: "21K (875)", ratePerGram: Number(((r24 * 87.5) / 99.9).toFixed(2)) }] : []),
+      { purityLabel: "18K (750)", ratePerGram: Number(((r24 * 75.0) / 99.9).toFixed(2)) },
+      { purityLabel: "14K (585)", ratePerGram: Number(((r24 * 58.5) / 99.9).toFixed(2)) },
     ];
     for (const d of derived) {
       await fetch("/api/rates", {
@@ -132,7 +156,7 @@ export default function RatesPage() {
           metalType: "GOLD",
           purityLabel: d.purityLabel,
           ratePerGram: d.ratePerGram,
-          notes: `Synced from 24K rate ₹${r24}/g`,
+          notes: `Synced from 24K rate ${curPrefix}${r24}/g`,
         }),
       });
     }
@@ -146,7 +170,7 @@ export default function RatesPage() {
     makingChargeType: "PER_GRAM",
     makingChargeVal: simMaking,
     stoneCharges: simStone,
-    gstPct: 3,
+    gstPct: defaultTaxPct,
   });
 
   return (
@@ -154,10 +178,14 @@ export default function RatesPage() {
       <div>
         <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
           <TrendingUp className="h-5 w-5 text-[#C9A35C]" />
-          Gold &amp; Silver Rate Management (Ahmedabad Live Sync)
+          {isUae
+            ? "Gold & Silver Rate Management (Dubai Live AED Sync)"
+            : "Gold & Silver Rate Management (Ahmedabad Live Sync)"}
         </h1>
         <p className="text-xs text-slate-500">
-          Fetch live Ahmedabad bullion rates or maintain store rates manually. All POS, Catalogue, Old Gold &amp; Manufacturing calculations update immediately.
+          {isUae
+            ? "Live Dubai bullion AED/g rates (24K, 22K, 21K, 18K, 14K, Silver 999). All POS, Catalogue, Old Gold & Manufacturing calculations update in AED with 5% VAT."
+            : "Fetch live Ahmedabad bullion rates or maintain store rates manually. All POS, Catalogue, Old Gold & Manufacturing calculations update immediately."}
         </p>
       </div>
 
@@ -166,7 +194,9 @@ export default function RatesPage() {
         <CardContent className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="gold">Ahmedabad Live Bullion Reference</Badge>
+              <Badge variant="gold">
+                {isUae ? "Dubai Live Bullion Reference (AED/g)" : "Ahmedabad Live Bullion Reference"}
+              </Badge>
               {liveFeed?.ok ? (
                 <Badge variant="success">
                   <span className="relative flex h-2 w-2 shrink-0">
@@ -184,19 +214,27 @@ export default function RatesPage() {
             </div>
             {liveFeed?.ok ? (
               <p className="text-slate-700 tabular-nums text-[12.5px]">
-                24K: <b className="text-slate-900">₹{liveFeed.gold24kPerGram?.toLocaleString("en-IN")}/g</b> • 22K:{" "}
-                <b className="text-slate-900">₹{liveFeed.gold22kPerGram?.toLocaleString("en-IN")}/g</b> • 18K:{" "}
-                <b className="text-slate-900">₹{liveFeed.gold18kPerGram?.toLocaleString("en-IN")}/g</b>
+                24K: <b className="text-slate-900">{curPrefix}{liveFeed.gold24kPerGram?.toLocaleString(isUae ? "en-AE" : "en-IN")}/g</b> • 22K:{" "}
+                <b className="text-slate-900">{curPrefix}{liveFeed.gold22kPerGram?.toLocaleString(isUae ? "en-AE" : "en-IN")}/g</b>
+                {isUae && liveFeed.gold21kPerGram ? (
+                  <>
+                    {" "}
+                    • <span className="text-[#967332] font-semibold">21K (875):</span>{" "}
+                    <b className="text-[#967332]">{curPrefix}{liveFeed.gold21kPerGram.toLocaleString("en-AE")}/g</b>
+                  </>
+                ) : null}{" "}
+                • 18K:{" "}
+                <b className="text-slate-900">{curPrefix}{liveFeed.gold18kPerGram?.toLocaleString(isUae ? "en-AE" : "en-IN")}/g</b>
                 {liveFeed.silverPerGram ? (
                   <>
                     {" "}
-                    • Silver 999: <b className="text-slate-900">₹{liveFeed.silverPerGram}/g</b>
+                    • Silver 999: <b className="text-slate-900">{curPrefix}{liveFeed.silverPerGram}/g</b>
                   </>
                 ) : null}{" "}
                 <span className="text-[11px] text-slate-400">({liveFeed.source})</span>
               </p>
             ) : (
-              <p className="text-slate-500">{syncMsg || "Click Fetch Live to check Ahmedabad market rates."}</p>
+              <p className="text-slate-500">{syncMsg || `Click Refresh Live to check ${isUae ? "Dubai (AED)" : "Ahmedabad"} market rates.`}</p>
             )}
             {syncMsg && liveFeed?.ok && <p className="text-emerald-700 font-medium">{syncMsg}</p>}
           </div>
@@ -205,7 +243,7 @@ export default function RatesPage() {
               <RefreshCw className={`h-3.5 w-3.5 ${syncingLive ? "animate-spin" : ""}`} /> Refresh Live
             </Button>
             <Button size="sm" variant="gold" onClick={applyAhmedabadLive} disabled={syncingLive}>
-              Apply Ahmedabad Live Rates to Store
+              {isUae ? "Apply Dubai Live Rates (AED)" : "Apply Ahmedabad Live Rates to Store"}
             </Button>
           </div>
         </CardContent>
@@ -213,7 +251,9 @@ export default function RatesPage() {
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
         {(() => {
-          const orderedLabels = ["24K (999)", "22K (916)", "18K (750)", "14K (585)", "Silver 999"];
+          const orderedLabels = isUae
+            ? ["24K (999)", "22K (916)", "21K (875)", "18K (750)", "14K (585)", "Silver 999"]
+            : ["24K (999)", "22K (916)", "18K (750)", "14K (585)", "Silver 999"];
           const mapByLabel = new Map<string, RateRow>();
           for (const item of latest) mapByLabel.set(item.purityLabel, item);
 
@@ -255,12 +295,12 @@ export default function RatesPage() {
                     <Badge variant={isSilver ? "secondary" : "gold"}>{r.purityLabel}</Badge>
                   </div>
                   <p className="mt-3 text-2xl font-extrabold text-slate-900 tabular-nums tracking-tight">
-                    ₹{val.toLocaleString("en-IN")}
+                    {curPrefix}{val.toLocaleString(isUae ? "en-AE" : "en-IN", isUae ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : undefined)}
                   </p>
                   <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
                     <span>per gram</span>
                     <span className="font-semibold text-slate-600 tabular-nums">
-                      10g: ₹{(val * 10).toLocaleString("en-IN")}
+                      10g: {curPrefix}{(val * 10).toLocaleString(isUae ? "en-AE" : "en-IN", isUae ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : undefined)}
                     </span>
                   </div>
                 </CardContent>
@@ -298,7 +338,10 @@ export default function RatesPage() {
                     onChange={(e) => setForm({ ...form, purityLabel: e.target.value })}
                     className="h-9.5 w-full rounded-xl border border-slate-200/90 bg-white px-3 text-sm text-slate-900"
                   >
-                    {["24K (999)", "22K (916)", "18K (750)", "14K (585)", "Silver 999", "Silver 925"].map((p) => (
+                    {(isUae
+                      ? ["24K (999)", "22K (916)", "21K (875)", "18K (750)", "14K (585)", "Silver 999", "Silver 925"]
+                      : ["24K (999)", "22K (916)", "18K (750)", "14K (585)", "Silver 999", "Silver 925"]
+                    ).map((p) => (
                       <option key={p} value={p}>
                         {p}
                       </option>
@@ -308,7 +351,7 @@ export default function RatesPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-medium text-slate-600 mb-1">Rate per Gram (₹)</label>
+                  <label className="block font-medium text-slate-600 mb-1">Rate per Gram ({isUae ? "AED" : "₹"})</label>
                   <Input
                     type="number"
                     step="0.01"
@@ -354,32 +397,32 @@ export default function RatesPage() {
                 <Input type="number" step="0.001" className="tabular-nums" value={simWeight} onChange={(e) => setSimWeight(e.target.value)} />
               </div>
               <div>
-                <label className="block font-medium text-slate-600 mb-1">Making (₹/g)</label>
+                <label className="block font-medium text-slate-600 mb-1">Making ({isUae ? "AED" : "₹"}/g)</label>
                 <Input type="number" className="tabular-nums" value={simMaking} onChange={(e) => setSimMaking(e.target.value)} />
               </div>
               <div>
-                <label className="block font-medium text-slate-600 mb-1">Stone (₹)</label>
+                <label className="block font-medium text-slate-600 mb-1">Stone ({isUae ? "AED" : "₹"})</label>
                 <Input type="number" className="tabular-nums" value={simStone} onChange={(e) => setSimStone(e.target.value)} />
               </div>
             </div>
             <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white tabular-nums">
               <div className="divide-y divide-slate-100">
                 <div className="flex justify-between px-3.5 py-2.5 text-slate-700">
-                  <span>Metal Value ({form.purityLabel} @ ₹{Number(activeRate).toLocaleString("en-IN")}/g)</span>
-                  <span className="font-semibold text-slate-900">₹{Number(sim.metalValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span>Metal Value ({form.purityLabel} @ {curPrefix}{Number(activeRate).toLocaleString(isUae ? "en-AE" : "en-IN")}/g)</span>
+                  <span className="font-semibold text-slate-900">{curPrefix}{Number(sim.metalValue).toLocaleString(isUae ? "en-AE" : "en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
                 <div className="flex justify-between px-3.5 py-2.5 text-slate-700">
                   <span>Making + Stone</span>
-                  <span className="font-semibold text-slate-900">₹{(Number(sim.makingCharge) + Number(sim.stoneCharge)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span className="font-semibold text-slate-900">{curPrefix}{(Number(sim.makingCharge) + Number(sim.stoneCharge)).toLocaleString(isUae ? "en-AE" : "en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
                 <div className="flex justify-between px-3.5 py-2.5 text-slate-700">
-                  <span>GST (3%)</span>
-                  <span className="font-semibold text-slate-900">₹{Number(sim.gstAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span>{taxLabel} ({defaultTaxPct}%)</span>
+                  <span className="font-semibold text-slate-900">{curPrefix}{Number(sim.gstAmount).toLocaleString(isUae ? "en-AE" : "en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
               </div>
               <div className="flex justify-between items-center px-3.5 py-3 bg-indigo-50/75 border-t border-indigo-200/70 font-bold text-[#4338CA] text-sm">
                 <span>Estimated Total</span>
-                <span>₹{Number(sim.totalAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                <span>{curPrefix}{Number(sim.totalAmount).toLocaleString(isUae ? "en-AE" : "en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
             </div>
           </CardContent>
@@ -397,7 +440,7 @@ export default function RatesPage() {
                 <tr>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Effective At</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Metal / Purity</th>
-                  <th className="px-4 py-3 font-semibold text-right whitespace-nowrap">Rate (₹/g)</th>
+                  <th className="px-4 py-3 font-semibold text-right whitespace-nowrap">Rate ({isUae ? "AED" : "₹"}/g)</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Recorded By</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Notes</th>
                 </tr>
@@ -405,9 +448,9 @@ export default function RatesPage() {
               <tbody className="divide-y divide-slate-100 bg-white">
                 {history.map((h) => (
                   <tr key={h.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="px-4 py-3 text-slate-500 whitespace-nowrap tabular-nums">{new Date(h.effectiveAt).toLocaleString("en-IN")}</td>
+                    <td className="px-4 py-3 text-slate-500 whitespace-nowrap tabular-nums">{new Date(h.effectiveAt).toLocaleString(isUae ? "en-AE" : "en-IN")}</td>
                     <td className="px-4 py-3 whitespace-nowrap"><Badge variant="gold">{h.purityLabel}</Badge></td>
-                    <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">₹{Number(h.ratePerGram).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">{curPrefix}{Number(h.ratePerGram).toLocaleString(isUae ? "en-AE" : "en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     <td className="px-4 py-3 text-slate-700 whitespace-nowrap">{h.recordedBy}</td>
                     <td className="px-4 py-3 text-slate-500 min-w-[220px]">{h.notes || "—"}</td>
                   </tr>
