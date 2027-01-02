@@ -15,8 +15,8 @@ import { writeAuditLog } from "@/lib/ledger";
 export async function GET() {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
-    return NextResponse.json({ error: "OrnaBooks requires Owner, Manager, or Accountant role" }, { status: 403 });
+  if (!["SUPERADMIN", "OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+    return NextResponse.json({ error: "OrnaBooks requires Superadmin, Owner, Manager, or Accountant role" }, { status: 403 });
   }
   if (!hasModuleAccess(session.user, "ACCOUNTS")) {
     return NextResponse.json({ error: "Accounts module is not licensed" }, { status: 403 });
@@ -203,7 +203,7 @@ const actionSchema = z.discriminatedUnion("action", [
 export async function POST(req: Request) {
   const session = await getActiveSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!["OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
+  if (!["SUPERADMIN", "OWNER", "MANAGER", "ACCOUNTANT"].includes(session.user.role)) {
     return NextResponse.json({ error: "Unauthorized role" }, { status: 403 });
   }
   if (!hasModuleAccess(session.user, "ACCOUNTS")) {

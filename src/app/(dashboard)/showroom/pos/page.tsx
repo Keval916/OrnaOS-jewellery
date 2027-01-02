@@ -254,7 +254,7 @@ export default function PosBillingPage() {
     const lineGst = D(calc.gstAmount).mul(line.qty);
     subtotal = subtotal.plus(lineSub);
     totalGst = totalGst.plus(lineGst);
-    return { ...line, calc, lineSub: lineSub.toFixed(2) };
+    return { ...line, calc, effectiveRate, lineSub: lineSub.toFixed(2) };
   });
 
   const rate24k = ratesMap["24K (999)"] ?? 7850;
@@ -561,8 +561,8 @@ export default function PosBillingPage() {
                     <div className="min-w-0">
                       <p className="font-medium text-slate-900 truncate">{line.product.name}</p>
                       <p className="text-[11px] text-slate-500 tabular-nums">
-                        {line.product.code} • {Number(line.product.netWeightG).toFixed(3)}g × ₹{line.ratePerGram}/g + Making ₹
-                        {line.calc.makingCharge}
+                        {line.product.code} • {Number(line.product.netWeightG).toFixed(3)}g × ₹{line.effectiveRate.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/g + Making ₹
+                        {Number(line.calc.makingCharge).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -662,7 +662,7 @@ export default function PosBillingPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Taxable Subtotal</span>
-                  <span>₹{subtotal.toFixed(2)}</span>
+                  <span>₹{subtotal.toNumber().toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
                 <div className="flex justify-between">
                   {taxLabel === "VAT" ? (
@@ -673,7 +673,7 @@ export default function PosBillingPage() {
                   ) : (
                     <>
                       <span className="text-slate-500">CGST ({(effectiveGstPct / 2).toFixed(1)}%) + SGST ({(effectiveGstPct / 2).toFixed(1)}%)</span>
-                      <span>₹{cgstHalf.toFixed(2)} + ₹{sgstHalf.toFixed(2)}</span>
+                      <span>₹{cgstHalf.toNumber().toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} + ₹{sgstHalf.toNumber().toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                     </>
                   )}
                 </div>
