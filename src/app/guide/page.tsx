@@ -1049,6 +1049,158 @@ export default function OrnaOSPublicGuidePage() {
               </table>
             </div>
           </div>
+
+          {/* Menu-by-Menu & Tab-by-Tab Exact Calculation Breakdown */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Menu-by-Menu &amp; Tab-by-Tab Calculation Guide (દરેક મેનુનું Step-by-Step કેલ્ક્યુલેશન)</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Every single formula below matches the exact production TypeScript / Decimal.js engine used across OrnaOS.
+              </p>
+            </div>
+
+            {[
+              {
+                section: "CORE MODULES",
+                color: "border-indigo-200 bg-indigo-50/40",
+                items: [
+                  {
+                    menu: "Dashboard (/)",
+                    formula: "Today's Sales = Σ(grandTotal where soldAt ≥ 00:00) • Active Job Cards = count(currentStage ≠ COMPLETED) • Karigar Fine Gold = Σ(Karigar.goldBalanceFineG) • Exposure (₹) = Fine Gold × Live 24K Rate/g",
+                    example: "Example: 51 active jobs, 1180.9236 g fine × ₹12,600/g = ₹1,48,79,637.36 exposure.",
+                  },
+                  {
+                    menu: "Gold & Silver Rates (/rates)",
+                    formula: "22K = 24K × 0.916 • 18K = 24K × 0.750 • 14K = 24K × 0.585 • All Showroom & Workshop pages pull the latest rate automatically.",
+                    example: "Example: If 24K = ₹12,600/g → 22K ≈ ₹11,542/g, 18K ≈ ₹9,450/g, 14K ≈ ₹7,371/g.",
+                  },
+                  {
+                    menu: "SmartWeigh (/smartweigh)",
+                    formula: "Net Metal (g) = Stable Scale Gross (g) − Tare (g) − Stone Weight (g) • Fine (g) = Net Metal × Purity % ÷ 100",
+                    example: "Example: 12.500 g gross − 0.400 g stone = 12.100 g net @ 91.6% = 11.0836 g fine.",
+                  },
+                  {
+                    menu: "Movement Control (/movement-control)",
+                    formula: "Clean Close = READY only when Open Obligations = 0 AND Untracked Active SKUs = 0 • Every SKU created auto-logs an OPENING MovementEvent.",
+                    example: "Example: Moving a piece Vault → Tray → Counter creates and closes custody obligations atomically.",
+                  },
+                  {
+                    menu: "Gold Intelligence (/gold-intelligence)",
+                    formula: "Net Fine Balance (per scope) = Σ(IN fine) − Σ(OUT fine) • Negative balance = SHORTAGE (red) • Showroom-only Owners see ONLY Showroom Stock & Old Gold.",
+                    example: "Example: IN 1.547 g − OUT 0.000 g = +1.5470 g fine (OK). IN 0.000 g − OUT 100.902 g = -100.9020 g (SHORTAGE).",
+                  },
+                ],
+              },
+              {
+                section: "SHOWROOM MODULES",
+                color: "border-amber-200 bg-amber-50/40",
+                items: [
+                  {
+                    menu: "Customers, Suppliers & Payments (/showroom/parties)",
+                    formula: "Customer Payment (IN): balanceDue = balanceDue − amount • Supplier Payment (OUT): balancePayable = balancePayable − amount • Custom Price Rules preview uses live rate ± rateAdjustmentPerGram, makingDiscountPct, makingOverride, wastageOverridePct & gstOverridePct.",
+                    example: "Example: 10g 22K @ ₹11,550 (−₹100/g = ₹11,450), Wastage 5% (10.5g × ₹11,450 = ₹1,20,225) + Making ₹500/g (−20% = ₹4,000) + 3% GST (₹3,726.75) = ₹1,27,951.75.",
+                  },
+                  {
+                    menu: "Product Catalogue (/showroom/catalogue) & Fast POS (/showroom/pos)",
+                    formula: "Effective Wt = Net Wt × (1 + Wastage% ÷ 100) • Metal = Effective Wt × Rate/g • Making = PER_GRAM | FIXED | PERCENTAGE • Taxable = Metal + Making + Stone • CGST = Taxable × 1.5%, SGST = Taxable × 1.5% • Total = Taxable + CGST + SGST.",
+                    example: "Example: 8g 22K @ ₹11,670 (₹93,360) + Making ₹500/g (₹4,000) + 3% GST (₹2,920.80) = ₹1,00,280.80.",
+                  },
+                  {
+                    menu: "Purchases & OCR (/showroom/purchases)",
+                    formula: "Total = (Net Wt × Live Rate/g × Qty) + Making Charge + GST • Default rate auto-fills from live 22K rate.",
+                    example: "Example: 10g × ₹11,550 + ₹2,500 making = ₹1,18,000.00 (plus GST if entered).",
+                  },
+                  {
+                    menu: "Sales & Returns (/showroom/sales)",
+                    formula: "Balance Due = Grand Total − Paid Amount • Return adjusts refundAmount & optional restock • WhatsApp invoice link uses exact 2-decimal INR.",
+                    example: "Example: Grand Total ₹1,45,477.20 − Paid ₹0.00 = Due ₹1,45,477.20.",
+                  },
+                  {
+                    menu: "Old Gold & Repairs (/showroom/exchange-repairs)",
+                    formula: "Old Gold: Net Purity % = Melted Purity % − Deduction % (0–100 strictly enforced) • Fine = Gross × Net Purity% ÷ 100 • Credit = Fine × Live 24K Rate/g • Custom Order Estimate = targetWeightG × qty × Live Rate/g.",
+                    example: "Example: 10g old gold, 91.6% purity − 2% deduction = 89.6% → 8.9600 g fine × ₹12,600 = ₹1,12,896.00 credit.",
+                  },
+                  {
+                    menu: "Schemes, Rate Lock, Memos & Vault (/showroom/schemes)",
+                    formula: "11+1 Scheme: Total Paid = Monthly × Paid Months • Remaining = (Monthly × Duration) − Total Paid • Bonus = Monthly × Bonus Months • Maturity = (Monthly × Duration) + Bonus • Rate Lock: Total = Weight × Locked Rate, Due = Total − Advance.",
+                    example: "Example: ₹20,000 × 11 months = ₹2,20,000 + ₹20,000 bonus = ₹2,40,000.00 Maturity.",
+                  },
+                  {
+                    menu: "Stone Store (/showroom/stone-store & /stones)",
+                    formula: "Avg Cost/Carat = Total Inventory Cost (₹) ÷ Total Carats (ct).",
+                    example: "Example: ₹9,75,000 ÷ 31.5000 ct = ₹30,952.38/ct.",
+                  },
+                  {
+                    menu: "Showroom Reports (/showroom/reports) & Enterprise (/enterprise)",
+                    formula: "Total Billing = Σ(SaleInvoice.grandTotal) • Total GST = Σ(SaleInvoice.gstAmount) • Commission = Achieved × % + Flat + Bonus (if target met).",
+                    example: "Example: 71 bills = ₹1,12,40,061.49 total billing, GST ₹3,27,380.49 (CGST ₹1,63,690.25 + SGST ₹1,63,690.24).",
+                  },
+                ],
+              },
+              {
+                section: "MANUFACTURING & WORKSHOP MODULES",
+                color: "border-emerald-200 bg-emerald-50/40",
+                items: [
+                  {
+                    menu: "Karigars & Metal Ledger (/manufacturing/karigars)",
+                    formula: "ALL-time Fine Totals: Gold Issued = Σ(IN fine) • Returned = Σ(OUT fine, non-scrap) • Scrap = Σ(SCRAP fine) • Expected Pending = Issued − Returned − Scrap • Diff = Cached Balance − Expected Pending • Strict rule: OUT cannot exceed Pending Balance (400 Error if negative).",
+                    example: "Example: 0.990 g entered @ 22K (91.6%) = 0.9068 g fine. To clear 0.990 g fine completely, pick 24K (999) or enter 1.081 g @ 22K.",
+                  },
+                  {
+                    menu: "Job Cards (/manufacturing/job-cards) & Kanban (/manufacturing/board)",
+                    formula: "Pending (g) = Issued − Returned Ready − Scrap • Loss % = (Issued − Returned − Scrap) ÷ Issued × 100 • Alert when Loss % > Tolerance % • Default 6 stages auto-loaded.",
+                    example: "Example: Issued 10.000 g, Returned 9.700 g, Scrap 0.200 g → Loss 0.100 g (1.00%).",
+                  },
+                  {
+                    menu: "Raw Materials Vault (/manufacturing/raw-materials)",
+                    formula: "GRAM items: Live Value = Stock Qty × Live Metal Rate/g • PIECE / CARAT items: Stock Value = Stock Qty × avgCostPerUnit (never multiplied by 22K rate).",
+                    example: "Example: RM-FIND-CLSP (120 PIECE × ₹1,450) = ₹1,74,000.00 • RM-22K-GRAIN (480 g × ₹11,550) = ₹55,44,000.00.",
+                  },
+                  {
+                    menu: "Gold Reconciliation & Profit Simulator (/manufacturing/intelligence)",
+                    formula: "Total Exposure = Pending Fine Gold × Live 24K Rate/g • Simulator: Net Wt × Purity% = Fine • Expected Loss = Fine × Wastage% • Recovery = Loss × Recovery% • Total Cost = Metal + Loss − Recovery + Labour + Stone + Misc • Margin % = (Revenue − Cost) ÷ Revenue × 100.",
+                    example: "Example: 48g @ 91.6% = 43.968 g fine; 2% loss = 0.8794 g; 50% recovery = 0.4397 g.",
+                  },
+                ],
+              },
+              {
+                section: "ADMINISTRATION, ACCOUNTING & BI",
+                color: "border-slate-200 bg-slate-50/70",
+                items: [
+                  {
+                    menu: "OrnaBooks (/ornabooks)",
+                    formula: "Double-Entry Accounting: Every approved voucher posts equal Debit (Dr) = Credit (Cr) • Trial Balance Diff = |Total Dr − Total Cr| • Balanced when Diff = ₹0.00.",
+                    example: "Example: Output GST (POS) vs Input GST (Purchases) reconciled directly in the closing checklist.",
+                  },
+                  {
+                    menu: "Accounts (/accounts)",
+                    formula: "Net Contribution = Sales Revenue − Purchases − Shop Expenses • To Collect = Σ(Customer.balanceDue) • To Pay = Σ(Supplier.balancePayable).",
+                    example: "Example: GST Collected split evenly as CGST (50%) + SGST (50%).",
+                  },
+                  {
+                    menu: "Profit Leakage (/bi/profit-leakage) & BI Suite (/bi/suite)",
+                    formula: "Compares expected selling price (at historical rate + making) vs actual invoice total, flagging unapproved discounts, negative margins & dead-stock ageing buckets (0–30, 31–60, 61–90, 91–180, 181–365, >365 days).",
+                    example: "Example: Uses exact live DB invoices, job cards, repairs & inventory age.",
+                  },
+                ],
+              },
+            ].map((group) => (
+              <div key={group.section} className="space-y-2.5">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{group.section}</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {group.items.map((item) => (
+                    <div key={item.menu} className={`rounded-xl border p-3.5 space-y-1.5 text-xs ${group.color}`}>
+                      <p className="font-bold text-slate-900">{item.menu}</p>
+                      <p className="font-mono text-[10.5px] leading-relaxed text-slate-700 bg-white/80 border border-slate-200/70 rounded-lg px-2.5 py-1.5">
+                        {item.formula}
+                      </p>
+                      <p className="text-[11px] text-slate-600">{item.example}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
           </div>
         )}
       </main>
