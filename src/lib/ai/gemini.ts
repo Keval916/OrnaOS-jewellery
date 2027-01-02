@@ -232,10 +232,6 @@ export async function geminiSynthesizeSpeech(
   const matchedVoice = ALLOWED_GEMINI_VOICES.find((v) => v.toLowerCase() === normalizedReq);
   const voiceToUse = matchedVoice || (ALLOWED_GEMINI_VOICES.find((v) => v.toLowerCase() === defaultVoice.toLowerCase()) ?? "Aoede");
 
-  const modelsToTry = Array.from(
-    new Set([ttsModel, "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"])
-  );
-
   // Normalize mixed English jewellery terms & units for pure, natural Gujarati pronunciation
   const isGujarati = /[\u0A80-\u0AFF]/.test(text);
   const spokenText = isGujarati
@@ -282,10 +278,13 @@ export async function geminiSynthesizeSpeech(
       ? "Native Hindi speaker from India. Warm, clear, natural, polite conversational tone with authentic Indian Hindi pronunciation and intonation."
       : "Warm, clear, natural, polite Indian English conversational tone.";
 
-  let lastError = "TTS failed";
+  // Use ONLY latest Gemini 3.8 TTS models (old garbled preview models removed completely)
+  let lastError = "Gemini 3.8 TTS unavailable";
 
-  // 1. Primary: Official Gemini 3.8 Flash-Lite TTS (fast, high quota) then Flash TTS via v1beta/interactions
-  const interactionsModels = Array.from(new Set(["gemini-3.8-flash-lite-tts", ttsModel, "gemini-3.8-flash-tts"]));
+  // Official Gemini 3.8 Flash-Lite TTS (fast) then Flash TTS via v1beta/interactions
+  const interactionsModels = Array.from(new Set(["gemini-3.8-flash-lite-tts", ttsModel, "gemini-3.8-flash-tts"])).filter(
+    (m) => m.includes("3.8")
+  );
   for (const model of interactionsModels) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -325,7 +324,11 @@ export async function geminiSynthesizeSpeech(
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => "");
-        lastError = `${model} interactions HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 120)}` : ""}`;
+        if (res.status === 429) {
+          lastError = `Google AI Studio Free Tier daily limit reached on ${model} (10 req/day). Enable billing at aistudio.google.com/rate-limit for unlimited pure Gujarati voice.`;
+        } else {
+          lastError = `${model} HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 120)}` : ""}`;
+        }
         continue;
       }
 
@@ -365,64 +368,7 @@ export async function geminiSynthesizeSpeech(
     }
   }
 
-  // 2. Fallback: Classic generateContent endpoint (older preview TTS models only accept prebuilt voice names)
-  const classicVoice = voiceToUse.startsWith("gu-in-") ? "Aoede" : voiceToUse;
-  const ttsPrompt = spokenText;
-  for (const model of modelsToTry) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${GEMINI_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: ttsPrompt }] }],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: classicVoice },
-              },
-            },
-          },
-        }),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        lastError = `${model} HTTP ${res.status}`;
-        continue;
-      }
-
-      const json = (await res.json()) as {
-        candidates?: Array<{
-          content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> };
-        }>;
-      };
-      const inline = json.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inline?.data) {
-        lastError = `${model} returned no audio`;
-        continue;
-      }
-
-      const rawBuf = Buffer.from(inline.data, "base64");
-      const sampleRate = parseSampleRateFromMime(inline.mimeType);
-      const wavBuf = wrapPcmAsWav(rawBuf, sampleRate, 1, 16);
-
-      return {
-        ok: true,
-        audioBuffer: wavBuf,
-        mimeType: "audio/wav",
-        modelUsed: model,
-        voiceUsed: voiceToUse,
-      };
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : `${model} error`;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
+  // Old garbled generateContent preview models intentionally removed.
   return { ok: false, error: lastError };
 }
 

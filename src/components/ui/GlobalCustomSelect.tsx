@@ -168,7 +168,9 @@ export function GlobalCustomSelect() {
         width,
         maxHeight: menu.maxHeight,
         zIndex: 9999,
+        pointerEvents: "auto",
       }}
+      onPointerDown={(e) => e.stopPropagation()}
       className="overflow-y-auto rounded-xl border border-slate-200/90 bg-white p-1.5 shadow-[0_12px_36px_rgba(15,23,42,0.14),0_2px_6px_rgba(15,23,42,0.06)] animate-soft-in"
     >
       {menu.options.map((opt, idx) => {
@@ -181,11 +183,18 @@ export function GlobalCustomSelect() {
             aria-selected={opt.selected}
             disabled={opt.disabled}
             onMouseEnter={() => setActiveIndex(idx)}
-            onClick={() => {
+            onMouseDown={(e) => {
+              // Handle selection on mousedown so Radix Dialog outside-click / blur never swallows the click
               if (opt.disabled) return;
+              e.preventDefault();
+              e.stopPropagation();
               setNativeSelectValue(menu.el, opt.value);
               setMenu(null);
               menu.el.focus();
+            }}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
             }}
             className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
               opt.selected
