@@ -222,7 +222,8 @@ export async function geminiTranscribeAudio(
 export async function geminiSynthesizeSpeech(
   text: string,
   requestedVoice?: string,
-  timeoutMs = 20000
+  timeoutMs = 20000,
+  preferredLangCode?: "gu-IN" | "hi-IN" | "en-IN"
 ): Promise<{ ok: boolean; audioBuffer?: Buffer; mimeType?: string; modelUsed?: string; voiceUsed?: string; error?: string }> {
   const { apiKey, ttsModel, voiceName: defaultVoice } = getGeminiConfig();
   if (!apiKey) return { ok: false, error: "GEMINI_API_KEY not configured" };
@@ -269,14 +270,21 @@ export async function geminiSynthesizeSpeech(
     : text;
 
   const isHindi = !isGujarati && /[\u0900-\u097F]/.test(text);
-  const speechLangCode = isGujarati ? "gu-IN" : isHindi ? "hi-IN" : "en-IN";
-  // Always honor the EXACT voice chosen by the user (male or female — never silently override!)
-  const interactionsVoice = voiceToUse;
-  const styleInstruction = isGujarati
-    ? "Native Gujarati speaker from Gujarat, India. Warm, clear, natural, polite conversational tone with pure authentic Gujarati pronunciation, rhythm, and intonation."
-    : isHindi
-      ? "Native Hindi speaker from India. Warm, clear, natural, polite conversational tone with authentic Indian Hindi pronunciation and intonation."
-      : "Warm, clear, natural, polite Indian English conversational tone.";
+  const speechLangCode = preferredLangCode || (isGujarati ? "gu-IN" : isHindi ? "hi-IN" : "en-IN");
+  const isMaleVoice = voiceToUse === "gu-in-techagent-1" || voiceToUse === "Puck" || voiceToUse === "Charon";
+  // Keep pure native Gujarati voices for gu-IN; adapt cleanly to natural Indian voices when user picks Hindi/English
+  const interactionsVoice =
+    speechLangCode === "gu-IN"
+      ? voiceToUse
+      : isMaleVoice
+        ? "Puck"
+        : "Aoede";
+  const styleInstruction =
+    speechLangCode === "gu-IN"
+      ? "Native Gujarati speaker from Gujarat, India. Warm, clear, natural, polite conversational tone with pure authentic Gujarati pronunciation, rhythm, and intonation."
+      : speechLangCode === "hi-IN"
+        ? "Native Hindi speaker from India. Warm, clear, natural, polite conversational tone with authentic Indian Hindi pronunciation and intonation."
+        : "Warm, clear, natural, polite Indian English conversational tone.";
 
   // Use ONLY latest Gemini 3.8 TTS models (old garbled preview models removed completely)
   let lastError = "Gemini 3.8 TTS unavailable";

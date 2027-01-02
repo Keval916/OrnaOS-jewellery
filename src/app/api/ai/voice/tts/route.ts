@@ -6,6 +6,7 @@ import { geminiSynthesizeSpeech, isGeminiConfigured } from "@/lib/ai/gemini";
 const schema = z.object({
   text: z.string().min(1).max(2000),
   voiceName: z.string().optional(),
+  language: z.enum(["gu-IN", "hi-IN", "en-IN"]).optional(),
 });
 
 export async function POST(req: Request) {
@@ -34,7 +35,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ fallback: true, reason: "GEMINI_API_KEY not configured" }, { status: 200 });
   }
 
-  const tts = await geminiSynthesizeSpeech(parsed.data.text.slice(0, 1950), parsed.data.voiceName);
+  const tts = await geminiSynthesizeSpeech(
+    parsed.data.text.slice(0, 1950),
+    parsed.data.voiceName,
+    20000,
+    parsed.data.language
+  );
   if (!tts.ok || !tts.audioBuffer) {
     return NextResponse.json({ fallback: true, reason: tts.error || "Gemini TTS unavailable" }, { status: 200 });
   }

@@ -227,7 +227,17 @@ export function VoiceEntryModal({
     stopSpeaking();
     setSpeaking(true);
     const chosenVoice = overrideVoice || voiceName;
-    const cacheKey = `${chosenVoice}::${text}`;
+    const langCode: "gu-IN" | "hi-IN" | "en-IN" =
+      speechMode === "hi-IN"
+        ? "hi-IN"
+        : speechMode === "en-IN"
+          ? "en-IN"
+          : language === "Hindi"
+            ? "hi-IN"
+            : language === "English"
+              ? "en-IN"
+              : "gu-IN";
+    const cacheKey = `${langCode}::${chosenVoice}::${text}`;
 
     // Instant 0 ms replay from in-memory cache
     const cachedBlob = audioCacheRef.current.get(cacheKey);
@@ -252,7 +262,7 @@ export function VoiceEntryModal({
       const res = await fetch("/api/ai/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voiceName: chosenVoice }),
+        body: JSON.stringify({ text, voiceName: chosenVoice, language: langCode }),
       });
 
       const ct = res.headers.get("content-type") || "";
@@ -623,7 +633,25 @@ export function VoiceEntryModal({
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={speechMode}
-              onChange={(e) => setSpeechMode(e.target.value as SpeechMode)}
+              onChange={(e) => {
+                const nextMode = e.target.value as SpeechMode;
+                setSpeechMode(nextMode);
+                const isMale = voiceName === "gu-in-techagent-1";
+                const sample =
+                  nextMode === "hi-IN"
+                    ? isMale
+                      ? "नमस्ते! मैं ओर्नाओएस वॉयस असिस्टेंट हूँ। अब हिंदी पुरुष आवाज़ चालू है।"
+                      : "नमस्ते! मैं ओर्नाओएस वॉयस असिस्टेंट हूँ। अब हिंदी महिला आवाज़ चालू है।"
+                    : nextMode === "en-IN"
+                      ? isMale
+                        ? "Hello! I am OrnaOS Voice Assistant. English male voice is now active."
+                        : "Hello! I am OrnaOS Voice Assistant. English female voice is now active."
+                      : isMale
+                        ? "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે ગુજરાતી પુરુષ અવાજ ચાલુ છે."
+                        : "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે ગુજરાતી સ્ત્રી અવાજ ચાલુ છે.";
+                const langName = nextMode === "hi-IN" ? "Hindi" : nextMode === "en-IN" ? "English" : "Gujarati";
+                void speakAgentReply(sample, langName, true, voiceName);
+              }}
               className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800"
             >
               <option value="gu-IN">Gujarati Mic (ગુજરાતી)</option>
@@ -635,11 +663,25 @@ export function VoiceEntryModal({
             <div
               className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]"
               role="group"
-              aria-label="Gujarati voice gender"
+              aria-label="Voice gender"
             >
               {GEMINI_VOICES.map((v) => {
                 const active = voiceName === v.id;
                 const isMale = v.id === "gu-in-techagent-1";
+                const langPrefix = speechMode === "hi-IN" ? "Hindi" : speechMode === "en-IN" ? "English" : "Gujarati";
+                const langName = langPrefix;
+                const previewText =
+                  speechMode === "hi-IN"
+                    ? isMale
+                      ? "नमस्ते! मैं ओर्नाओएस वॉयस असिस्टेंट हूँ। अब हिंदी पुरुष आवाज़ चालू है।"
+                      : "नमस्ते! मैं ओर्नाओएस वॉयस असिस्टेंट हूँ। अब हिंदी महिला आवाज़ चालू है।"
+                    : speechMode === "en-IN"
+                      ? isMale
+                        ? "Hello! I am OrnaOS Voice Assistant. English male voice is now active."
+                        : "Hello! I am OrnaOS Voice Assistant. English female voice is now active."
+                      : isMale
+                        ? "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે ગુજરાતી પુરુષ અવાજ ચાલુ છે."
+                        : "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે ગુજરાતી સ્ત્રી અવાજ ચાલુ છે.";
                 return (
                   <button
                     key={v.id}
@@ -651,14 +693,7 @@ export function VoiceEntryModal({
                       } catch {
                         // ignore storage errors
                       }
-                      void speakAgentReply(
-                        isMale
-                          ? "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે પુરુષ અવાજ ચાલુ છે."
-                          : "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે સ્ત્રી અવાજ ચાલુ છે.",
-                        "Gujarati",
-                        true,
-                        v.id
-                      );
+                      void speakAgentReply(previewText, langName, true, v.id);
                     }}
                     className={`h-full rounded-md px-2.5 font-semibold transition-all cursor-pointer whitespace-nowrap ${
                       active
@@ -666,7 +701,7 @@ export function VoiceEntryModal({
                         : "text-slate-600 hover:bg-white hover:text-slate-900"
                     }`}
                   >
-                    {isMale ? "Gujarati Male" : "Gujarati Female"}
+                    {langPrefix} {isMale ? "Male" : "Female"}
                   </button>
                 );
               })}
@@ -677,17 +712,24 @@ export function VoiceEntryModal({
               variant="outline"
               size="sm"
               className="h-8 text-[11px]"
-              onClick={() =>
-                void speakAgentReply(
-                  voiceName === "gu-in-techagent-1"
-                    ? "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે પુરુષ અવાજ ચાલુ છે."
-                    : "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે સ્ત્રી અવાજ ચાલુ છે.",
-                  "Gujarati",
-                  true,
-                  voiceName
-                )
-              }
-              title="Preview selected Gujarati voice"
+              onClick={() => {
+                const isMale = voiceName === "gu-in-techagent-1";
+                const langName = speechMode === "hi-IN" ? "Hindi" : speechMode === "en-IN" ? "English" : "Gujarati";
+                const sample =
+                  speechMode === "hi-IN"
+                    ? isMale
+                      ? "नमस्ते! मैं ओर्नाओएस वॉयस असिस्टेंट हूँ। अब हिंदी पुरुष आवाज़ चालू है।"
+                      : "नमस्ते! मैं ओर्नाओएस वॉयस असिस्टेंट हूँ। अब हिंदी महिला आवाज़ चालू है।"
+                    : speechMode === "en-IN"
+                      ? isMale
+                        ? "Hello! I am OrnaOS Voice Assistant. English male voice is now active."
+                        : "Hello! I am OrnaOS Voice Assistant. English female voice is now active."
+                      : isMale
+                        ? "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે ગુજરાતી પુરુષ અવાજ ચાલુ છે."
+                        : "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે ગુજરાતી સ્ત્રી અવાજ ચાલુ છે.";
+                void speakAgentReply(sample, langName, true, voiceName);
+              }}
+              title="Preview selected voice"
             >
               <Volume2 className="h-3.5 w-3.5 text-[#4F46E5]" /> Test Voice
             </Button>
