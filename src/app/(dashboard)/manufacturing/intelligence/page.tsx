@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import { HisabEquationCard } from "@/components/shared/HisabEquationCard";
 
 interface ReconciliationData {
   referenceRate24kPerGram: string;
@@ -57,6 +58,7 @@ interface SimResult {
 export default function GoldIntelligenceAndProfitPage() {
   const [recon, setRecon] = useState<ReconciliationData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedKarigarId, setSelectedKarigarId] = useState<string>("");
 
   const [simForm, setSimForm] = useState({
     quantity: "10",
@@ -202,6 +204,36 @@ export default function GoldIntelligenceAndProfitPage() {
                   </CardContent>
                 </Card>
               </div>
+
+              {recon.karigars.length > 0 && (() => {
+                const topKarigars = recon.karigars.slice(0, 6);
+                const activeK = topKarigars.find((k) => k.karigarId === selectedKarigarId) ?? topKarigars[0];
+                return (
+                  <HisabEquationCard
+                    pills={topKarigars.map((k) => ({
+                      id: k.karigarId,
+                      label: k.name,
+                      badge: k.overdueJobsCount > 0 ? `${k.overdueDays}d late` : undefined,
+                    }))}
+                    activePillId={activeK.karigarId}
+                    onSelectPill={setSelectedKarigarId}
+                    title={activeK.name}
+                    subtitle={`${activeK.specialty} • Code ${activeK.code} • Aging: ${activeK.agingBucket}`}
+                    statusLabel={activeK.overdueJobsCount > 0 ? `${activeK.overdueDays} Day(s) Overdue` : "On Track"}
+                    statusTone={activeK.overdueJobsCount > 0 ? "danger" : "ok"}
+                    boxes={[
+                      { label: "Pending Fine Gold", value: `${Number(activeK.outstandingFineG).toFixed(4)} g`, sublabel: "Authoritative ledger balance", tone: "gold" },
+                      { label: "Est. Exposure (24K)", value: `₹${Number(activeK.estimatedExposureINR).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, sublabel: `@ ₹${Number(recon.referenceRate24kPerGram).toLocaleString("en-IN")}/g`, tone: "neutral" },
+                      { label: "Active Jobs", value: `${activeK.activeJobsCount}`, sublabel: "Currently with karigar", tone: "neutral" },
+                      { label: "Overdue Jobs", value: `${activeK.overdueJobsCount}`, sublabel: activeK.overdueJobsCount > 0 ? `Oldest: ${activeK.overdueDays} day(s)` : "All within due date", tone: activeK.overdueJobsCount > 0 ? "danger" : "mint" },
+                    ]}
+                    proofText={`Matched authoritative MetalLedger balance • ${recon.disclaimer}`}
+                    proofOk={activeK.overdueJobsCount === 0}
+                    actionLabel="Prepare Karigar Statement"
+                    onAction={() => window.print()}
+                  />
+                );
+              })()}
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <Card className="lg:col-span-2 overflow-hidden border border-slate-200/80">

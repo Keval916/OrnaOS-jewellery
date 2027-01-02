@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { BarcodeCanvas, QrCodeCanvas } from "@/components/printing/BarcodeLabel";
+import { HisabEquationCard } from "@/components/shared/HisabEquationCard";
+import { D } from "@/lib/decimal";
 
 interface JobCardItem {
   id: string;
@@ -148,6 +150,33 @@ export default function JobCardsPage() {
           {resultMsg && <p className="mt-2.5 text-xs text-[#4338CA] font-semibold">{resultMsg}</p>}
         </CardContent>
       </Card>
+
+      {selected && (() => {
+        const issued = D(selected.issuedGoldG);
+        const returned = D(selected.returnedProductG);
+        const scrap = D(selected.recoveredScrapG);
+        const pending = issued.minus(returned).minus(scrap);
+        const overdue = selected.currentStage !== "COMPLETED" && new Date(selected.dueDate) < new Date();
+        const lateDays = overdue ? Math.max(1, Math.floor((Date.now() - new Date(selected.dueDate).getTime()) / 86400000)) : 0;
+        return (
+          <HisabEquationCard
+            title={`${selected.jobCardNo} — ${selected.productionOrder.title}`}
+            subtitle={`${selected.purityLabel} • ${selected.karigar?.name ?? "Unassigned"} • ${selected.batchQty} pcs • Stage: ${selected.currentStage}`}
+            statusLabel={selected.currentStage === "COMPLETED" ? "Completed" : overdue ? `${lateDays} Day(s) Overdue` : "On Track"}
+            statusTone={selected.currentStage === "COMPLETED" ? "ok" : overdue ? "danger" : "neutral"}
+            boxes={[
+              { label: "Gold Issued", value: `${issued.toFixed(3)} g`, sublabel: `Fine: ${D(selected.issuedFineGoldG).toFixed(3)} g`, tone: "neutral" },
+              { label: "Returned Ready", value: `${returned.toFixed(3)} g`, sublabel: "Finished pieces", tone: "neutral" },
+              { label: "Dust / Scrap", value: `${scrap.toFixed(3)} g`, sublabel: "Recovered scrap", tone: "mint" },
+              { label: "Pending Balance", value: `${pending.toFixed(3)} g`, sublabel: "Issued − Returned − Scrap", tone: pending.gt(0) ? "gold" : "mint" },
+            ]}
+            proofText={`Fine variance: ${D(selected.varianceFineG).toFixed(4)} g`}
+            proofOk={D(selected.varianceFineG).abs().lte("0.05")}
+            actionLabel="Print Job Card"
+            onAction={() => window.print()}
+          />
+        );
+      })()}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* List */}

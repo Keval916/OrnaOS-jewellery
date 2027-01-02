@@ -10,6 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VoiceEntryModal } from "@/components/ai/VoiceEntryModal";
 import { VoiceCommandDialog } from "@/components/ai/VoiceCommandDialog";
+import { HisabEquationCard } from "@/components/shared/HisabEquationCard";
+import { D } from "@/lib/decimal";
 
 const KARIGAR_TYPES = [
   "Making",
@@ -83,6 +85,7 @@ export default function KarigarsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"list" | "ledger">("list");
+  const [hisabKarigarId, setHisabKarigarId] = useState<string>("");
   const [voiceAddOpen, setVoiceAddOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -261,6 +264,50 @@ export default function KarigarsPage() {
           <TabsTrigger value="list">Karigar List ({filteredKarigars.length})</TabsTrigger>
           <TabsTrigger value="ledger">Issue / Return &amp; Metal Ledger ({ledger.length})</TabsTrigger>
         </TabsList>
+
+        {karigars.length > 0 && (() => {
+          const activeK = karigars.find((k) => k.id === hisabKarigarId) ?? karigars[0];
+          const kEntries = ledger.filter((l) => l.karigar?.code === activeK.code);
+          const issuedFine = kEntries.filter((l) => l.direction === "IN").reduce((a, l) => a.plus(D(l.fineWeightG)), D(0));
+          const returnedFine = kEntries.filter((l) => l.direction === "OUT" && l.referenceType !== "SCRAP").reduce((a, l) => a.plus(D(l.fineWeightG)), D(0));
+          const scrapFine = kEntries.filter((l) => l.direction === "OUT" && l.referenceType === "SCRAP").reduce((a, l) => a.plus(D(l.fineWeightG)), D(0));
+          const computedPending = issuedFine.minus(returnedFine).minus(scrapFine);
+          const ledgerBalance = D(activeK.goldBalanceFineG);
+          const diffFine = ledgerBalance.minus(computedPending);
+          const isMatched = diffFine.abs().lte("0.001");
+          return (
+            <HisabEquationCard
+              pills={karigars.slice(0, 6).map((k) => ({ id: k.id, label: k.name }))}
+              activePillId={activeK.id}
+              onSelectPill={setHisabKarigarId}
+              title={activeK.name}
+              subtitle={`${activeK.karigarType} • ${activeK.city || "Workshop"} • Code ${activeK.code} • ${activeK.jobCards.length} active job(s)`}
+              statusLabel={isMatched ? `Diff: ${diffFine.toFixed(4)} g` : `Check Diff: ${diffFine.toFixed(4)} g`}
+              statusTone={isMatched ? "ok" : "warning"}
+              boxes={[
+                { label: "Gold Issued (Fine)", value: `${issuedFine.toFixed(3)} g`, tone: "neutral", sublabel: "Vault Out = Karigar In" },
+                { label: "Returned Ready (Fine)", value: `${returnedFine.toFixed(3)} g`, tone: "neutral", sublabel: "Finished jewellery received" },
+                { label: "Dust / Scrap (Fine)", value: `${scrapFine.toFixed(3)} g`, tone: "mint", sublabel: "Recoverable filing/chhilan" },
+                {
+                  label: "Pending Balance (Fine)",
+                  value: `${ledgerBalance.toFixed(3)} g`,
+                  tone: ledgerBalance.gt(0) ? "gold" : "mint",
+                  sublabel: `≈ ₹${Math.round(Number(ledgerBalance.mul(rate24k))).toLocaleString("en-IN")} at 24K live`,
+                },
+              ]}
+              proofText={
+                kEntries.length === 0
+                  ? "Authoritative balance from Karigar ledger (no recent entries in view)"
+                  : isMatched
+                    ? "Matched entry: Vault Out = Karigar In • Balance verified"
+                    : `Showing latest ${kEntries.length} ledger rows • Total authoritative balance: ${ledgerBalance.toFixed(4)} g`
+              }
+              proofOk={isMatched}
+              actionLabel="Prepare Karigar Statement"
+              onAction={() => window.print()}
+            />
+          );
+        })()}
 
         <TabsContent value="list" className="space-y-4">
           {/* Clean Filter Bar Card */}

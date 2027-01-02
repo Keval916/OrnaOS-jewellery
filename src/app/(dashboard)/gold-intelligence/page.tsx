@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { sanitizeSpreadsheetCell } from "@/lib/security";
+import { HisabEquationCard } from "@/components/shared/HisabEquationCard";
 
 interface GoldIntelScope {
   scope: string;
@@ -171,31 +172,57 @@ export default function GoldIntelligencePage() {
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center gap-2">
                 <Scale className="h-4 w-4 text-amber-600" />
-                Fine-Gold Custody by Ledger Scope (24K Ref: ₹{Number(report.referenceRate24k).toLocaleString("en-IN")}/g)
+                Clear Gold Balance Summary (24K Ref: ₹{Number(report.referenceRate24k).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/g)
               </CardTitle>
-              <CardDescription className="text-xs">Signed balances — negative scopes are highlighted in red and never hidden.</CardDescription>
+              <CardDescription className="text-xs">Plain-language custody balances — shortages are highlighted in red and never hidden.</CardDescription>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {report.scopes.map((s) => (
-                <div
-                  key={s.scope}
-                  className={`rounded-xl border p-3 text-xs tabular-nums ${s.isNegative ? "border-red-300 bg-red-50/70" : "border-slate-200 bg-slate-50/50"}`}
-                >
-                  <div className="flex items-center justify-between font-semibold">
-                    <span>{s.scope}</span>
-                    <Badge variant={s.isNegative ? "destructive" : "success"}>{s.isNegative ? "SHORTAGE" : "OK"}</Badge>
+            <CardContent className="space-y-3">
+              {(() => {
+                const LABELS: Record<string, string> = {
+                  KARIGAR: "Karigar Gold (Workshop)",
+                  SHOWROOM_STOCK: "Showroom Stock",
+                  OLD_GOLD: "Old Gold Exchange",
+                  RAW_VAULT: "Raw Gold Vault",
+                  SCRAP: "Dust & Scrap Recovery",
+                  CUSTOMER_DEPOSIT: "Customer Deposit Gold",
+                };
+                const scopes = report.scopes;
+                if (scopes.length === 0) {
+                  return <p className="text-xs text-slate-400 py-4 text-center">No MetalLedger entries recorded yet.</p>;
+                }
+                const firstNeg = scopes.find((s) => s.isNegative);
+                return (
+                  <div className="space-y-3">
+                    {scopes.map((s) => (
+                      <HisabEquationCard
+                        key={s.scope}
+                        title={LABELS[s.scope] ?? s.scope}
+                        subtitle={`Estimated value at 24K live: ₹${Number(s.estimatedValueInr).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        statusLabel={s.isNegative ? "Shortage Alert" : "Balanced / OK"}
+                        statusTone={s.isNegative ? "danger" : "ok"}
+                        boxes={[
+                          { label: "Gold Received (IN)", value: `${Number(s.inFineG).toFixed(3)} g`, sublabel: "Fine grams added", tone: "neutral" },
+                          { label: "Gold Issued / Out", value: `${Number(s.outFineG).toFixed(3)} g`, sublabel: "Fine grams moved out", tone: "neutral" },
+                          { label: "24K Live Rate", value: `₹${Number(report.referenceRate24k).toLocaleString("en-IN")}/g`, sublabel: "Current reference rate", tone: "mint" },
+                          {
+                            label: "Net Balance (Fine)",
+                            value: `${Number(s.netFineG).toFixed(4)} g`,
+                            sublabel: "Received − Issued",
+                            tone: s.isNegative ? "danger" : "gold",
+                          },
+                        ]}
+                        proofText={s.isNegative ? "Physical count / receipt verification required" : "Matched entry: IN − OUT = Net Fine Balance"}
+                        proofOk={!s.isNegative}
+                      />
+                    ))}
+                    {firstNeg && (
+                      <p className="text-[11px] text-red-700 font-medium">
+                        * Negative balance detected in {LABELS[firstNeg.scope] ?? firstNeg.scope} — inspect missing receipt or opening stock entry.
+                      </p>
+                    )}
                   </div>
-                  <p className={`text-base font-bold mt-1.5 ${s.isNegative ? "text-red-700" : "text-slate-900"}`}>
-                    {Number(s.netFineG).toFixed(4)} g fine
-                  </p>
-                  <p className="text-[10px] text-slate-500 mt-0.5">
-                    IN {Number(s.inFineG).toFixed(3)}g • OUT {Number(s.outFineG).toFixed(3)}g
-                  </p>
-                </div>
-              ))}
-              {report.scopes.length === 0 && (
-                <p className="text-xs text-slate-400 col-span-full py-4 text-center">No MetalLedger entries recorded yet.</p>
-              )}
+                );
+              })()}
             </CardContent>
           </Card>
 

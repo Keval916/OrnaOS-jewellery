@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CustomerPriceRulesEditor, EMPTY_PRICE_RULES, hasPriceRules, priceRulesFromCustomer, priceRulesPayload, validatePriceRules, type PriceRuleForm } from "@/components/parties/CustomerPriceRulesEditor";
+import { HisabEquationCard } from "@/components/shared/HisabEquationCard";
 
 function formatINR(value: string | number) {
   return Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -22,6 +23,7 @@ export default function PartiesAndPaymentsPage() {
   const [custForm, setCustForm] = useState({ id: "", name: "", phone: "", city: "", rules: EMPTY_PRICE_RULES });
   const [showPriceRules, setShowPriceRules] = useState(false);
   const [custSearch, setCustSearch] = useState("");
+  const [selectedPartyId, setSelectedPartyId] = useState("");
   const [supForm, setSupForm] = useState({ id: "", name: "", phone: "", city: "", gstNumber: "" });
   const [partyError, setPartyError] = useState("");
   const [payForm, setPayForm] = useState({ direction: "IN" as "IN" | "OUT", partyType: "CUSTOMER" as "CUSTOMER" | "SUPPLIER", customerId: "", supplierId: "", amount: "", paymentMode: "UPI" as "CASH" | "UPI" | "CARD" | "BANK_TRANSFER", referenceNote: "" });
@@ -154,6 +156,48 @@ export default function PartiesAndPaymentsPage() {
               )}
             </CardContent>
           </Card>
+
+          {customers.length > 0 && (() => {
+            const withDueFirst = [...customers].sort((a, b) => Number(b.balanceDue) - Number(a.balanceDue)).slice(0, 6);
+            const activeC = withDueFirst.find((c) => c.id === selectedPartyId) ?? withDueFirst[0];
+            const cPaidTotal = payments
+              .filter((p) => p.direction === "IN" && p.customer?.name === activeC.name)
+              .reduce((sum, p) => sum + Number(p.amount), 0);
+            const dueVal = Number(activeC.balanceDue);
+            const waPhone = activeC.phone.replace(/\D/g, "");
+            const waFull = waPhone.length === 10 ? `91${waPhone}` : waPhone;
+            const waHref =
+              dueVal > 0 && waFull.length >= 10
+                ? `https://wa.me/${waFull}?text=${encodeURIComponent(
+                    `Namaste ${activeC.name}, your current pending balance is ₹${formatINR(dueVal)}. Thank you for shopping with us!`
+                  )}`
+                : undefined;
+            return (
+              <HisabEquationCard
+                pills={withDueFirst.map((c) => ({
+                  id: c.id,
+                  label: c.name,
+                  badge: Number(c.balanceDue) > 0 ? "Due" : undefined,
+                }))}
+                activePillId={activeC.id}
+                onSelectPill={setSelectedPartyId}
+                title={activeC.name}
+                subtitle={`${activeC.phone}${activeC.city ? ` • ${activeC.city}` : ""}${hasPriceRules(activeC) ? " • Custom Pricing Active" : ""}`}
+                statusLabel={dueVal > 0 ? "Payment Pending" : "All Settled"}
+                statusTone={dueVal > 0 ? "warning" : "ok"}
+                boxes={[
+                  { label: "Total Received (Recent)", value: `₹${formatINR(cPaidTotal)}`, sublabel: "From latest 50 payment rows", tone: "neutral" },
+                  { label: "Pricing Mode", value: hasPriceRules(activeC) ? "Custom" : "Standard", sublabel: "Applied automatically in POS", tone: "mint" },
+                  { label: "City", value: activeC.city || "—", sublabel: "Customer record", tone: "neutral" },
+                  { label: "Pending Balance Due", value: `₹${formatINR(dueVal)}`, sublabel: "Authoritative customer ledger", tone: dueVal > 0 ? "gold" : "mint" },
+                ]}
+                proofText={dueVal > 0 ? "Send polite reminder or record payment under Cash & Payment Records tab." : "Matched entry: Customer account is clear (₹0.00 due)."}
+                proofOk={dueVal === 0}
+                actionLabel={waHref ? "Send WhatsApp Reminder" : undefined}
+                actionHref={waHref}
+              />
+            );
+          })()}
 
           {(() => {
             const q = custSearch.trim().toLowerCase();

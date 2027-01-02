@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { HisabEquationCard } from "@/components/shared/HisabEquationCard";
 
 interface SchemeRow {
   id: string;
@@ -98,6 +99,7 @@ export default function IndianJewellerOperationsPage() {
   const [products, setProducts] = useState<StockProduct[]>([]);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [selectedSchemeId, setSelectedSchemeId] = useState("");
 
   // Forms
   const [schemeForm, setSchemeForm] = useState({ customerName: "", customerPhone: "", monthlyAmount: "", durationMonths: "", bonusMonths: "" });
@@ -193,6 +195,39 @@ export default function IndianJewellerOperationsPage() {
               ₹{Number(liability).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
             </span>
           </div>
+          {schemes.length > 0 && (() => {
+            const topSchemes = schemes.slice(0, 6);
+            const activeS = topSchemes.find((s) => s.id === selectedSchemeId) ?? topSchemes[0];
+            const remaining = Math.max(0, Number(activeS.monthlyAmount) * activeS.durationMonths - Number(activeS.totalPaidAmount));
+            const waText = encodeURIComponent(
+              `Namaste ${activeS.customerName}, your Gold Savings Scheme (${activeS.schemeCode}) summary: Paid ${activeS.paidInstallments}/${activeS.durationMonths} (₹${Number(activeS.totalPaidAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}), Bonus ₹${Number(activeS.bonusAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, Maturity Value ₹${Number(activeS.maturityValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`
+            );
+            return (
+              <HisabEquationCard
+                pills={topSchemes.map((s) => ({
+                  id: s.id,
+                  label: s.customerName,
+                  badge: `${s.paidInstallments}/${s.durationMonths}`,
+                }))}
+                activePillId={activeS.id}
+                onSelectPill={setSelectedSchemeId}
+                title={`${activeS.customerName} — ${activeS.schemeCode}`}
+                subtitle={`Monthly ₹${Number(activeS.monthlyAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} • ${activeS.durationMonths}+${activeS.bonusMonths} Plan • Maturity: ${new Date(activeS.maturityDate).toLocaleDateString("en-IN")}`}
+                statusLabel={activeS.status}
+                statusTone={activeS.status === "MATURED" ? "ok" : "warning"}
+                boxes={[
+                  { label: "Paid So Far", value: `₹${Number(activeS.totalPaidAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, sublabel: `${activeS.paidInstallments} of ${activeS.durationMonths} months`, tone: "neutral" },
+                  { label: "Remaining to Pay", value: `₹${remaining.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, sublabel: `${Math.max(0, activeS.durationMonths - activeS.paidInstallments)} month(s) left`, tone: "neutral" },
+                  { label: "Bonus Added", value: `₹${Number(activeS.bonusAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, sublabel: `${activeS.bonusMonths} free bonus month(s)`, tone: "mint" },
+                  { label: "Maturity Value", value: `₹${Number(activeS.maturityValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, sublabel: "Total Paid + Remaining + Bonus", tone: "gold" },
+                ]}
+                proofText="Exact 11+1 math: (Monthly × Duration) + Bonus = Maturity Value"
+                proofOk
+                actionLabel="Send WhatsApp Statement"
+                actionHref={`https://wa.me/${cleanPhone(activeS.customerPhone)}?text=${waText}`}
+              />
+            );
+          })()}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <Card>
               <CardHeader><CardTitle>Enroll Customer (11+1 Scheme)</CardTitle></CardHeader>
