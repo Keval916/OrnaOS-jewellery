@@ -31,6 +31,15 @@ interface GoldIntelFinding {
   recommendedAction: string;
 }
 
+interface FixHistoryItem {
+  id: string;
+  action: string;
+  summary: string;
+  entityType: string;
+  userName: string;
+  createdAt: string;
+}
+
 interface GoldIntelReport {
   generatedAt: string;
   referenceRate24k: string;
@@ -43,6 +52,7 @@ interface GoldIntelReport {
   totalInrAtRisk: string;
   scopes: GoldIntelScope[];
   findings: GoldIntelFinding[];
+  fixHistory?: FixHistoryItem[];
   disclaimer: string;
 }
 
@@ -418,6 +428,56 @@ export default function GoldIntelligencePage() {
                               </Button>
                             </div>
                           </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          {/* Audited Fix & Reconciliation History */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                Fix &amp; Reconciliation History ({report.fixHistory?.length ?? 0})
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Exact audit trail of every opening stock fix, karigar balance sync, and manual ledger adjustment.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {!report.fixHistory || report.fixHistory.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4 text-center">No reconciliation fixes recorded yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="border-b border-slate-200 text-slate-500">
+                      <tr>
+                        <th className="py-2 pr-3">Date &amp; Time</th>
+                        <th className="py-2 pr-3">Action</th>
+                        <th className="py-2 pr-3">What Was Fixed (Details)</th>
+                        <th className="py-2">Fixed By</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {report.fixHistory.map((h) => (
+                        <tr key={h.id}>
+                          <td className="py-2 pr-3 whitespace-nowrap text-slate-500 tabular-nums" data-no-translate>
+                            {new Date(h.createdAt).toLocaleString("en-IN")}
+                          </td>
+                          <td className="py-2 pr-3 whitespace-nowrap">
+                            <Badge variant={h.action === "POST_OPENING_STOCK" ? "success" : "default"}>
+                              {h.action === "POST_OPENING_STOCK"
+                                ? "Opening Stock IN"
+                                : h.action === "RECONCILE_KARIGAR_BALANCE"
+                                  ? "Balance Synced"
+                                  : "Ledger Adjustment"}
+                            </Badge>
+                          </td>
+                          <td className="py-2 pr-3 text-slate-800 font-medium">{h.summary}</td>
+                          <td className="py-2 whitespace-nowrap text-slate-600">{h.userName}</td>
                         </tr>
                       ))}
                     </tbody>

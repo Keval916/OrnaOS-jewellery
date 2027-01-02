@@ -28,7 +28,7 @@ export async function GET() {
     (hasModuleAccess(session.user, "MANUFACTURING") &&
       (allowedTabs.length === 0 || allowedTabs.some((t) => t.startsWith("/manufacturing"))));
 
-  const [company, latest24k, ledgerEntries, karigars, jobCards, invoicesWithReturns] = await Promise.all([
+  const [company, latest24k, ledgerEntries, karigars, jobCards, invoicesWithReturns, fixHistory] = await Promise.all([
     prisma.company.findUnique({ where: { id: companyId }, select: { varianceTolerancePct: true } }),
     prisma.metalRate.findFirst({
       where: { companyId, metalType: "GOLD", purityLabel: { contains: "24K" } },
@@ -79,6 +79,19 @@ export async function GET() {
       },
       take: 200,
     }),
+    prisma.auditLog.findMany({
+      where: {
+        companyId,
+        action: {
+          in: canSeeManufacturing
+            ? ["POST_OPENING_STOCK", "RECONCILE_KARIGAR_BALANCE", "KARIGAR_METAL_LEDGER"]
+            : ["POST_OPENING_STOCK"],
+        },
+      },
+      include: { user: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+    }),
   ]);
 
   const report = runGoldIntelligenceAnalysis({
@@ -120,7 +133,17 @@ export async function GET() {
     })),
   });
 
-  return NextResponse.json(report);
+  return NextResponse.json({
+    ...report,
+    fixHistory: fixHistory.map((h) => ({
+      id: h.id,
+      action: h.action,
+      summary: h.summary,
+      entityType: h.entityType,
+      userName: h.user?.name || "System",
+      createdAt: h.createdAt,
+    })),
+  });
 }
 
 const openingSchema = z.object({
