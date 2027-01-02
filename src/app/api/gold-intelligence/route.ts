@@ -19,6 +19,12 @@ export async function GET() {
   }
 
   const companyId = session.user.companyId;
+  const allowedTabs = session.user.allowedTabs ?? [];
+  const canSeeManufacturing =
+    session.user.role === "SUPERADMIN" ||
+    (hasModuleAccess(session.user, "MANUFACTURING") &&
+      (allowedTabs.length === 0 || allowedTabs.some((t) => t.startsWith("/manufacturing"))));
+
   const [company, latest24k, ledgerEntries, karigars, jobCards, invoicesWithReturns] = await Promise.all([
     prisma.company.findUnique({ where: { id: companyId }, select: { varianceTolerancePct: true } }),
     prisma.metalRate.findFirst({
@@ -27,32 +33,39 @@ export async function GET() {
       select: { ratePerGram: true },
     }),
     prisma.metalLedgerEntry.findMany({
-      where: { companyId },
+      where: {
+        companyId,
+        ...(canSeeManufacturing ? {} : { accountScope: { notIn: ["KARIGAR", "RAW_VAULT", "SCRAP"] } }),
+      },
       select: { accountScope: true, karigarId: true, direction: true, grossWeightG: true, fineWeightG: true },
     }),
-    prisma.karigar.findMany({
-      where: { companyId, isActive: true },
-      select: { id: true, code: true, name: true, goldBalanceFineG: true, wastageAllowancePct: true },
-    }),
-    prisma.jobCard.findMany({
-      where: { companyId },
-      select: {
-        id: true,
-        jobCardNo: true,
-        currentStage: true,
-        issuedGoldG: true,
-        issuedFineGoldG: true,
-        returnedProductG: true,
-        recoveredScrapG: true,
-        remainingGoldG: true,
-        varianceFineG: true,
-        purityPct: true,
-        dueDate: true,
-        karigar: { select: { name: true } },
-      },
-      orderBy: { dueDate: "asc" },
-      take: 500,
-    }),
+    canSeeManufacturing
+      ? prisma.karigar.findMany({
+          where: { companyId, isActive: true },
+          select: { id: true, code: true, name: true, goldBalanceFineG: true, wastageAllowancePct: true },
+        })
+      : Promise.resolve([]),
+    canSeeManufacturing
+      ? prisma.jobCard.findMany({
+          where: { companyId },
+          select: {
+            id: true,
+            jobCardNo: true,
+            currentStage: true,
+            issuedGoldG: true,
+            issuedFineGoldG: true,
+            returnedProductG: true,
+            recoveredScrapG: true,
+            remainingGoldG: true,
+            varianceFineG: true,
+            purityPct: true,
+            dueDate: true,
+            karigar: { select: { name: true } },
+          },
+          orderBy: { dueDate: "asc" },
+          take: 500,
+        })
+      : Promise.resolve([]),
     prisma.saleInvoice.findMany({
       where: { companyId, returns: { some: {} } },
       select: {

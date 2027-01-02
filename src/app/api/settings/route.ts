@@ -81,6 +81,7 @@ export async function GET() {
       canUseShowroom: session.user.role === "SUPERADMIN" ? true : session.user.canUseShowroom,
       canUseManufacturing: session.user.role === "SUPERADMIN" ? true : session.user.canUseManufacturing,
       canUseCadDesign: session.user.role === "SUPERADMIN" ? true : Boolean(session.user.canUseCadDesign),
+      allowedTabs: session.user.role === "SUPERADMIN" ? [] : (session.user.allowedTabs ?? []),
     },
     company,
     users,

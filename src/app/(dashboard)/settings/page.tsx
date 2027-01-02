@@ -73,11 +73,15 @@ export default function SettingsPage() {
     canUseShowroom: boolean;
     canUseManufacturing: boolean;
     canUseCadDesign: boolean;
-  }>({ id: "", role: "OWNER", canUseShowroom: true, canUseManufacturing: true, canUseCadDesign: true });
+    allowedTabs?: string[];
+  }>({ id: "", role: "OWNER", canUseShowroom: true, canUseManufacturing: true, canUseCadDesign: true, allowedTabs: [] });
   const isSuperadmin = actor.role === "SUPERADMIN";
+  const actorTabs = actor.allowedTabs ?? [];
+  const actorHasMfgTabs = actorTabs.length === 0 || actorTabs.some((t) => t.startsWith("/manufacturing") && t !== "/manufacturing/designs");
+  const actorHasCadTab = actorTabs.length === 0 || actorTabs.includes("/manufacturing/designs");
   const canGrantShowroom = isSuperadmin || Boolean(company?.enableShowroom && actor.canUseShowroom);
-  const canGrantManufacturing = isSuperadmin || Boolean(company?.enableManufacturing && actor.canUseManufacturing);
-  const canGrantCad = isSuperadmin || Boolean(company?.enableManufacturing && actor.canUseManufacturing && actor.canUseCadDesign);
+  const canGrantManufacturing = isSuperadmin || Boolean(company?.enableManufacturing && actor.canUseManufacturing && actorHasMfgTabs);
+  const canGrantCad = isSuperadmin || Boolean(company?.enableManufacturing && actor.canUseManufacturing && actor.canUseCadDesign && actorHasCadTab);
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [backups, setBackups] = useState<Array<{ id: string; fileName: string; sizeBytes: string; status: string; createdAt: string; downloadable?: boolean }>>([]);
   const [backupAccessRequests, setBackupAccessRequests] = useState<BackupAccessRequest[]>([]);

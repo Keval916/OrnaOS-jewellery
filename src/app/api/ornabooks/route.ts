@@ -23,11 +23,17 @@ export async function GET() {
   }
 
   const companyId = session.user.companyId;
+  const allowedTabs = session.user.allowedTabs ?? [];
+  const canSeeManufacturing =
+    session.user.role === "SUPERADMIN" ||
+    (hasModuleAccess(session.user, "MANUFACTURING") &&
+      (allowedTabs.length === 0 || allowedTabs.some((t) => t.startsWith("/manufacturing"))));
+
   const [company, vouchers, karigars, jobCards, stones, sales, purchases] = await Promise.all([
     prisma.company.findUnique({ where: { id: companyId }, select: { varianceTolerancePct: true } }),
     prisma.ornaVoucher.findMany({ where: { companyId }, orderBy: { voucherDate: "desc" }, take: 150 }),
-    prisma.karigar.findMany({ where: { companyId, isActive: true }, orderBy: { name: "asc" } }),
-    prisma.jobCard.findMany({ where: { companyId }, orderBy: { createdAt: "desc" } }),
+    canSeeManufacturing ? prisma.karigar.findMany({ where: { companyId, isActive: true }, orderBy: { name: "asc" } }) : Promise.resolve([]),
+    canSeeManufacturing ? prisma.jobCard.findMany({ where: { companyId }, orderBy: { createdAt: "desc" } }) : Promise.resolve([]),
     prisma.stone.findMany({ where: { companyId }, include: { currentJobCard: { select: { karigarId: true } } } }),
     prisma.saleInvoice.findMany({ where: { companyId }, select: { id: true, invoiceNo: true, gstAmount: true, grandTotal: true } }),
     prisma.purchaseEntry.findMany({ where: { companyId }, select: { id: true, purchaseNo: true, totalAmount: true, gstAmount: true } }),
@@ -113,12 +119,16 @@ export async function GET() {
       ok: true,
       detail: `Output GST ₹${fmtINR(statements.gstSummary.outputTotal)} (POS ₹${fmtINR(totalSalesGst.toFixed(2))}) | Input GST ₹${fmtINR(statements.gstSummary.inputTotal)} (Pur ₹${fmtINR(totalPurchaseGst.toFixed(2))})`,
     },
-    {
-      key: "gold_variance",
-      label: "Karigar gold loss within tolerance",
-      ok: highLossKarigars === 0,
-      detail: `${highLossKarigars} karigar(s) above wastage tolerance`,
-    },
+    ...(canSeeManufacturing
+      ? [
+          {
+            key: "gold_variance",
+            label: "Karigar gold loss within tolerance",
+            ok: highLossKarigars === 0,
+            detail: `${highLossKarigars} karigar(s) above wastage tolerance`,
+          },
+        ]
+      : []),
     {
       key: "stone_variance",
       label: "Zero unresolved missing/lost stones",

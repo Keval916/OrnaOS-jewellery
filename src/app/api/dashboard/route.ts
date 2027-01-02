@@ -16,8 +16,13 @@ export async function GET(req: Request) {
       : "7d";
 
   const companyId = session.user.companyId;
+  const allowedTabs = session.user.allowedTabs ?? [];
   const canUseShowroom = hasModuleAccess(session.user, "SHOWROOM");
-  const canUseManufacturing = hasModuleAccess(session.user, "MANUFACTURING");
+  const canUseManufacturing =
+    hasModuleAccess(session.user, "MANUFACTURING") &&
+    (session.user.role === "SUPERADMIN" ||
+      allowedTabs.length === 0 ||
+      allowedTabs.some((t) => t.startsWith("/manufacturing")));
   const canUseAutomation = hasModuleAccess(session.user, "AI_AUTOMATION") && hasAiFeatureAccess(session.user, "AI_AUTOMATION");
   const canUseAnalytics = hasModuleAccess(session.user, "AI_ASSISTANT") && hasAiFeatureAccess(session.user, "AI_ADVANCED_ANALYTICS");
   const alertEntities = [
