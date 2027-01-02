@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { runGoldIntelligenceAnalysis } from "@/lib/gold-intelligence/engine";
+import { D } from "@/lib/decimal";
+import { appendMetalLedger, writeAuditLog } from "@/lib/ledger";
 
 const ALLOWED_ROLES = ["SUPERADMIN", "OWNER", "MANAGER", "SUPERVISOR", "ACCOUNTANT"];
 
@@ -118,4 +121,67 @@ export async function GET() {
   });
 
   return NextResponse.json(report);
+}
+
+const openingSchema = z.object({
+  action: z.literal("POST_OPENING_STOCK"),
+  scope: z.enum(["SHOWROOM_STOCK", "OLD_GOLD", "RAW_VAULT", "SCRAP"]),
+  fineWeightG: z.number().positive(),
+  note: z.string().min(2).max(240),
+});
+
+export async function POST(req: Request) {
+  const session = await getActiveSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!["SUPERADMIN", "OWNER", "MANAGER"].includes(session.user.role)) {
+    return NextResponse.json(
+      { error: "Only Owner, Manager, or Superadmin can post an opening stock reconciliation entry." },
+      { status: 403 }
+    );
+  }
+  const parsed = openingSchema.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Valid scope, positive fine weight, and note are required." }, { status: 400 });
+  }
+
+  const companyId = session.user.companyId;
+  const d = parsed.data;
+  const allowedTabs = session.user.allowedTabs ?? [];
+  const canSeeManufacturing =
+    session.user.role === "SUPERADMIN" ||
+    (hasModuleAccess(session.user, "MANUFACTURING") &&
+      (allowedTabs.length === 0 || allowedTabs.some((t) => t.startsWith("/manufacturing"))));
+
+  if (!canSeeManufacturing && (d.scope === "RAW_VAULT" || d.scope === "SCRAP")) {
+    return NextResponse.json({ error: "Manufacturing access required for this scope." }, { status: 403 });
+  }
+
+  const entry = await prisma.$transaction(async (tx) => {
+    const created = await appendMetalLedger(tx, {
+      companyId,
+      accountScope: d.scope,
+      metalType: "GOLD",
+      direction: "IN",
+      purityLabel: "24K (999)",
+      purityPct: 100,
+      grossWeightG: D(d.fineWeightG).toFixed(4),
+      referenceType: "OPENING_STOCK",
+      referenceId: `OPEN-${d.scope}-${Date.now()}`,
+      description: d.note,
+      createdBy: session.user.name || "Owner",
+    });
+
+    await writeAuditLog(tx, {
+      companyId,
+      userId: session.user.id,
+      action: "POST_OPENING_STOCK",
+      entityType: "MetalLedgerEntry",
+      entityId: created.id,
+      summary: `Posted verified opening stock IN ${D(d.fineWeightG).toFixed(4)}g fine for ${d.scope}: ${d.note}`,
+    });
+
+    return created;
+  });
+
+  return NextResponse.json({ ok: true, entry });
 }

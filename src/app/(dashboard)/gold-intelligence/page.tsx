@@ -51,6 +51,8 @@ export default function GoldIntelligencePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [severityFilter, setSeverityFilter] = useState<"ALL" | "CRITICAL" | "HIGH" | "MEDIUM">("ALL");
+  const [postingScope, setPostingScope] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState("");
 
   async function load() {
     setLoading(true);
@@ -96,17 +98,47 @@ export default function GoldIntelligencePage() {
   );
 
   const getFixHref = (entityType: string, entityRef: string): string => {
-    const t = entityType.toLowerCase();
+    const t = `${entityType} ${entityRef}`.toLowerCase();
     if (t.includes("karigar")) return `/manufacturing/karigars?highlight=${encodeURIComponent(entityRef)}`;
     if (t.includes("job")) return `/manufacturing/job-cards?code=${encodeURIComponent(entityRef)}`;
-    if (t.includes("invoice") || t.includes("sale")) return "/showroom/sales";
-    if (t.includes("return")) return "/showroom/sales";
+    if (t.includes("invoice") || t.includes("sale") || t.includes("return")) return "/showroom/sales";
     if (t.includes("old_gold") || t.includes("oldgold")) return "/showroom/exchange-repairs";
-    if (t.includes("raw") || t.includes("vault")) return "/manufacturing/raw-materials";
-    if (t.includes("scrap")) return "/manufacturing/raw-materials";
+    if (t.includes("raw") || t.includes("vault") || t.includes("scrap")) return "/manufacturing/raw-materials";
     if (t.includes("showroom")) return "/showroom/catalogue";
-    return "/ai-center";
+    return "/showroom/catalogue";
   };
+
+  async function postOpeningStock(scope: string, deficitFineG: number) {
+    const fine = Math.abs(deficitFineG);
+    if (!Number.isFinite(fine) || fine <= 0) return;
+    if (!window.confirm(`Post verified OPENING STOCK IN entry of +${fine.toFixed(4)} g fine gold to "${scope}"? (Recorded permanently in MetalLedger & AuditLog)`)) {
+      return;
+    }
+    setPostingScope(scope);
+    setActionMsg("");
+    setError("");
+    try {
+      const res = await fetch("/api/gold-intelligence", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "POST_OPENING_STOCK",
+          scope,
+          fineWeightG: Number(fine.toFixed(4)),
+          note: `Verified opening stock reconciliation for ${scope}`,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof json?.error === "string" ? json.error : "Could not post opening stock entry.");
+      } else {
+        setActionMsg(`Posted +${fine.toFixed(4)} g fine OPENING_STOCK IN to ${scope}. Re-scanned ledger!`);
+        await load();
+      }
+    } finally {
+      setPostingScope(null);
+    }
+  }
 
   const getScopeFixHref = (scope: string): string => {
     if (scope === "KARIGAR") return "/manufacturing/karigars";
@@ -148,6 +180,12 @@ export default function GoldIntelligencePage() {
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 flex items-center gap-2">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
+        </div>
+      )}
+      {actionMsg && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{actionMsg}</span>
         </div>
       )}
 
@@ -214,17 +252,47 @@ export default function GoldIntelligencePage() {
                 }
                 const firstNeg = scopes.find((s) => s.isNegative);
                 const getFixHref = (entityType: string, entityRef: string): string => {
-    const t = entityType.toLowerCase();
+    const t = `${entityType} ${entityRef}`.toLowerCase();
     if (t.includes("karigar")) return `/manufacturing/karigars?highlight=${encodeURIComponent(entityRef)}`;
     if (t.includes("job")) return `/manufacturing/job-cards?code=${encodeURIComponent(entityRef)}`;
-    if (t.includes("invoice") || t.includes("sale")) return "/showroom/sales";
-    if (t.includes("return")) return "/showroom/sales";
+    if (t.includes("invoice") || t.includes("sale") || t.includes("return")) return "/showroom/sales";
     if (t.includes("old_gold") || t.includes("oldgold")) return "/showroom/exchange-repairs";
-    if (t.includes("raw") || t.includes("vault")) return "/manufacturing/raw-materials";
-    if (t.includes("scrap")) return "/manufacturing/raw-materials";
+    if (t.includes("raw") || t.includes("vault") || t.includes("scrap")) return "/manufacturing/raw-materials";
     if (t.includes("showroom")) return "/showroom/catalogue";
-    return "/ai-center";
+    return "/showroom/catalogue";
   };
+
+  async function postOpeningStock(scope: string, deficitFineG: number) {
+    const fine = Math.abs(deficitFineG);
+    if (!Number.isFinite(fine) || fine <= 0) return;
+    if (!window.confirm(`Post verified OPENING STOCK IN entry of +${fine.toFixed(4)} g fine gold to "${scope}"? (Recorded permanently in MetalLedger & AuditLog)`)) {
+      return;
+    }
+    setPostingScope(scope);
+    setActionMsg("");
+    setError("");
+    try {
+      const res = await fetch("/api/gold-intelligence", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "POST_OPENING_STOCK",
+          scope,
+          fineWeightG: Number(fine.toFixed(4)),
+          note: `Verified opening stock reconciliation for ${scope}`,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof json?.error === "string" ? json.error : "Could not post opening stock entry.");
+      } else {
+        setActionMsg(`Posted +${fine.toFixed(4)} g fine OPENING_STOCK IN to ${scope}. Re-scanned ledger!`);
+        await load();
+      }
+    } finally {
+      setPostingScope(null);
+    }
+  }
 
   const getScopeFixHref = (scope: string): string => {
     if (scope === "KARIGAR") return "/manufacturing/karigars";
@@ -254,10 +322,27 @@ export default function GoldIntelligencePage() {
                             tone: s.isNegative ? "danger" : "gold",
                           },
                         ]}
-                        proofText={s.isNegative ? "Physical count / receipt verification required" : "Matched entry: IN − OUT = Net Fine Balance"}
+                        proofText={s.isNegative ? "Missing opening stock / purchase IN entry — verify physical stock & post below." : "Matched entry: IN − OUT = Net Fine Balance"}
                         proofOk={!s.isNegative}
-                        actionLabel={s.isNegative ? "Locate & Fix →" : undefined}
-                        actionHref={s.isNegative ? getScopeFixHref(s.scope) : undefined}
+                        actionLabel={
+                          s.isNegative
+                            ? postingScope === s.scope
+                              ? "Posting..."
+                              : ["SHOWROOM_STOCK", "OLD_GOLD", "RAW_VAULT", "SCRAP"].includes(s.scope)
+                                ? `Post Opening Stock (+${Math.abs(Number(s.netFineG)).toFixed(3)}g)`
+                                : "Locate & Fix →"
+                            : undefined
+                        }
+                        onAction={
+                          s.isNegative && ["SHOWROOM_STOCK", "OLD_GOLD", "RAW_VAULT", "SCRAP"].includes(s.scope)
+                            ? () => void postOpeningStock(s.scope, Number(s.netFineG))
+                            : undefined
+                        }
+                        actionHref={
+                          s.isNegative && !["SHOWROOM_STOCK", "OLD_GOLD", "RAW_VAULT", "SCRAP"].includes(s.scope)
+                            ? getScopeFixHref(s.scope)
+                            : undefined
+                        }
                       />
                     ))}
                     {firstNeg && (
