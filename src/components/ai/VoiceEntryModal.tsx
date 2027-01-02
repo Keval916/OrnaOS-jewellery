@@ -632,31 +632,45 @@ export function VoiceEntryModal({
               <option value="gemini-wav">HD Mic (Gemini + Whisper)</option>
             </select>
 
-            <select
-              value={voiceName}
-              onChange={(e) => {
-                const nextVoice = e.target.value;
-                setVoiceName(nextVoice);
-                try {
-                  window.localStorage.setItem("ornaos_gemini_voice", nextVoice);
-                } catch {
-                  // ignore storage errors
-                }
-                void speakAgentReply(
-                  `નમસ્તે! હું ${nextVoice} અવાજમાં બોલી રહ્યો છું.`,
-                  "Gujarati",
-                  true,
-                  nextVoice
-                );
-              }}
-              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800"
+            <div
+              className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]"
+              role="group"
+              aria-label="Gujarati voice gender"
             >
-              {GEMINI_VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  Voice: {v.label}
-                </option>
-              ))}
-            </select>
+              {GEMINI_VOICES.map((v) => {
+                const active = voiceName === v.id;
+                const isMale = v.id === "gu-in-techagent-1";
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => {
+                      setVoiceName(v.id);
+                      try {
+                        window.localStorage.setItem("ornaos_gemini_voice", v.id);
+                      } catch {
+                        // ignore storage errors
+                      }
+                      void speakAgentReply(
+                        isMale
+                          ? "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે પુરુષ અવાજ ચાલુ છે."
+                          : "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે સ્ત્રી અવાજ ચાલુ છે.",
+                        "Gujarati",
+                        true,
+                        v.id
+                      );
+                    }}
+                    className={`h-full rounded-md px-2.5 font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                      active
+                        ? "bg-[#4F46E5] text-white shadow-2xs"
+                        : "text-slate-600 hover:bg-white hover:text-slate-900"
+                    }`}
+                  >
+                    {isMale ? "Gujarati Male" : "Gujarati Female"}
+                  </button>
+                );
+              })}
+            </div>
 
             <Button
               type="button"
@@ -665,7 +679,9 @@ export function VoiceEntryModal({
               className="h-8 text-[11px]"
               onClick={() =>
                 void speakAgentReply(
-                  `નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હાલમાં ${voiceName} અવાજ ચાલુ છે.`,
+                  voiceName === "gu-in-techagent-1"
+                    ? "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે પુરુષ અવાજ ચાલુ છે."
+                    : "નમસ્તે! હું ઓર્નાઓએસ વોઇસ આસિસ્ટન્ટ છું. હવે સ્ત્રી અવાજ ચાલુ છે.",
                   "Gujarati",
                   true,
                   voiceName
