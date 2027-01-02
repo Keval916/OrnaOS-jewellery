@@ -124,8 +124,28 @@ export function HisabEquationCard({
           <div className="flex items-center gap-2 shrink-0">
             {statusLabel && (
               <span
-                className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-semibold whitespace-nowrap ${STATUS_STYLES[statusTone]}`}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold whitespace-nowrap ${STATUS_STYLES[statusTone]} ${
+                  statusTone === "danger"
+                    ? "ring-2 ring-red-400/50 animate-pulse"
+                    : statusTone === "warning"
+                      ? "ring-2 ring-amber-400/50 animate-pulse"
+                      : ""
+                }`}
               >
+                {(statusTone === "warning" || statusTone === "danger") && (
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span
+                      className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                        statusTone === "danger" ? "bg-red-500" : "bg-amber-500"
+                      }`}
+                    />
+                    <span
+                      className={`relative inline-flex rounded-full h-2 w-2 ${
+                        statusTone === "danger" ? "bg-red-600" : "bg-amber-600"
+                      }`}
+                    />
+                  </span>
+                )}
                 {statusLabel}
               </span>
             )}

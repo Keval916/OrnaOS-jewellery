@@ -44,6 +44,14 @@ interface KarigarItem {
   maxConcurrentJobs: number;
   goldBalanceFineG: string;
   jobCards: Array<{ id: string }>;
+  summary?: {
+    issuedFineG: string;
+    returnedFineG: string;
+    scrapFineG: string;
+    expectedPendingFineG: string;
+    diffFineG: string;
+    totalLedgerRows: number;
+  };
 }
 
 interface LedgerRow {
@@ -268,39 +276,51 @@ export default function KarigarsPage() {
         {karigars.length > 0 && (() => {
           const activeK = karigars.find((k) => k.id === hisabKarigarId) ?? karigars[0];
           const kEntries = ledger.filter((l) => l.karigar?.code === activeK.code);
-          const issuedFine = kEntries.filter((l) => l.direction === "IN").reduce((a, l) => a.plus(D(l.fineWeightG)), D(0));
-          const returnedFine = kEntries.filter((l) => l.direction === "OUT" && l.referenceType !== "SCRAP").reduce((a, l) => a.plus(D(l.fineWeightG)), D(0));
-          const scrapFine = kEntries.filter((l) => l.direction === "OUT" && l.referenceType === "SCRAP").reduce((a, l) => a.plus(D(l.fineWeightG)), D(0));
-          const computedPending = issuedFine.minus(returnedFine).minus(scrapFine);
+          const issuedFine = activeK.summary
+            ? D(activeK.summary.issuedFineG)
+            : kEntries.filter((l) => l.direction === "IN").reduce((a, l) => a.plus(D(l.fineWeightG)), D(0));
+          const returnedFine = activeK.summary
+            ? D(activeK.summary.returnedFineG)
+            : kEntries.filter((l) => l.direction === "OUT" && l.referenceType !== "SCRAP").reduce((a, l) => a.plus(D(l.fineWeightG)), D(0));
+          const scrapFine = activeK.summary
+            ? D(activeK.summary.scrapFineG)
+            : kEntries.filter((l) => l.direction === "OUT" && l.referenceType === "SCRAP").reduce((a, l) => a.plus(D(l.fineWeightG)), D(0));
           const ledgerBalance = D(activeK.goldBalanceFineG);
-          const diffFine = ledgerBalance.minus(computedPending);
+          const diffFine = activeK.summary
+            ? D(activeK.summary.diffFineG)
+            : ledgerBalance.minus(issuedFine.minus(returnedFine).minus(scrapFine));
+          const rowCount = activeK.summary ? activeK.summary.totalLedgerRows : kEntries.length;
           const isMatched = diffFine.abs().lte("0.001");
           return (
             <HisabEquationCard
-              pills={karigars.slice(0, 6).map((k) => ({ id: k.id, label: k.name }))}
+              pills={karigars.slice(0, 6).map((k) => ({
+                id: k.id,
+                label: k.name,
+                badge: k.summary && D(k.summary.diffFineG).abs().gt("0.001") ? "!" : undefined,
+              }))}
               activePillId={activeK.id}
               onSelectPill={setHisabKarigarId}
               title={activeK.name}
               subtitle={`${activeK.karigarType} • ${activeK.city || "Workshop"} • Code ${activeK.code} • ${activeK.jobCards.length} active job(s)`}
               statusLabel={isMatched ? `Diff: ${diffFine.toFixed(4)} g` : `Check Diff: ${diffFine.toFixed(4)} g`}
-              statusTone={isMatched ? "ok" : "warning"}
+              statusTone={isMatched ? "ok" : diffFine.abs().gt("0.5") ? "danger" : "warning"}
               boxes={[
-                { label: "Gold Issued (Fine)", value: `${issuedFine.toFixed(3)} g`, tone: "neutral", sublabel: "Vault Out = Karigar In" },
+                { label: "Gold Issued (Fine)", value: `${issuedFine.toFixed(3)} g`, tone: "neutral", sublabel: "Vault Out = Karigar In (All-time)" },
                 { label: "Returned Ready (Fine)", value: `${returnedFine.toFixed(3)} g`, tone: "neutral", sublabel: "Finished jewellery received" },
                 { label: "Dust / Scrap (Fine)", value: `${scrapFine.toFixed(3)} g`, tone: "mint", sublabel: "Recoverable filing/chhilan" },
                 {
                   label: "Pending Balance (Fine)",
                   value: `${ledgerBalance.toFixed(3)} g`,
-                  tone: ledgerBalance.gt(0) ? "gold" : "mint",
+                  tone: !isMatched ? "danger" : ledgerBalance.gt(0) ? "gold" : "mint",
                   sublabel: `≈ ₹${Math.round(Number(ledgerBalance.mul(rate24k))).toLocaleString("en-IN")} at 24K live`,
                 },
               ]}
               proofText={
-                kEntries.length === 0
-                  ? "Authoritative balance from Karigar ledger (no recent entries in view)"
+                rowCount === 0
+                  ? "No ledger entries recorded for this karigar yet."
                   : isMatched
-                    ? "Matched entry: Vault Out = Karigar In • Balance verified"
-                    : `Showing latest ${kEntries.length} ledger rows • Total authoritative balance: ${ledgerBalance.toFixed(4)} g`
+                    ? `Matched ALL ${rowCount} ledger rows: Issued − Returned − Scrap = ${ledgerBalance.toFixed(4)} g`
+                    : `Mismatch across ALL ${rowCount} rows: Expected ${issuedFine.minus(returnedFine).minus(scrapFine).toFixed(4)} g vs Ledger ${ledgerBalance.toFixed(4)} g (Diff ${diffFine.toFixed(4)} g — check loss/unlogged scrap)`
               }
               proofOk={isMatched}
               actionLabel="Prepare Karigar Statement"

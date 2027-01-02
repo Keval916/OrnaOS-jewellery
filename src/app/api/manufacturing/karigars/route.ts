@@ -58,7 +58,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ karigars: masked, ledger: [], restricted: true });
   }
 
-  const [karigars, ledger] = await Promise.all([
+  const [karigars, ledger, allLedger] = await Promise.all([
     prisma.karigar.findMany({
       where: {
         companyId,
@@ -74,9 +74,55 @@ export async function GET(req: Request) {
       orderBy: { createdAt: "desc" },
       take: 100,
     }),
+    prisma.metalLedgerEntry.findMany({
+      where: { companyId, accountScope: "KARIGAR", karigarId: { not: null } },
+      select: { karigarId: true, direction: true, referenceType: true, fineWeightG: true },
+    }),
   ]);
 
-  return NextResponse.json({ karigars, ledger });
+  // Exact ALL-time fine-gold summary per karigar (using Decimal.js, never capped to latest 100 rows)
+  const summaryMap = new Map<
+    string,
+    { issued: ReturnType<typeof D>; returned: ReturnType<typeof D>; scrap: ReturnType<typeof D>; count: number }
+  >();
+  for (const row of allLedger) {
+    if (!row.karigarId) continue;
+    const prev = summaryMap.get(row.karigarId) ?? {
+      issued: D(0),
+      returned: D(0),
+      scrap: D(0),
+      count: 0,
+    };
+    const w = D(row.fineWeightG);
+    if (row.direction === "IN") prev.issued = prev.issued.plus(w);
+    else if (row.referenceType === "SCRAP") prev.scrap = prev.scrap.plus(w);
+    else prev.returned = prev.returned.plus(w);
+    prev.count += 1;
+    summaryMap.set(row.karigarId, prev);
+  }
+
+  const enrichedKarigars = karigars.map((k) => {
+    const s = summaryMap.get(k.id);
+    const issued = s ? s.issued : D(0);
+    const returned = s ? s.returned : D(0);
+    const scrap = s ? s.scrap : D(0);
+    const expected = issued.minus(returned).minus(scrap);
+    const balance = D(k.goldBalanceFineG);
+    const diff = balance.minus(expected);
+    return {
+      ...k,
+      summary: {
+        issuedFineG: issued.toFixed(4),
+        returnedFineG: returned.toFixed(4),
+        scrapFineG: scrap.toFixed(4),
+        expectedPendingFineG: expected.toFixed(4),
+        diffFineG: diff.toFixed(4),
+        totalLedgerRows: s ? s.count : 0,
+      },
+    };
+  });
+
+  return NextResponse.json({ karigars: enrichedKarigars, ledger });
 }
 
 const karigarFields = {
