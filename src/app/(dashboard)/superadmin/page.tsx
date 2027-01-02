@@ -20,6 +20,16 @@ interface TenantRow {
   enableManufacturing: boolean;
   aiEnabled: boolean;
   enableTally: boolean;
+  accountStatus?: string;
+  isTrial?: boolean;
+  trialUsed?: boolean;
+  trialStartedAt?: string | null;
+  trialEndsAt?: string | null;
+  suspendedReason?: string | null;
+  effectiveAccessState?: "ACTIVE" | "TRIAL_ACTIVE" | "TRIAL_EXPIRED" | "SUSPENDED";
+  trialDaysRemaining?: number;
+  isOnline?: boolean;
+  lastActiveAt?: string | null;
   edition: string;
   userCount: number;
   createdAt: string;
@@ -78,6 +88,11 @@ export default function SuperadminPage() {
     ownerName: "",
     ownerEmail: "",
     ownerPassword: "",
+    startFreeTrial: false,
+    enableShowroom: true,
+    enableManufacturing: true,
+    aiEnabled: true,
+    enableTally: false,
   });
 
   async function load() {
@@ -103,6 +118,11 @@ export default function SuperadminPage() {
 
   useEffect(() => {
     void load();
+    // Auto-refresh live Online/Offline status every 30 seconds
+    const timer = window.setInterval(() => {
+      void load();
+    }, 30_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   async function createCustomer(e: React.FormEvent) {
@@ -121,7 +141,11 @@ export default function SuperadminPage() {
         setErr(typeof json.error === "string" ? json.error : "Could not create customer account.");
         return;
       }
-      setMsg(`Created "${form.companyName}" with Owner login: ${form.ownerEmail}`);
+      setMsg(
+        form.startFreeTrial
+          ? `Created "${form.companyName}" on ONE-TIME 15-Day Free Trial (auto-locks after 15 days) • Owner: ${form.ownerEmail}`
+          : `Created "${form.companyName}" with Active Full License • Owner: ${form.ownerEmail}`
+      );
       setForm({
         companyName: "",
         city: "",
@@ -130,6 +154,11 @@ export default function SuperadminPage() {
         ownerName: "",
         ownerEmail: "",
         ownerPassword: "",
+        startFreeTrial: false,
+        enableShowroom: true,
+        enableManufacturing: true,
+        aiEnabled: true,
+        enableTally: false,
       });
       await load();
     } finally {
@@ -157,6 +186,42 @@ export default function SuperadminPage() {
         return;
       }
       setMsg(`Deleted ${company.name} and its company data.`);
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runTrialAction(
+    company: TenantRow,
+    trialAction: "START_15_DAY_TRIAL" | "ACTIVATE_FULL" | "SUSPEND"
+  ) {
+    if (trialAction === "SUSPEND") {
+      if (!window.confirm(`Suspend "${company.name}" and immediately log out all users? (All company data remains 100% safe.)`)) return;
+    } else if (trialAction === "START_15_DAY_TRIAL") {
+      if (!window.confirm(`Start ONE-TIME 15-day free trial for "${company.name}"? It cannot be restarted once used.`)) return;
+    }
+    setErr("");
+    setMsg("");
+    setSaving(true);
+    try {
+      const res = await fetch("/api/superadmin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId: company.id, trialAction }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErr(typeof json.error === "string" ? json.error : "Could not update account status.");
+        return;
+      }
+      setMsg(
+        trialAction === "ACTIVATE_FULL"
+          ? `Activated full license for "${company.name}" — Owner can now log in with all data intact!`
+          : trialAction === "START_15_DAY_TRIAL"
+            ? `Started ONE-TIME 15-day free trial for "${company.name}".`
+            : `Suspended "${company.name}" and logged out all users (data preserved).`
+      );
       await load();
     } finally {
       setSaving(false);
@@ -453,8 +518,65 @@ export default function SuperadminPage() {
                 <Input type="password" placeholder="Owner Password (min 8 chars) *" minLength={8} required value={form.ownerPassword} onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })} />
               </div>
 
+              <div className="space-y-2 pt-2.5 border-t">
+                <p className="font-semibold text-slate-700">Assign Allowed Modules (Unchecked = Strictly Restricted)</p>
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <label className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${form.enableShowroom ? "bg-indigo-50/70 border-indigo-300 text-indigo-900" : "bg-slate-50 border-slate-200 text-slate-500"}`}>
+                    <input
+                      type="checkbox"
+                      checked={form.enableShowroom}
+                      onChange={(e) => setForm({ ...form, enableShowroom: e.target.checked })}
+                      className="h-3.5 w-3.5 accent-[#4F46E5]"
+                    />
+                    <span className="font-semibold">Showroom</span>
+                  </label>
+                  <label className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${form.enableManufacturing ? "bg-indigo-50/70 border-indigo-300 text-indigo-900" : "bg-slate-50 border-slate-200 text-slate-500"}`}>
+                    <input
+                      type="checkbox"
+                      checked={form.enableManufacturing}
+                      onChange={(e) => setForm({ ...form, enableManufacturing: e.target.checked })}
+                      className="h-3.5 w-3.5 accent-[#4F46E5]"
+                    />
+                    <span className="font-semibold">Manufacturing</span>
+                  </label>
+                  <label className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${form.aiEnabled ? "bg-indigo-50/70 border-indigo-300 text-indigo-900" : "bg-slate-50 border-slate-200 text-slate-500"}`}>
+                    <input
+                      type="checkbox"
+                      checked={form.aiEnabled}
+                      onChange={(e) => setForm({ ...form, aiEnabled: e.target.checked })}
+                      className="h-3.5 w-3.5 accent-[#4F46E5]"
+                    />
+                    <span className="font-semibold">AI Features</span>
+                  </label>
+                  <label className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${form.enableTally ? "bg-indigo-50/70 border-indigo-300 text-indigo-900" : "bg-slate-50 border-slate-200 text-slate-500"}`}>
+                    <input
+                      type="checkbox"
+                      checked={form.enableTally}
+                      onChange={(e) => setForm({ ...form, enableTally: e.target.checked })}
+                      className="h-3.5 w-3.5 accent-[#4F46E5]"
+                    />
+                    <span className="font-semibold">OrnaBooks / Tally</span>
+                  </label>
+                </div>
+              </div>
+
+              <label className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${form.startFreeTrial ? "bg-amber-50/80 border-[#C9A35C]" : "bg-slate-50 border-slate-200 hover:border-slate-300"}`}>
+                <input
+                  type="checkbox"
+                  checked={form.startFreeTrial}
+                  onChange={(e) => setForm({ ...form, startFreeTrial: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 accent-[#4F46E5]"
+                />
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-slate-900">Start 15-Day Free Trial (One-Time Only)</p>
+                  <p className="text-[11px] text-slate-600 leading-snug">
+                    After 15 days, all users auto-logout and login is blocked while <strong>100% of data stays safe</strong>. You can reactivate with Full License anytime.
+                  </p>
+                </div>
+              </label>
+
               <Button type="submit" disabled={saving} className="w-full">
-                <Plus className="w-3.5 h-3.5" /> {saving ? "Creating..." : "Create Customer & Owner"}
+                <Plus className="w-3.5 h-3.5" /> {saving ? "Creating..." : form.startFreeTrial ? "Create Account (15-Day Free Trial)" : "Create Customer & Owner"}
               </Button>
             </form>
           </CardContent>
@@ -471,8 +593,49 @@ export default function SuperadminPage() {
               <div key={c.id} className="space-y-2 p-3 border border-slate-200 rounded-lg">
                 <div className="flex flex-wrap justify-between items-center gap-2">
                   <div>
-                    <p className="font-bold text-slate-900">{c.name}</p>
-                    <p className="text-[11px] text-slate-500">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-slate-900">{c.name}</p>
+                      {c.isOnline ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          <span className="relative flex h-2 w-2">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                          </span>
+                          Live • Online
+                        </span>
+                      ) : (
+                        <span
+                          title={c.lastActiveAt ? `Last active: ${new Date(c.lastActiveAt).toLocaleString("en-IN")}` : "Never logged in"}
+                          className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-500"
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                          Offline / Deactivated
+                        </span>
+                      )}
+                      {c.effectiveAccessState === "TRIAL_ACTIVE" && (
+                        <Badge variant="gold">
+                          Trial • {c.trialDaysRemaining ?? 0}d left
+                          {c.trialEndsAt ? ` (ends ${new Date(c.trialEndsAt).toLocaleDateString("en-IN")})` : ""}
+                        </Badge>
+                      )}
+                      {c.effectiveAccessState === "TRIAL_EXPIRED" && (
+                        <Badge className="bg-red-100 text-red-700 border border-red-200 animate-pulse">
+                          Trial Expired • Locked
+                        </Badge>
+                      )}
+                      {c.effectiveAccessState === "SUSPENDED" && (
+                        <Badge className="bg-red-100 text-red-700 border border-red-200">
+                          Suspended • Locked
+                        </Badge>
+                      )}
+                      {(!c.effectiveAccessState || c.effectiveAccessState === "ACTIVE") && (
+                        <Badge variant="success">Active License</Badge>
+                      )}
+                      {c.trialUsed && c.effectiveAccessState === "ACTIVE" && (
+                        <span className="text-[10px] text-slate-400">(1-time trial used)</span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
                       {c.city || "-"} • {c.userCount} user(s) • Owner:{" "}
                       {c.users.map((u) => `${u.email} (${u.role})`).join(", ") || "None"}
                     </p>
@@ -496,7 +659,43 @@ export default function SuperadminPage() {
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {c.effectiveAccessState && c.effectiveAccessState !== "ACTIVE" ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={saving}
+                          onClick={() => void runTrialAction(c, "ACTIVATE_FULL")}
+                          className="h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Activate Full License
+                        </Button>
+                      ) : (
+                        <>
+                          {!c.trialUsed && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={saving}
+                              onClick={() => void runTrialAction(c, "START_15_DAY_TRIAL")}
+                              className="h-7 px-2 border-[#C9A35C]/60 text-[#967332] hover:bg-amber-50"
+                            >
+                              Start 15-Day Trial
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={saving}
+                            onClick={() => void runTrialAction(c, "SUSPEND")}
+                            className="h-7 px-2 border-red-200 text-red-700 hover:bg-red-50"
+                          >
+                            <Lock className="w-3.5 h-3.5" /> Suspend
+                          </Button>
+                        </>
+                      )}
                       <Badge variant="gold">{c.edition}</Badge>
                       {canDeleteCompanies && (
                         <Button

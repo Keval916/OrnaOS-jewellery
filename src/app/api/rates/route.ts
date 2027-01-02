@@ -17,6 +17,11 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const force = searchParams.get("force") === "1";
 
+  // Live session heartbeat: update lastActiveAt so Superadmin sees real-time Online / Offline status
+  void prisma.user
+    .update({ where: { id: session.user.id }, data: { lastActiveAt: new Date() } })
+    .catch(() => undefined);
+
   // Automatically check & persist changed live bullion rates — zero manual sync required!
   const auto = await getOrAutoRefreshLiveRates(session.user.companyId, force);
   const history = await prisma.metalRate.findMany({

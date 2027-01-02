@@ -7,7 +7,7 @@
     "dev": "node scripts/ensure-local-postgres.mjs && next dev --turbopack",
     "build": "node -e \"require('fs').rmSync('.next-prod',{recursive:true,force:true})\" && next build --turbopack",
     "postinstall": "prisma generate",
-    "vercel-build": "prisma generate && prisma db execute --file prisma/migrations/20261228_add_orna_voucher/migration.sql --schema prisma/schema.prisma && prisma db execute --file prisma/migrations/20270102_uae_region_aed/migration.sql --schema prisma/schema.prisma && next build --turbopack",
+    "vercel-build": "prisma generate && prisma db execute --file prisma/migrations/20261228_add_orna_voucher/migration.sql --schema prisma/schema.prisma && prisma db execute --file prisma/migrations/20270102_uae_region_aed/migration.sql --schema prisma/schema.prisma && prisma db execute --file prisma/migrations/20270102_company_trial_lock/migration.sql --schema prisma/schema.prisma && next build --turbopack",
     "start": "node scripts/ensure-local-postgres.mjs && next start",
     "worker": "node scripts/ensure-local-postgres.mjs && tsx src/lib/worker/index.ts",
     "lint": "next lint",

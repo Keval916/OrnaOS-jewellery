@@ -116,7 +116,13 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
     let active = true;
     const syncLiveRates = () => {
       fetch("/api/rates")
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => {
+          if (r.status === 401) {
+            void signOut({ callbackUrl: "/login?reason=trial_expired" });
+            return null;
+          }
+          return r.ok ? r.json() : null;
+        })
         .then((data) => {
           if (!active || !data?.latest) return;
           const r24 = data.latest.find((x: { purityLabel: string; ratePerGram: string }) => x.purityLabel.includes("24K"));
@@ -435,7 +441,10 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={async () => {
+            await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+            void signOut({ callbackUrl: "/login" });
+          }}
           className="justify-start w-full text-slate-600 hover:text-red-600 hover:bg-red-50/70 text-xs rounded-xl"
         >
           <LogOut className="w-3.5 h-3.5" />

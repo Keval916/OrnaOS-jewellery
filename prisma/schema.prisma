@@ -82,6 +82,12 @@ model Company {
   currency            String   @default("INR") // INR | AED
   taxLabel            String   @default("GST") // GST | VAT
   enableUaeCompliance Boolean  @default(false)
+  accountStatus       String   @default("ACTIVE") // ACTIVE | TRIAL | SUSPENDED
+  isTrial             Boolean  @default(false)
+  trialUsed           Boolean  @default(false)
+  trialStartedAt      DateTime?
+  trialEndsAt         DateTime?
+  suspendedReason     String?
   maxDiscountWithoutApproval Decimal @default(5000.00) @db.Decimal(14, 2)
   maxReturnWithoutApproval   Decimal @default(10000.00) @db.Decimal(14, 2)
   rateLockAlertDaysBefore    Int     @default(3)
@@ -176,6 +182,7 @@ model User {
   passwordOtpExpiresAt DateTime?
   tokenVersion        Int          @default(0)
   isActive            Boolean      @default(true)
+  lastActiveAt        DateTime?
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 

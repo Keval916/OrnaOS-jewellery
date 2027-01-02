@@ -31,6 +31,12 @@ export default function LoginPage() {
   const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true" && demoPassword.length >= 12;
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("reason") === "trial_expired") {
+      setError(
+        "Your 15-day free trial has expired or your session ended. Please contact owner to activate your account. (Your data is 100% safe.)"
+      );
+    }
     fetch("/api/setup")
       .then((response) => response.json())
       .then((status: { needsSetup?: boolean }) => setNeedsSetup(Boolean(status.needsSetup)))
@@ -63,9 +69,20 @@ export default function LoginPage() {
     });
     setLoading(false);
     if (res?.error) {
-      setError(
-        "Invalid email or password. For security, accounts temporarily lock for 15 minutes after 5 consecutive failed attempts."
-      );
+      const code = (res as { code?: string }).code || "";
+      if (code === "TRIAL_EXPIRED" || res.error.includes("TRIAL_EXPIRED")) {
+        setError(
+          "Your 15-day free trial has expired. Please contact owner to activate your account. (Your data is 100% safe.)"
+        );
+      } else if (code === "ACCOUNT_SUSPENDED" || res.error.includes("ACCOUNT_SUSPENDED")) {
+        setError(
+          "Your account is currently locked. Please contact owner to activate your account. (Your data is 100% safe.)"
+        );
+      } else {
+        setError(
+          "Invalid email or password. For security, accounts temporarily lock for 15 minutes after 5 consecutive failed attempts."
+        );
+      }
       return;
     }
     try {

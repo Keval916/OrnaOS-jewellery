@@ -1,4 +1,4 @@
-import NextAuth, { type DefaultSession } from "next-auth";
+import NextAuth, { CredentialsSignin, type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { createHmac } from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -13,6 +13,7 @@ import {
   type LicenseModule,
   type LicenseStatus,
 } from "@/lib/license";
+import { isCompanyAccessBlocked } from "@/lib/trial";
 
 declare module "next-auth" {
   interface Session {
@@ -52,6 +53,14 @@ const loginSchema = z.object({
 const LOGIN_ATTEMPT_LIMIT = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
+
+class TrialExpiredError extends CredentialsSignin {
+  code = "TRIAL_EXPIRED";
+}
+
+class AccountSuspendedError extends CredentialsSignin {
+  code = "ACCOUNT_SUSPENDED";
+}
 
 function getLoginThrottleKey(email: string): string {
   const secret = process.env.AUTH_SECRET;
@@ -142,6 +151,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           await recordFailedLogin(emailKey, now);
           return null;
         }
+        // High-security server-side trial expiry & suspension lock
+        const access = isCompanyAccessBlocked(user.company, user.role, now);
+        if (access.blocked) {
+          // Force-invalidate any lingering sessions on all devices without touching customer data
+          await prisma.user.updateMany({
+            where: { companyId: user.companyId, role: { not: "SUPERADMIN" } },
+            data: { tokenVersion: { increment: 1 } },
+          });
+          if (access.state === "TRIAL_EXPIRED") throw new TrialExpiredError();
+          throw new AccountSuspendedError();
+        }
         await prisma.loginThrottle.deleteMany({ where: { emailKey } });
 
         return {
@@ -158,6 +178,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           enableShowroom: user.company.enableShowroom,
           enableManufacturing: user.company.enableManufacturing,
           aiEnabled: user.company.aiEnabled,
+          tokenVersion: user.tokenVersion ?? 0,
         } as never;
       },
     }),
@@ -177,6 +198,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.enableShowroom = u.enableShowroom;
         token.enableManufacturing = u.enableManufacturing;
         token.aiEnabled = u.aiEnabled;
+        token.tokenVersion = typeof u.tokenVersion === "number" ? u.tokenVersion : 0;
       }
       if (trigger === "update" && token.id) {
         const dbUser = await prisma.user.findUnique({
@@ -193,6 +215,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           token.enableShowroom = dbUser.company.enableShowroom;
           token.enableManufacturing = dbUser.company.enableManufacturing;
           token.aiEnabled = dbUser.company.aiEnabled;
+          token.tokenVersion = dbUser.tokenVersion ?? 0;
         }
       }
       return token;
@@ -210,6 +233,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         session.user.enableShowroom = Boolean(token.enableShowroom);
         session.user.enableManufacturing = Boolean(token.enableManufacturing);
         session.user.aiEnabled = Boolean(token.aiEnabled);
+        session.user.tokenVersion = typeof token.tokenVersion === "number" ? token.tokenVersion : 0;
       }
       return session;
     },
@@ -234,6 +258,12 @@ export async function getActiveSession() {
         region: true,
         currency: true,
         taxLabel: true,
+        accountStatus: true,
+        isTrial: true,
+        trialUsed: true,
+        trialStartedAt: true,
+        trialEndsAt: true,
+        suspendedReason: true,
         primaryColor: true,
         accentColor: true,
         tagline: true,
@@ -259,6 +289,12 @@ export async function getActiveSession() {
     prisma.licenseRecord.findUnique({ where: { companyId: session.user.companyId } }),
   ]);
   if (!company || !dbUser || !dbUser.isActive) return null;
+  // Auto-logout any active session the instant a 15-day free trial expires or account is suspended
+  // Customer data remains 100% intact in PostgreSQL until Superadmin reactivates the account.
+  const accessCheck = isCompanyAccessBlocked(company, dbUser.role);
+  if (accessCheck.blocked) {
+    return null;
+  }
   // Enforce "Sign out all devices": reject stale tokens whose version < DB tokenVersion
   const sessionTokenVersion = (session.user as { tokenVersion?: number }).tokenVersion ?? 0;
   if (sessionTokenVersion < dbUser.tokenVersion) return null;

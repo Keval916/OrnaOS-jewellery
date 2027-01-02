@@ -5,6 +5,7 @@ import { getActiveSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sanitizeAppTabSelection } from "@/lib/permissions/tabs";
 import { writeAuditLog } from "@/lib/ledger";
+import { computeTrialExpiry, getEffectiveAccessState, getTrialDaysRemaining } from "@/lib/trial";
 
 function requireSuperadmin(role?: string) {
   return role === "SUPERADMIN";
@@ -37,6 +38,12 @@ export async function GET() {
       enableManufacturing: true,
       aiEnabled: true,
       enableTally: true,
+      accountStatus: true,
+      isTrial: true,
+      trialUsed: true,
+      trialStartedAt: true,
+      trialEndsAt: true,
+      suspendedReason: true,
       createdAt: true,
       _count: { select: { users: true } },
       users: {
@@ -47,6 +54,7 @@ export async function GET() {
           email: true,
           role: true,
           isActive: true,
+          lastActiveAt: true,
           allowedTabs: true,
           canUseShowroom: true,
           canUseManufacturing: true,
@@ -69,18 +77,29 @@ export async function GET() {
   });
   return NextResponse.json({
     canDeleteCompanies: canDeleteCompanies(session.user.email),
-    companies: companies.map((c) => ({
-      ...c,
-      userCount: c._count.users,
-      edition:
-        c.enableShowroom && c.enableManufacturing
-          ? "COMBINED"
-          : c.enableShowroom
-            ? "SHOWROOM_ONLY"
-            : c.enableManufacturing
-              ? "MANUFACTURING_ONLY"
-              : "CUSTOM",
-    })),
+    companies: companies.map((c) => {
+      const nowMs = Date.now();
+      const ownerLastSeen = c.users
+        .map((u) => (u.lastActiveAt ? new Date(u.lastActiveAt).getTime() : 0))
+        .reduce((max, t) => Math.max(max, t), 0);
+      const isOnline = ownerLastSeen > 0 && nowMs - ownerLastSeen <= 2 * 60 * 1000;
+      return {
+        ...c,
+        userCount: c._count.users,
+        isOnline,
+        lastActiveAt: ownerLastSeen > 0 ? new Date(ownerLastSeen).toISOString() : null,
+        effectiveAccessState: getEffectiveAccessState(c),
+        trialDaysRemaining: getTrialDaysRemaining(c.trialEndsAt),
+        edition:
+          c.enableShowroom && c.enableManufacturing
+            ? "COMBINED"
+            : c.enableShowroom
+              ? "SHOWROOM_ONLY"
+              : c.enableManufacturing
+                ? "MANUFACTURING_ONLY"
+                : "CUSTOM",
+      };
+    }),
     backupAccessRequests,
     stats: {
       totalCompanies: companies.length,
@@ -100,6 +119,11 @@ const createTenantSchema = z.object({
   ownerName: z.string().min(2),
   ownerEmail: z.string().email(),
   ownerPassword: z.string().min(8).max(128),
+  startFreeTrial: z.boolean().optional().default(false),
+  enableShowroom: z.boolean().optional().default(true),
+  enableManufacturing: z.boolean().optional().default(true),
+  aiEnabled: z.boolean().optional().default(true),
+  enableTally: z.boolean().optional().default(false),
 });
 
 export async function POST(req: Request) {
@@ -121,12 +145,22 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: `Account email "${email}" already exists.` }, { status: 409 });
   }
 
-  // Every new customer gets the full product; owners pick menus per user in their own dashboard.
-  const enableShowroom = true;
-  const enableManufacturing = true;
+  const enableShowroom = Boolean(d.enableShowroom);
+  const enableManufacturing = Boolean(d.enableManufacturing);
+  const aiEnabled = Boolean(d.aiEnabled);
+  const enableTally = Boolean(d.enableTally);
+  if (!enableShowroom && !enableManufacturing) {
+    return NextResponse.json(
+      { error: "Please assign at least one core module (Showroom or Manufacturing)." },
+      { status: 400 }
+    );
+  }
   const passwordHash = await bcrypt.hash(d.ownerPassword, 12);
 
   const created = await prisma.$transaction(async (tx) => {
+    const now = new Date();
+    const isTrial = Boolean(d.startFreeTrial);
+    const trialEndsAt = isTrial ? computeTrialExpiry(now) : null;
     const company = await tx.company.create({
       data: {
         name: d.companyName,
@@ -135,7 +169,13 @@ export async function POST(req: Request) {
         gstNumber: d.gstNumber || null,
         enableShowroom,
         enableManufacturing,
-        aiEnabled: true,
+        aiEnabled,
+        enableTally,
+        accountStatus: isTrial ? "TRIAL" : "ACTIVE",
+        isTrial,
+        trialUsed: isTrial,
+        trialStartedAt: isTrial ? now : null,
+        trialEndsAt,
       },
     });
     const owner = await tx.user.create({
@@ -152,6 +192,22 @@ export async function POST(req: Request) {
         isActive: true,
       },
       select: { id: true, name: true, email: true, role: true },
+    });
+    const moduleList = [
+      enableShowroom ? "Showroom" : null,
+      enableManufacturing ? "Manufacturing" : null,
+      aiEnabled ? "AI" : null,
+      enableTally ? "Tally/OrnaBooks" : null,
+    ].filter(Boolean).join(", ");
+    await writeAuditLog(tx, {
+      companyId: company.id,
+      userId: session.user.id,
+      action: isTrial ? "CREATE_COMPANY_TRIAL_15D" : "CREATE_COMPANY_ACTIVE",
+      entityType: "Company",
+      entityId: company.id,
+      summary: isTrial
+        ? `Created "${d.companyName}" on 15-day trial [${moduleList}] (expires ${trialEndsAt?.toISOString().slice(0, 10)})`
+        : `Created "${d.companyName}" with Active License [${moduleList}]`,
     });
     return { company, owner };
   });
@@ -171,6 +227,8 @@ const patchTenantSchema = z.object({
   enableManufacturing: z.boolean().optional(),
   aiEnabled: z.boolean().optional(),
   enableTally: z.boolean().optional(),
+  trialAction: z.enum(["START_15_DAY_TRIAL", "ACTIVATE_FULL", "SUSPEND"]).optional(),
+  suspendedReason: z.string().trim().max(300).optional(),
 }).refine((data) => Boolean(data.companyId) || Boolean(data.userId) || Boolean(data.backupAccessRequestId), "companyId, userId or backupAccessRequestId is required");
 
 export async function PATCH(req: Request) {
@@ -185,7 +243,7 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { companyId, userId, allowedTabs, backupAccessRequestId, decision, reviewNote, ...data } = parsed.data;
+  const { companyId, userId, allowedTabs, backupAccessRequestId, decision, reviewNote, trialAction, suspendedReason, ...data } = parsed.data;
   if (backupAccessRequestId) {
     if (!decision) return NextResponse.json({ error: "An approve or deny decision is required." }, { status: 400 });
     const result = await prisma.$transaction(async (tx) => {
@@ -241,6 +299,95 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ user });
   }
   if (!companyId) return NextResponse.json({ error: "companyId is required." }, { status: 400 });
+  if (trialAction) {
+    const targetCompany = await prisma.company.findUnique({
+      where: { id: companyId },
+      select: { id: true, name: true, trialUsed: true, accountStatus: true },
+    });
+    if (!targetCompany) return NextResponse.json({ error: "Company not found." }, { status: 404 });
+
+    if (trialAction === "START_15_DAY_TRIAL") {
+      if (targetCompany.trialUsed) {
+        return NextResponse.json(
+          { error: `One-time 15-day free trial has already been used for "${targetCompany.name}". Activate a full license instead.` },
+          { status: 400 }
+        );
+      }
+      const now = new Date();
+      const trialEndsAt = computeTrialExpiry(now);
+      const updated = await prisma.$transaction(async (tx) => {
+        const c = await tx.company.update({
+          where: { id: companyId },
+          data: {
+            accountStatus: "TRIAL",
+            isTrial: true,
+            trialUsed: true,
+            trialStartedAt: now,
+            trialEndsAt,
+            suspendedReason: null,
+          },
+        });
+        await writeAuditLog(tx, {
+          companyId,
+          userId: session.user.id,
+          action: "START_15_DAY_TRIAL",
+          entityType: "Company",
+          entityId: companyId,
+          summary: `Started ONE-TIME 15-day free trial for "${targetCompany.name}" (expires ${trialEndsAt.toISOString().slice(0, 10)})`,
+        });
+        return c;
+      });
+      return NextResponse.json({ company: updated });
+    }
+
+    if (trialAction === "ACTIVATE_FULL") {
+      const updated = await prisma.$transaction(async (tx) => {
+        const c = await tx.company.update({
+          where: { id: companyId },
+          data: {
+            accountStatus: "ACTIVE",
+            isTrial: false,
+            suspendedReason: null,
+          },
+        });
+        await writeAuditLog(tx, {
+          companyId,
+          userId: session.user.id,
+          action: "ACTIVATE_FULL_LICENSE",
+          entityType: "Company",
+          entityId: companyId,
+          summary: `Activated full license for "${targetCompany.name}" (all customer data preserved)`,
+        });
+        return c;
+      });
+      return NextResponse.json({ company: updated });
+    }
+
+    // SUSPEND — immediately force-logout all non-SUPERADMIN users while keeping 100% of data safe
+    const updated = await prisma.$transaction(async (tx) => {
+      const c = await tx.company.update({
+        where: { id: companyId },
+        data: {
+          accountStatus: "SUSPENDED",
+          suspendedReason: suspendedReason || "Account suspended by Platform Superadmin.",
+        },
+      });
+      await tx.user.updateMany({
+        where: { companyId, role: { not: "SUPERADMIN" } },
+        data: { tokenVersion: { increment: 1 } },
+      });
+      await writeAuditLog(tx, {
+        companyId,
+        userId: session.user.id,
+        action: "SUSPEND_COMPANY",
+        entityType: "Company",
+        entityId: companyId,
+        summary: `Suspended "${targetCompany.name}" & logged out all users (all data preserved)`,
+      });
+      return c;
+    });
+    return NextResponse.json({ company: updated });
+  }
   const company = await prisma.$transaction(async (tx) => {
     const updated = await tx.company.update({ where: { id: companyId }, data });
     if (data.enableTally !== undefined) {
