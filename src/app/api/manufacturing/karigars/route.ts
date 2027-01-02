@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveSession, hasModuleAccess } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { D, inferPurityPercent } from "@/lib/decimal";
+import { D, inferPurityPercent, toFineWeight } from "@/lib/decimal";
 import { appendMetalLedger, writeAuditLog } from "@/lib/ledger";
 
 export async function GET(req: Request) {
@@ -346,11 +346,51 @@ export async function POST(req: Request) {
     });
   }
 
-  const karigar = await prisma.karigar.findFirst({ where: { id: d.karigarId, companyId }, select: { id: true } });
+  const karigar = await prisma.karigar.findFirst({
+    where: { id: d.karigarId, companyId },
+    select: { id: true, name: true, goldBalanceFineG: true },
+  });
   if (!karigar) return NextResponse.json({ error: "Karigar not found" }, { status: 404 });
 
   const purityPct = inferPurityPercent(d.purityLabel);
+
+  // Strictly block receiving more gold than the karigar's current pending balance (no negative balance allowed)
+  if (d.direction === "OUT") {
+    const incomingFine = toFineWeight(d.grossWeightG, purityPct);
+    const currentBalance = D(karigar.goldBalanceFineG);
+    if (currentBalance.lte(0)) {
+      return NextResponse.json(
+        {
+          error: `Cannot receive gold: ${karigar.name} has ${currentBalance.toFixed(4)} g pending balance (no gold due from this karigar).`,
+        },
+        { status: 400 }
+      );
+    }
+    if (incomingFine.gt(currentBalance)) {
+      const maxGross = D(purityPct).gt(0)
+        ? currentBalance.mul(100).div(D(purityPct)).toFixed(3)
+        : currentBalance.toFixed(3);
+      return NextResponse.json(
+        {
+          error: `Cannot receive ${incomingFine.toFixed(4)} g fine (${D(d.grossWeightG).toFixed(3)} g @ ${d.purityLabel}): ${karigar.name} only has ${currentBalance.toFixed(4)} g fine pending. Maximum allowed is ${maxGross} g gross.`,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
   const entry = await prisma.$transaction(async (tx) => {
+    if (d.direction === "OUT") {
+      const fresh = await tx.karigar.findFirst({
+        where: { id: d.karigarId, companyId },
+        select: { goldBalanceFineG: true, name: true },
+      });
+      const incomingFine = toFineWeight(d.grossWeightG, purityPct);
+      const currentBal = D(fresh?.goldBalanceFineG ?? 0);
+      if (incomingFine.gt(currentBal)) {
+        throw new Error(`INSUFFICIENT_KARIGAR_BALANCE:${currentBal.toFixed(4)}`);
+      }
+    }
     const created = await appendMetalLedger(tx, {
       companyId,
       accountScope: "KARIGAR",
@@ -376,7 +416,17 @@ export async function POST(req: Request) {
     });
 
     return created;
+  }).catch((err: unknown) => {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg.startsWith("INSUFFICIENT_KARIGAR_BALANCE:")) {
+      return { error: `Cannot exceed pending balance (${msg.split(":")[1]} g fine remaining).` } as const;
+    }
+    throw err;
   });
+
+  if ("error" in entry) {
+    return NextResponse.json({ error: entry.error }, { status: 400 });
+  }
 
   return NextResponse.json({ entry });
 }
