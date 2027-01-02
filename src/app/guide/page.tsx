@@ -913,6 +913,7 @@ export default function OrnaOSPublicGuidePage() {
         {tab === "accounts" && <MenuCardGrid items={ACCOUNTS_ADMIN_MENUS} query={query} lang={lang} />}
 
         {tab === "calculators" && (
+          <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
               <div>
@@ -973,6 +974,81 @@ export default function OrnaOSPublicGuidePage() {
                 </p>
               </div>
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Complete Formula &amp; Diff Troubleshooting Training (ગુજરાતી + English)</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Every ledger in OrnaOS uses exact Decimal.js math in Fine Gold (24K). Use this quick reference whenever a number, diff, or error appears.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-1.5">
+                <p className="font-bold text-amber-900">1. Gross Weight vs Fine Gold (શુદ્ધ સોનું)</p>
+                <p className="font-mono text-[11px] bg-white border border-amber-200/70 rounded px-2 py-1">Fine (g) = Gross (g) × Purity % ÷ 100</p>
+                <p className="text-slate-700">Example: <b>0.990 g</b> entered at <b>22K (91.6%)</b> = <b>0.9068 g Fine</b> (remaining 0.084 g!). To clear 0.990 g Fine exactly, pick <b>24K (999)</b> or enter <b>1.081 g @ 22K</b>.</p>
+              </div>
+
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-1.5">
+                <p className="font-bold text-indigo-900">2. Showroom POS Billing &amp; GST</p>
+                <p className="font-mono text-[11px] bg-white border border-indigo-200/70 rounded px-2 py-1">Total = (Metal + Making + Stone) + 3% GST</p>
+                <p className="text-slate-700">Example: 8g 22K @ ₹11,670 + ₹500/g making = ₹97,360 taxable + ₹2,920.80 GST (1.5% CGST + 1.5% SGST) = <b>₹1,00,280.80</b>.</p>
+              </div>
+
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-1.5">
+                <p className="font-bold text-emerald-900">3. Karigar Gold Hisab &amp; No-Negative Rule</p>
+                <p className="font-mono text-[11px] bg-white border border-emerald-200/70 rounded px-2 py-1">Pending = Issued (IN) − Returned (OUT) − Scrap</p>
+                <p className="text-slate-700">Server blocks any OUT entry that would push Pending Balance below <b>0.000 g</b>. Click any blinking <b>Check Diff</b> badge to open the guided explainer &amp; 1-click Sync.</p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
+                <p className="font-bold text-slate-900">4. Schemes (11+1) &amp; Raw Material Vault</p>
+                <p className="font-mono text-[11px] bg-white border border-slate-200 rounded px-2 py-1">Maturity = (Monthly × Duration) + Bonus</p>
+                <p className="text-slate-700">In Raw Materials: <b>GRAM</b> items use live metal rate/g, while <b>PIECE / CARAT</b> items always use <b>avgCostPerUnit</b> (never multiplied by 22K rate).</p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-slate-500">
+                    <th className="py-2 pr-3 font-semibold">Alert / Error</th>
+                    <th className="py-2 pr-3 font-semibold">Where to Go</th>
+                    <th className="py-2 font-semibold">How to Fix</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  <tr>
+                    <td className="py-2 pr-3 font-semibold text-amber-800">Blinking Check Diff</td>
+                    <td className="py-2 pr-3 font-mono text-[11px]">/manufacturing/karigars</td>
+                    <td className="py-2">Click the blinking badge → <b>Sync Balance from Ledger</b> (or jump to highlighted form)</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 pr-3 font-semibold text-red-700">Cannot receive X g fine</td>
+                    <td className="py-2 pr-3 font-mono text-[11px]">/manufacturing/karigars</td>
+                    <td className="py-2">Enter weight ≤ maximum allowed shown in error (or switch purity to 24K)</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 pr-3 font-semibold text-red-700">SHORTAGE (Red Card)</td>
+                    <td className="py-2 pr-3 font-mono text-[11px]">/gold-intelligence</td>
+                    <td className="py-2">Check missing opening stock, supplier purchase, or return entry</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 pr-3 font-semibold text-slate-900">Trial Balance Diff Found</td>
+                    <td className="py-2 pr-3 font-mono text-[11px]">/ornabooks</td>
+                    <td className="py-2">Review Day Book &amp; unapproved vouchers so Dr = Cr</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2 pr-3 font-semibold text-slate-900">Clean Close BLOCKED</td>
+                    <td className="py-2 pr-3 font-mono text-[11px]">/movement-control</td>
+                    <td className="py-2">Scan/close open tray or handover obligations</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
           </div>
         )}
       </main>
