@@ -222,7 +222,7 @@ export async function geminiTranscribeAudio(
 export async function geminiSynthesizeSpeech(
   text: string,
   requestedVoice?: string,
-  timeoutMs = 9000
+  timeoutMs = 20000
 ): Promise<{ ok: boolean; audioBuffer?: Buffer; mimeType?: string; modelUsed?: string; voiceUsed?: string; error?: string }> {
   const { apiKey, ttsModel, voiceName: defaultVoice } = getGeminiConfig();
   if (!apiKey) return { ok: false, error: "GEMINI_API_KEY not configured" };

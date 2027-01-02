@@ -58,14 +58,8 @@ interface VoiceEntryModalProps {
 type SpeechMode = "gu-IN" | "hi-IN" | "en-IN" | "gemini-wav";
 
 const GEMINI_VOICES = [
-  { id: "gu-in-concierge-1", label: "Concierge 1 (Gujarati — Female)" },
-  { id: "gu-in-techagent-1", label: "Tech Advisor 1 (Gujarati — Male)" },
-  { id: "Aoede", label: "Aoede (Natural Female)" },
-  { id: "Kore", label: "Kore (Warm Female)" },
-  { id: "Zephyr", label: "Zephyr (Bright Female)" },
-  { id: "Leda", label: "Leda (Soft Female)" },
-  { id: "Puck", label: "Puck (Friendly Male)" },
-  { id: "Charon", label: "Charon (Calm Male)" },
+  { id: "gu-in-concierge-1", label: "Gujarati Female (Concierge 1)" },
+  { id: "gu-in-techagent-1", label: "Gujarati Male (Tech Advisor 1)" },
 ];
 
 interface BrowserSpeechRecognition {
