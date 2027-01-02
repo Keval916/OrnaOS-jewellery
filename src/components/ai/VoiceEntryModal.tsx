@@ -58,8 +58,8 @@ interface VoiceEntryModalProps {
 type SpeechMode = "gu-IN" | "hi-IN" | "en-IN" | "gemini-wav";
 
 const GEMINI_VOICES = [
-  { id: "gu-in-concierge-1", label: "Gujarati Female (Concierge 1)" },
-  { id: "gu-in-techagent-1", label: "Gujarati Male (Tech Advisor 1)" },
+  { id: "gu-in-techagent-1", label: "Gujarati Female (Vadodara — Tech Advisor 1)" },
+  { id: "gu-in-concierge-1", label: "Gujarati Male (Gujarat — Concierge 1)" },
 ];
 
 interface BrowserSpeechRecognition {
@@ -154,7 +154,7 @@ export function VoiceEntryModal({
   title = "AI Voice Agent (Gujarati / Hindi / English)",
 }: VoiceEntryModalProps) {
   const [speechMode, setSpeechMode] = useState<SpeechMode>("gu-IN");
-  const [voiceName, setVoiceName] = useState("gu-in-concierge-1");
+  const [voiceName, setVoiceName] = useState("gu-in-techagent-1");
   const [activeVoiceStatus, setActiveVoiceStatus] = useState("");
   const [ttsEnabled, setTtsEnabled] = useState(true);
 
@@ -636,7 +636,7 @@ export function VoiceEntryModal({
               onChange={(e) => {
                 const nextMode = e.target.value as SpeechMode;
                 setSpeechMode(nextMode);
-                const isMale = voiceName === "gu-in-techagent-1";
+                const isMale = voiceName === "gu-in-concierge-1";
                 const sample =
                   nextMode === "hi-IN"
                     ? isMale
@@ -667,7 +667,7 @@ export function VoiceEntryModal({
             >
               {GEMINI_VOICES.map((v) => {
                 const active = voiceName === v.id;
-                const isMale = v.id === "gu-in-techagent-1";
+                const isMale = v.id === "gu-in-concierge-1";
                 const langPrefix = speechMode === "hi-IN" ? "Hindi" : speechMode === "en-IN" ? "English" : "Gujarati";
                 const langName = langPrefix;
                 const previewText =
@@ -713,7 +713,7 @@ export function VoiceEntryModal({
               size="sm"
               className="h-8 text-[11px]"
               onClick={() => {
-                const isMale = voiceName === "gu-in-techagent-1";
+                const isMale = voiceName === "gu-in-concierge-1";
                 const langName = speechMode === "hi-IN" ? "Hindi" : speechMode === "en-IN" ? "English" : "Gujarati";
                 const sample =
                   speechMode === "hi-IN"

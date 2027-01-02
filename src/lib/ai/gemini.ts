@@ -271,7 +271,7 @@ export async function geminiSynthesizeSpeech(
 
   const isHindi = !isGujarati && /[\u0900-\u097F]/.test(text);
   const speechLangCode = preferredLangCode || (isGujarati ? "gu-IN" : isHindi ? "hi-IN" : "en-IN");
-  const isMaleVoice = voiceToUse === "gu-in-techagent-1" || voiceToUse === "Puck" || voiceToUse === "Charon";
+  const isMaleVoice = voiceToUse === "gu-in-concierge-1" || voiceToUse === "Puck" || voiceToUse === "Charon";
   // Keep pure native Gujarati voices for gu-IN; adapt cleanly to natural Indian voices when user picks Hindi/English
   const interactionsVoice =
     speechLangCode === "gu-IN"
