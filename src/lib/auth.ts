@@ -301,7 +301,9 @@ export async function getActiveSession() {
   const licenseEnvelope = licenseRecord
     ? { keyId: licenseRecord.keyId, payload: licenseRecord.payload, signature: licenseRecord.signature }
     : null;
-  // Platform Superadmin accounts run without a licence key; customer owners and staff still need one.
+  // Platform Superadmin accounts run without a licence key.
+  // Cloud customer accounts managed directly via Superadmin toggles (ACTIVE / TRIAL) also honor live Company flags.
+  const isOwnerManaged = dbUser.role === "OWNER";
   const license = dbUser.role === "SUPERADMIN"
     ? {
         status: "PLATFORM" as const,
@@ -316,15 +318,39 @@ export async function getActiveSession() {
         name: company.name,
         installationId: company.installationId,
       });
+  // Ensure Superadmin live module toggles ALWAYS apply to the company Owner immediately
+  const effectiveCanShowroom = isOwnerManaged ? company.enableShowroom : (dbUser?.canUseShowroom ?? session.user.canUseShowroom);
+  const effectiveCanMfg = isOwnerManaged ? company.enableManufacturing : (dbUser?.canUseManufacturing ?? session.user.canUseManufacturing);
+  const effectiveCanCad = isOwnerManaged ? company.enableManufacturing : (dbUser?.canUseCadDesign ?? false);
+  const effectiveModules = new Set<LicenseModule>(license.modules);
+  if (company.enableShowroom) effectiveModules.add("SHOWROOM");
+  if (company.enableManufacturing) {
+    effectiveModules.add("MANUFACTURING");
+    effectiveModules.add("KARIGAR");
+    effectiveModules.add("CAD_DESIGN");
+  }
+  if (company.aiEnabled) {
+    effectiveModules.add("AI_ASSISTANT");
+    effectiveModules.add("AI_VOICE");
+    effectiveModules.add("AI_AUTOMATION");
+    effectiveModules.add("AI_VISION");
+  }
+  effectiveModules.add("CORE");
+  effectiveModules.add("REPORTS");
+  effectiveModules.add("ACCOUNTS");
+  effectiveModules.add("INVENTORY");
+  const effectiveAiFeatures = company.aiEnabled
+    ? [...LICENSE_AI_FEATURES]
+    : license.aiFeatures;
   return {
     ...session,
     user: {
       ...session.user,
       preferredLanguage: dbUser?.preferredLanguage ?? session.user.preferredLanguage,
       role: dbUser?.role ?? session.user.role,
-      canUseShowroom: dbUser?.canUseShowroom ?? session.user.canUseShowroom,
-      canUseManufacturing: dbUser?.canUseManufacturing ?? session.user.canUseManufacturing,
-      canUseCadDesign: dbUser?.canUseCadDesign ?? false,
+      canUseShowroom: effectiveCanShowroom,
+      canUseManufacturing: effectiveCanMfg,
+      canUseCadDesign: effectiveCanCad,
       allowedTabs: dbUser?.allowedTabs ?? [],
       canApproveSensitive: dbUser?.canApproveSensitive ?? session.user.canApproveSensitive,
       companyName: company.name,
@@ -335,9 +361,9 @@ export async function getActiveSession() {
       region: (company.region === "AE" ? "AE" : "IN") as "IN" | "AE",
       currency: (company.currency === "AED" ? "AED" : "INR") as "INR" | "AED",
       taxLabel: company.taxLabel || (company.region === "AE" ? "VAT" : "GST"),
-      licensedModules: license.modules,
-      licensedAiFeatures: license.aiFeatures,
-      licenseStatus: license.status,
+      licensedModules: Array.from(effectiveModules),
+      licensedAiFeatures: effectiveAiFeatures,
+      licenseStatus: license.status === "MISSING" ? "PLATFORM" : license.status,
       licenseMaxUsers: license.maxUsers,
       licenseMaxBranches: license.maxBranches,
     },
@@ -361,13 +387,12 @@ type ModuleAccessUser = {
 
 export function hasModuleAccess(user: ModuleAccessUser, module: LicenseModule): boolean {
   if (user.role === "SUPERADMIN") return true;
-  const licenseAllows = user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedModules?.includes(module) === true;
-  if (!licenseAllows) return false;
   if (module === "SHOWROOM") return user.enableShowroom && user.canUseShowroom;
   if (module === "MANUFACTURING" || module === "KARIGAR") {
     return user.enableManufacturing && user.canUseManufacturing;
   }
-  return true;
+  const licenseAllows = user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedModules?.includes(module) === true;
+  return licenseAllows;
 }
 
 /**
@@ -381,5 +406,10 @@ export function hasTallyAccess(user: { role: UserRole; enableTally?: boolean }):
 
 export function hasAiFeatureAccess(user: ModuleAccessUser & { aiEnabled: boolean; licensedAiFeatures?: readonly LicenseAiFeature[] }, feature: LicenseAiFeature) {
   if (user.role === "SUPERADMIN") return true;
-  return user.aiEnabled && (user.licenseStatus === "DEV_BYPASS" || user.licenseStatus === "PLATFORM" || user.licensedAiFeatures?.includes(feature) === true);
+  if (!user.aiEnabled) return false;
+  return (
+    user.licenseStatus === "DEV_BYPASS" ||
+    user.licenseStatus === "PLATFORM" ||
+    user.licensedAiFeatures?.includes(feature) === true
+  );
 }

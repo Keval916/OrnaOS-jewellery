@@ -390,6 +390,26 @@ export async function PATCH(req: Request) {
   }
   const company = await prisma.$transaction(async (tx) => {
     const updated = await tx.company.update({ where: { id: companyId }, data });
+    // Keep all OWNER users in sync whenever Superadmin toggles company modules live!
+    if (
+      data.enableShowroom !== undefined ||
+      data.enableManufacturing !== undefined ||
+      data.aiEnabled !== undefined
+    ) {
+      await tx.user.updateMany({
+        where: { companyId, role: "OWNER" },
+        data: {
+          ...(data.enableShowroom !== undefined ? { canUseShowroom: data.enableShowroom } : {}),
+          ...(data.enableManufacturing !== undefined
+            ? { canUseManufacturing: data.enableManufacturing, canUseCadDesign: data.enableManufacturing }
+            : {}),
+          // Clear stale restricted allowedTabs so newly enabled modules appear immediately
+          ...(data.enableShowroom === true || data.enableManufacturing === true || data.aiEnabled === true
+            ? { allowedTabs: [] }
+            : {}),
+        },
+      });
+    }
     if (data.enableTally !== undefined) {
       await writeAuditLog(tx, {
         companyId,
