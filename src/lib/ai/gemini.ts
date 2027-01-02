@@ -287,8 +287,8 @@ export async function geminiSynthesizeSpeech(
 
   let lastError = "TTS failed";
 
-  // 1. Primary: Official Gemini 3.8 TTS via v1beta/interactions with explicit BCP-47 language ("gu-IN") + native voice
-  const interactionsModels = Array.from(new Set([ttsModel, "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]));
+  // 1. Primary: Official Gemini 3.8 Flash-Lite TTS (fast, high quota) then Flash TTS via v1beta/interactions
+  const interactionsModels = Array.from(new Set(["gemini-3.8-flash-lite-tts", ttsModel, "gemini-3.8-flash-tts"]));
   for (const model of interactionsModels) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -368,7 +368,8 @@ export async function geminiSynthesizeSpeech(
     }
   }
 
-  // 2. Fallback: Classic generateContent endpoint (older preview TTS models)
+  // 2. Fallback: Classic generateContent endpoint (older preview TTS models only accept prebuilt voice names)
+  const classicVoice = voiceToUse.startsWith("gu-in-") ? "Aoede" : voiceToUse;
   const ttsPrompt = spokenText;
   for (const model of modelsToTry) {
     const controller = new AbortController();
@@ -383,7 +384,7 @@ export async function geminiSynthesizeSpeech(
             responseModalities: ["AUDIO"],
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: voiceToUse },
+                prebuiltVoiceConfig: { voiceName: classicVoice },
               },
             },
           },
